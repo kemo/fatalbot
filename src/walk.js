@@ -17,8 +17,9 @@ const JUMP_CLEARS = 54;
 // that time): it steps aside from a player, else jumps.
 const STUCK_CIRCLE = 16;
 const STUCK_SECONDS = 0.25;
-// A stuck bot whose box is free this far ahead in the level, and that moves no faster than BODY_HALT, stands at a
-// body: no trace sees a player (spec 02). A bot that is only slow (ducked, at the start of a walk) moves faster.
+// A stuck bot whose box is free this far ahead in the level, and that has moved no faster than BODY_HALT for
+// STUCK_SECONDS, stands at a body: no trace sees a player (spec 02). A bot that is only slow (ducked, at the start
+// of a walk, at a turn) moves faster, or is slow for a moment.
 const BODY_PROBE = 24;
 const BODY_HALT = 30;
 // The step aside from a body goes to the side where the box has more room, measured this far.
@@ -178,6 +179,7 @@ export function walkTo(c, cmd, point, facing) {
         const again = time - s.endAt > END_SECONDS + END_AGAIN && c.every(0.1) && ports.traceHull(o, [point[0], point[1], o[2]], me.ducked) >= 1;
         if (!again) {
           s.stood = c.tick;
+          s.haltSince = null;
           if (facing) rest(c, cmd);
           return false;
         }
@@ -331,7 +333,7 @@ function heldBy(c, dx, dy) {
   const { me, s, brain } = c;
   const o = me.origin;
   // On a ladder a bot goes up or down with no speed on the level: that is no body.
-  const halted = !me.onLadder && hypot(me.velocity[0], me.velocity[1]) < BODY_HALT;
+  const halted = !me.onLadder && s.haltSince !== null && c.time - s.haltSince >= STUCK_SECONDS;
   if (halted && brain.ports.traceHull(o, [o[0] + dx * BODY_PROBE, o[1] + dy * BODY_PROBE, o[2]], me.ducked) >= 1) return 'body';
   const at = s.path?.[s.pathIndex];
   const before = s.path?.[s.pathIndex - 1];
@@ -561,6 +563,7 @@ function stuckCheck(c, cmd, fresh, dx, dy) {
     s.stuckAt = null;
     s.stuckFor = 0;
     s.jamAt = null;
+    s.haltSince = null;
     return;
   }
   // Stuck is staying in a small circle, not a low speed of the moment: a bot that shakes against a wall or a
@@ -571,6 +574,9 @@ function stuckCheck(c, cmd, fresh, dx, dy) {
     s.stuckSince = time;
   }
   s.stuckFor = time - s.stuckSince;
+  // How long the bot has stood: a body halts it, a turn or the start of a walk slows it for a moment (heldBy).
+  if (hypot(me.velocity[0], me.velocity[1]) >= BODY_HALT) s.haltSince = null;
+  else s.haltSince ??= time;
   // The jam has its own clock: a new way starts the stuck clock again (findWay), once a second. Its circle has a
   // height, and a ladder stops the clock: a bot that goes up or down stays in one place on the level.
   if (!s.jamAt || me.onLadder || hypot(o[0] - s.jamAt[0], o[1] - s.jamAt[1], o[2] - s.jamAt[2]) > JAM_CIRCLE) {
@@ -842,5 +848,6 @@ export function restStuck(c) {
     s.stuckFor = 0;
     s.jamAt = null;
     s.back = null;
+    s.haltSince = null;
   }
 }

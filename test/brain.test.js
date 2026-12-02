@@ -612,6 +612,16 @@ test('a stuck bot off the graph starts its way at a floor that a straight walk r
   assert.ok(wish(commands[115])[0] < -0.5, 'and it walks there');
 });
 
+test('a bot that is slow for a moment (a turn) does not step aside as from a body', () => {
+  // The frames hold the bot, with the speed of a run but for 5 ticks in 30: no body halts it for a quarter of a
+  // second. It does not step aside; held by the level or by its own turn, it jumps as before.
+  const brain = createBrain({ map: flatMap({ sites: [SITE] }), ports: flatPorts(), seed: 7 });
+  brain.join(1);
+  const players = (tick) => [player(1, 'T', [-100, 0, 36], { own: true, velocity: tick % 30 < 5 ? [0, 0, 0] : [200, 0, 0] }), player(2, 'CT', [600, 0, 36])];
+  const commands = run(brain, 1, 110, players, () => ({ bomb: CARRIED }));
+  for (const c of commands.slice(5)) assert.ok(Math.abs(wish(c)[1]) < 0.2 && wish(c)[0] > 0.9, `straight on (${wish(c).map((v) => v.toFixed(2))})`);
+});
+
 test('a bot that is only slow (ducked, at the start of a walk) does not step aside as from a body', () => {
   // The frames move the bot east at 40 units a second, under the 16 units in a quarter of a second of the stuck
   // rule. The level is free ahead, and nothing holds it: it keeps its line.
