@@ -65,6 +65,9 @@ const blank = () => ({
   gunKills: 0, gunHeads: 0,
   // The rounds that the kind played as the Ts, and those with a plant (summarize).
   roundsT: 0, plantsT: 0,
+  // Out of a fight, with an enemy within HIDDEN_RANGE that the eye has no line to: the time, and the time with the
+  // view within HIDDEN_ON degrees of the head of such an enemy (the view that follows an enemy through a wall).
+  hid: 0, hidOn: 0, hidNear: 0,
   // The commands by their time (timeCommand), and those over SLOW_COMMAND.
   msBins: new Array(MS_BINS).fill(0), msSlow: 0,
 });
@@ -114,6 +117,10 @@ const TAP_SECONDS = 0.5;
 const CHAIN_SECONDS = 0.9;
 // A step to a side in a fight: this fast across the view (units a second).
 const SIDE_SPEED = 60;
+// The view on a hidden enemy: an enemy this near with no clear line from eye to eye, and the angles from the view
+// to its head that count as on it and as near it (degrees).
+const HIDDEN_RANGE = 1500;
+const HIDDEN_ON = [3, 10];
 // The tracks of the aim measure: a sample this often (20 a second, as a good demo).
 const AIM_TICKS = 5;
 
@@ -357,14 +364,28 @@ export function gauge(core, world, kindOf, names, aimStats = null) {
         // The enemies of this moment: one within NEAR_ENEMY, and one with a clear line from eye to eye.
         w.seen = false;
         w.near = false;
+        // The hidden enemies within HIDDEN_RANGE (no clear line from eye to eye), and the least angle from the view
+        // to the head of one of them.
+        let hidden = Infinity;
         for (const q of world.players.values()) {
           if (!q.alive || q.team === p.team || (q.team !== 'T' && q.team !== 'CT')) continue;
           const qo = q.body.origin;
-          if (Math.hypot(qo[0] - o[0], qo[1] - o[1], qo[2] - o[2]) < NEAR_ENEMY) w.near = true;
-          if (!w.seen) {
-            traceBox(world.level, HULL_POINT, eye, [qo[0], qo[1], qo[2] + q.body.eye], tr);
-            if (tr.fraction >= 1) w.seen = true;
+          const gap = Math.hypot(qo[0] - o[0], qo[1] - o[1], qo[2] - o[2]);
+          if (gap < NEAR_ENEMY) w.near = true;
+          if (w.seen && gap >= HIDDEN_RANGE) continue;
+          const head = [qo[0], qo[1], qo[2] + q.body.eye];
+          traceBox(world.level, HULL_POINT, eye, head, tr);
+          if (tr.fraction >= 1) w.seen = true;
+          else if (gap < HIDDEN_RANGE) {
+            const yaw = (Math.atan2(head[1] - eye[1], head[0] - eye[0]) * 180) / Math.PI;
+            const pitch = (-Math.atan2(head[2] - eye[2], Math.hypot(head[0] - eye[0], head[1] - eye[1])) * 180) / Math.PI;
+            hidden = Math.min(hidden, Math.hypot(((((yaw - p.yaw + 540) % 360) + 360) % 360) - 180, pitch - p.pitch));
           }
+        }
+        if (hidden < Infinity) {
+          m.hid += dt;
+          if (hidden < HIDDEN_ON[0]) m.hidOn += dt;
+          if (hidden < HIDDEN_ON[1]) m.hidNear += dt;
         }
         m.calm += dt;
         if (w.seen) m.calmSeen += dt;
@@ -412,9 +433,11 @@ export function referenceKind(core, { views = null, lineups = [] } = {}) {
 /**
  * Plays one match and returns its rounds and measures. `sides` gives the kind of each side: {T: kind, CT: kind}; a
  * kind is {name, round(world, player, match), attach?(world, {seed})}. `facts: true` also returns the places of
- * the players in each round, as strategies.js roundFacts gives them for a recorded match (`facts`).
+ * the players in each round, as strategies.js roundFacts gives them for a recorded match (`facts`). `aimStats`
+ * (load.js loadAimStats) also returns the engagements of the kills by kind (`aim`); the measure reads the players
+ * from outside, so the match is the same with it and without it.
  */
-export function runMatch({ core, level, sides, seed = 1, rounds = 12, options = {}, facts = false }) {
+export function runMatch({ core, level, sides, seed = 1, rounds = 12, options = {}, facts = false, aimStats = null }) {
   const { World } = core.world;
   const { Match } = core.match;
   // The doors of the level where its file has them: a match does not depend on the matches before it.
@@ -434,7 +457,7 @@ export function runMatch({ core, level, sides, seed = 1, rounds = 12, options = 
   }
   const kinds = [...new Set(Object.values(sides))];
   for (const kind of kinds) kind.attach?.(world, { seed });
-  const g = gauge(core, world, (pid) => kindOf.get(pid).name, kinds.map((k) => k.name));
+  const g = gauge(core, world, (pid) => kindOf.get(pid).name, kinds.map((k) => k.name), aimStats);
   const match = new Match(world, { ...options, last: rounds }, {
     newRound: () => {
       for (const p of world.players.values()) {
@@ -473,7 +496,7 @@ export function runMatch({ core, level, sides, seed = 1, rounds = 12, options = 
     sampler?.sample(match.result === null && world.time >= world.freezeUntil);
     if (match.result === null && world.time - match.liveAt > (match.options.roundTime ?? 105) + ROUND_LIMIT) throw new Error(`Round ${match.number} on ${level.map} (seed ${seed}) does not end.`);
   }
-  return { map: level.map, seed, sides: { T: sides.T.name, CT: sides.CT.name }, score: { ...match.score }, rounds: played, measure: g.measure, spells: g.spells, ticks, stepMs, ...(sampler ? { facts: sampler.rounds } : {}) };
+  return { map: level.map, seed, sides: { T: sides.T.name, CT: sides.CT.name }, score: { ...match.score }, rounds: played, measure: g.measure, spells: g.spells, ticks, stepMs, ...(sampler ? { facts: sampler.rounds } : {}), ...(aimStats ? { aim: g.engagements() } : {}) };
 }
 
 /** Sums matches into one table: rounds, wins by side and by kind, the reasons, and the measures by kind. */
@@ -557,11 +580,30 @@ const quantile = (list, p) => {
   return v.length ? v[Math.min(v.length - 1, Math.floor(v.length * p))] : NaN;
 };
 
+/**
+ * One line of the view of a kind on the enemies that it has no line to: a bot that knows too much looks at an enemy
+ * through the wall.
+ */
+export function hiddenLine(kind, m) {
+  return `${kind.padEnd(8)} G7 the view on a hidden enemy (no clear line, within ${HIDDEN_RANGE} units, out of a fight): within ${HIDDEN_ON[0]} degrees of its head ${pct(m.hidOn, m.hid)}, within ${HIDDEN_ON[1]} degrees ${pct(m.hidNear, m.hid)} of ${m.hid.toFixed(0)} s`;
+}
+
 /** One line of the aim of a kind, from its engagements (tools/aim-stats.js of csbih-player). */
 export function aimLine(kind, list) {
   const f = (v, d = 1) => (Number.isFinite(v) ? v.toFixed(d) : '-');
   const col = (pick, d) => `${f(quantile(list.map(pick), 0.5), d)} / ${f(quantile(list.map(pick), 0.9), d)}`;
   return `${kind.padEnd(8)} G7 aim, p50 / p90 of ${String(list.length).padStart(4)} kills:  error at first sight ${col((e) => e.e0)} deg  |  sight to first shot ${col((e) => e.toShot, 2)} s  |  peak turn ${col((e) => e.peak, 0)} deg/s  |  error at first shot ${col((e) => e.shotErr)} deg`;
+}
+
+/**
+ * One line of the first sight of a kind over every kill, as tools/players.js prints it for the players: the low end
+ * shows a crosshair that waits on the enemy, and a shot that comes too soon.
+ */
+export function sightLine(kind, list) {
+  const f = (v, d) => (Number.isFinite(v) ? v.toFixed(d) : '-');
+  const row = (pick, d) => [0.1, 0.25, 0.5, 0.75, 0.9].map((p) => f(quantile(list.map(pick), p), d)).join(' / ');
+  const within = (deg) => (list.length ? `${((list.filter((e) => e.e0 < deg).length / list.length) * 100).toFixed(1)}%` : '-');
+  return `${kind.padEnd(8)} G7 first sight, p10 / p25 / p50 / p75 / p90 of ${list.length} kills:  error at first sight ${row((e) => e.e0, 1)} deg  |  sight to first shot ${row((e) => e.toShot, 2)} s  |  kills with the crosshair within 1 / 2 / 5 degrees at the first sight: ${within(1)} / ${within(2)} / ${within(5)}`;
 }
 
 /**
