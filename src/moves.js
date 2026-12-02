@@ -256,7 +256,7 @@ export function duckTap(c, cmd) {
 // most, for DUCK_SECONDS. A jump comes with the chance JUMP_AWAY, only while the gun cannot fire for JUMP_AIR seconds (a
 // jump is 0.67 s in the air), from a step of JUMP_FROM units a second or more, within JUMP_WINDOW seconds of the
 // hit. Shots that miss count half, and draw again each UNDER_FIRE seconds.
-const DUCK_GAIN = 2;
+const DUCK_GAIN = 3;
 const DUCK_MOST = 0.6;
 const DUCK_SECONDS = [0.35, 0.8];
 const JUMP_AWAY = 0.5;
@@ -265,8 +265,10 @@ const JUMP_FROM = 100;
 const JUMP_WINDOW = 0.5;
 const UNDER_FIRE = 0.6;
 const UNDER_THREAT = 3;
-// The reflex of a hit by a shooter that the bot does not see holds the feet this long (s).
+// The reflex of a hit by a shooter that the bot does not see holds the feet this long (s), and has a jump in it
+// with this chance.
 const FLINCH = [0.5, 0.9];
+const FLINCH_JUMP = 0.3;
 // A hit this fresh (s) is a new one for the body.
 const HIT_FRESH = 0.3;
 
@@ -435,7 +437,7 @@ export function reloadStep(c, cmd, threat) {
  * The reflex of a bot that a shot hits while its feet are not in a fight: a shooter that it does not see. It moves
  * off the line of the shot at once, for FLINCH seconds: behind the nearest cover from the side that the hit gave
  * (`s.noise`, senses.js), else across that line; with no side known, across its view. In a part of the hits
- * (JUMP_AWAY) with a jump: its gun has nothing to fire at. True while the reflex holds the feet.
+ * (FLINCH_JUMP) with a jump: its gun has nothing to fire at. True while the reflex holds the feet.
  */
 export function flinch(c, cmd) {
   const { me, own, s, time, random } = c;
@@ -451,7 +453,7 @@ export function flinch(c, cmd) {
       const line = from ? (atan2(from[1] - o[1], from[0] - o[0]) * 180) / PI : me.yaw;
       const first = random() < 0.5 ? 1 : -1;
       const across = [first, -first].map((k) => line + 90 * k).find((yaw) => wayFree(c, yaw));
-      s.flinch = { until: time + random(FLINCH[0], FLINCH[1]), to: from ? coverNear(c, from) : null, yaw: across ?? null, jump: random() < JUMP_AWAY };
+      s.flinch = { until: time + random(FLINCH[0], FLINCH[1]), to: from ? coverNear(c, from) : null, yaw: across ?? null, jump: random() < FLINCH_JUMP };
     }
   }
   const f = s.flinch;

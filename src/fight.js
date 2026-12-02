@@ -36,7 +36,7 @@ const PISTOL_NEAR = 600;
 // this long (s; brain.js).
 const STEP_OUT = [0.4, 0.9];
 // The part of the fights after which a player under fire jumps out of the line (moves.js jumpOut).
-const JUMP_OUT = 0.15;
+const JUMP_OUT = 0.1;
 // The view this far off the enemy (degrees) is a turn: the feet step while it lasts, for TURN_STEP seconds at a time.
 const TURN_OFF = 25;
 const TURN_STEP = 0.3;
