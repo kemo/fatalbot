@@ -641,3 +641,32 @@ test('a bot at a ladder is not jammed and not at a body: it goes up or down in o
   const commands = run(brain, 1, 280, players, () => ({ bomb: CARRIED }));
   for (const c of commands.slice(5)) assert.ok(wish(c)[0] > 0.9 && Math.abs(wish(c)[1]) < 0.2, `it keeps its line (${wish(c).map((v) => v.toFixed(2))})`);
 });
+
+test('a bot does not jump at a door in its way and does not strike the step from its ways: it steps back and comes again', () => {
+  // A door of the level across the step from x = 320 to x = 352, which the graph has: a box that crosses x = 336
+  // stops there. The floor stops a box that goes down, as in flatPorts.
+  const flat = flatPorts({ half: 0 });
+  const ports = {
+    ...flat,
+    traceHull(a, b, ducked, out) {
+      let fraction = (a[0] - 336) * (b[0] - 336) < 0 ? 0 : 1;
+      if (a[2] >= 36 && b[2] < 36) fraction = Math.min(fraction, (a[2] - 36) / (a[2] - b[2]));
+      if (out) {
+        out.fraction = fraction;
+        out.startSolid = false;
+        for (let k = 0; k < 3; k++) out.end[k] = a[k] + (b[k] - a[k]) * fraction;
+      }
+      return fraction;
+    },
+  };
+  const brain = createBrain({ map: flatMap({ size: 32, sites: [{ mins: [370, -16, 0], maxs: [430, 16, 72] }] }), ports, seed: 7 });
+  brain.join(1);
+  const through = () => (brain.debug(1).path ?? []).some((p) => p[0] === 352 && p[1] === 0);
+  const players = (tick) => {
+    if (tick === 115) assert.ok(through(), 'after a second at the door its way still goes through the door');
+    return [player(1, 'T', [316, 0, 36], { own: true }), player(2, 'CT', [-400, 300, 36])];
+  };
+  const commands = run(brain, 1, 200, players, () => ({ bomb: CARRIED }));
+  assert.ok(commands.every((c) => !c.jump), 'no jump at the door');
+  assert.ok(commands.slice(125, 170).every((c) => wish(c)[0] < -0.3), 'after 1.2 s it steps back from the door');
+});
