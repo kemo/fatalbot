@@ -58,6 +58,9 @@ const HIT_SIDE_ERROR = 15;
 const HIT_GUESS = 600;
 // A line of sight passes a smoke cloud only while less than this part of its radius is in smoke.
 const SMOKE_SEE_THROUGH = 0.7;
+// The enemy of a fight that was out of sight for longer than this, and comes back before the fight is over, is seen
+// again: the trigger let go of it after this long (fight.js IN_SIGHT), and takes a short new reaction.
+const SEEN_AGAIN = 0.15;
 // A call tells a place, not a coordinate: "at the door", a dot on the radar. Its miss on each level axis has this
 // spread (units) for an enemy beside the caller, CALL_ERROR_FAR more for each unit between the two (a far enemy is
 // harder to place), and CALL_ERROR_MOST at most. The mean miss is 1.25 spreads: 75 units near, 150 far. A player's
@@ -252,7 +255,8 @@ function ageNoise(c) {
 /**
  * One look: the enemies in sight and in earshot, into the bot's state and the team's knowledge.
  * Leaves `s.target` (a copy of the nearest noticed enemy: {id, origin, velocity, eye, ducked}), `s.seenAt`,
- * `s.lastSeen`, `s.noise`, `s.alertAt`, and `s.fresh` when the target is new.
+ * `s.lastSeen`, `s.noise`, `s.alertAt`, `s.fresh` when the target is new, and `s.again` when the target of the
+ * fight comes back into sight.
  */
 export function look(c) {
   const { me, own, s, skill, time, frame, brain, team, random } = c;
@@ -320,6 +324,8 @@ export function look(c) {
     return;
   }
   s.fresh = s.target?.id !== best.id || time - s.seenAt > 1;
+  // The same enemy again within that second: no new fight, and a short new reaction (fight.js seeAgain).
+  if (!s.fresh && time - s.seenAt > SEEN_AGAIN) s.again = true;
   s.target = { id: best.id, origin: [...best.origin], velocity: [...best.velocity], eye: best.eye, ducked: best.ducked };
   s.seenAt = time;
   s.lastSeen = [...best.origin];

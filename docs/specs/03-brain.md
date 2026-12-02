@@ -53,6 +53,9 @@ Ported from `bot.js aimAt`, `hand` and `fight`, where the numbers were fitted to
 - The reaction time before the first shot; the first shot before the view settles; bursts by range; the recoil
   pulled down by the profile's control; the scope of a sniper rifle; the knife.
 - **New:** the shots of a burst are counted from the clip, so the brain needs no weapon state of the host.
+- **New (2026-12-02):** the enemy of a fight that was out of sight for more than 0.15 s and comes back within a
+  second starts no new fight. It takes a short new reaction: 0.3 to 0.5 of the profile's `reaction`
+  (`fight.js seeAgain`). Before, the trigger went in the look that saw the enemy again.
 - **New:** past 400 units, no shot while the gun spreads wide from the run (`moves.js fightStep`): a stand is
   reached with the keys against the run (the counter-strafe), and a strafing bot walks while it fires a rifle.
   Nearer, the gun fires at once and the stop comes while the shots go.

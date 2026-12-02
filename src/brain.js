@@ -11,7 +11,7 @@ import { census, listen, look, track } from './senses.js';
 import { lookAt } from './aim.js';
 import { noiseAim, restLook, viewOpen } from './watch.js';
 import { giveUp, leaveLadder, makeWay, restStuck, walkTo } from './walk.js';
-import { fight, startFight } from './fight.js';
+import { fight, seeAgain, startFight } from './fight.js';
 import { duckTap, idleJump } from './moves.js';
 import { decide, forgetGoal } from './tactics.js';
 import { buyList } from './buy.js';
@@ -208,6 +208,10 @@ function command(c) {
   if (s.fresh) {
     s.fresh = false;
     if (s.target) startFight(c);
+  }
+  if (s.again) {
+    s.again = false;
+    if (s.target) seeAgain(c);
   }
   // The bot's own jumps of the round, from the round's live start: the hop keeps its count to the profile's.
   if (frame.round.phase !== 'freeze') s.liveAt ??= time;

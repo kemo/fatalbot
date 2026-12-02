@@ -139,3 +139,24 @@ test('the crosshair that waits for an enemy holds near the place where it comes 
   assert.ok(mean(fresh) > 0.6 && mean(fresh) < 2.5, `about a degree off (${mean(fresh).toFixed(2)})`);
   assert.ok(mean(old) > mean(fresh) * 1.8, `wider for a sign of 8 s (${mean(old).toFixed(2)} against ${mean(fresh).toFixed(2)})`);
 });
+
+test('an enemy that comes back into sight within a second gets a short new reaction: a part of the first one, never none', () => {
+  // The enemy stands before the bot, is behind the wall for `gap` ticks from tick 200, and stands there again.
+  const back = (seed, gap) => {
+    const brain = createBrain({ map: flatMap(), ports: flatPorts(), seed });
+    brain.join(1);
+    const commands = run(brain, 1, 200 + gap + 100, (tick) => [player(1, 'T', [0, 0, 36], { own: true }), player(2, 'CT', tick > 200 && tick <= 200 + gap ? [WALL_X + 100, 0, 36] : [200, 0, 36])]);
+    const first = commands.findIndex((c) => c.attack);
+    const again = commands.findIndex((c, i) => i >= 200 + gap && c.attack);
+    assert.ok(first >= 0 && again >= 0, 'it fires at the first sight and at the second');
+    return { first: (first + 1) * 0.01, again: (again + 1 - (200 + gap)) * 0.01 };
+  };
+  for (let seed = 1; seed <= 12; seed++) {
+    const { first, again } = back(seed, 50);
+    // The default reaction is 0.28 s: 0.3 to 0.5 of it is 0.084 to 0.14 s, from the look that sees the enemy again.
+    assert.ok(again >= 0.08, `seed ${seed}: the shot ${again.toFixed(2)} s after the enemy came back is too early`);
+    assert.ok(again <= 0.3 && again < first, `seed ${seed}: a short reaction (${again.toFixed(2)} s; the first took ${first.toFixed(2)} s)`);
+  }
+  // Out of sight for under 0.15 s is no new sight: the fight goes on.
+  assert.ok(back(1, 8).again < 0.08, 'a blink of the line of sight costs no reaction');
+});
