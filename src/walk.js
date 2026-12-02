@@ -65,6 +65,8 @@ const ESCAPE_REACH = 640;
 const ESCAPE_TRIES = 32;
 // An island's own floors are searched for a way out up to this many of them.
 const ISLAND_FLOORS = 160;
+// The origin of a ducked player lies this far under that of a standing one on the same floor.
+const DUCK_DROP = 18;
 // Off the ladder's line by more than this, the bot lines up this far in front of its face before it goes in.
 const LADDER_LINE = 6;
 const LADDER_FRONT = 48;
@@ -243,28 +245,35 @@ function findWay(c, point, key) {
   const { me, s, time, brain, mates } = c;
   const nav = brain.nav;
   const o = me.origin;
-  if (s.stuckSince !== null && time - s.stuckSince > 1) failedStep(c);
+  const stuck = s.stuckSince !== null && time - s.stuckSince > 1;
+  if (stuck) failedStep(c);
   const avoid = avoidOf(s, time);
   const to = nearestNode(nav, point, 4, 64);
   // From a floor at the bot's own height: a ledge narrower than the grid has none, and the bot walks straight
   // until it reaches the graph (the floor below a catwalk is not its way).
   const from = nearestNode(nav, o, 3, 48);
-  s.path = from < 0 ? null : findPath(nav, from, to, 20000, avoid);
+  // A stuck bot with no floor near it, or with a nearest floor that no straight walk takes it to, stands off the
+  // graph: in a gap beside a wagon the nearest floors are the wagon's top and the floor behind the wagon. Its way
+  // starts at the nearest floor with a way to the point that a straight walk reaches.
+  let out = -1;
+  const lost = stuck && to >= 0 && (from < 0 || !walkReaches(c, from));
+  if (lost) out = exitFrom(c, o, to, ESCAPE_TRIES * 2, me.ducked, me.ducked ? DUCK_DROP : 0).clear;
+  s.path = from < 0 || out >= 0 ? null : findPath(nav, from, to, 20000, avoid);
   // No way from the nearest floor (a box top with no way down in the graph): from the nearest one no higher than a step.
-  if (!s.path) {
+  if (!s.path && out < 0) {
     const low = nearestNode(nav, o, 8, STEP);
     if (low >= 0 && low !== from) s.path = findPath(nav, low, to, 20000, avoid);
   }
   // Still none: the bot stands on an island of the graph. Straight to the nearest floor that has a way to the
   // point, and on by the graph from there. At that floor already, the way starts from it: the floor nearest to
   // the bot can still be one of the island.
-  const out = !s.path && from >= 0 && to >= 0 ? escapeNode(c, to) : -1;
+  if (!s.path && out < 0 && from >= 0 && to >= 0) out = escapeNode(c, to);
   s.escape = null;
   s.islandWay = false;
   if (out >= 0) {
     const p = nodePoint(nav, out);
     const parts = navParts(nav);
-    if (parts[out] === parts[from]) {
+    if (!lost && parts[out] === parts[from]) {
       // A floor of the island itself, with a way out from it: there by the island's ways.
       s.path = findPath(nav, from, out, 20000, null);
       s.islandWay = Boolean(s.path);
@@ -276,6 +285,14 @@ function findWay(c, point, key) {
   s.pathIndex = 0;
   s.pullTo = undefined;
   s.stuckSince = null;
+}
+
+/** True when a straight walk takes the box of the bot to the floor `node`. */
+function walkReaches(c, node) {
+  const { me, brain } = c;
+  const { nav, ports } = brain;
+  const o = me.origin;
+  return ports.traceHull(o, [nav.xyz[node * 3], nav.xyz[node * 3 + 1], max(o[2], nav.xyz[node * 3 + 2] - (me.ducked ? DUCK_DROP : 0))], me.ducked) >= 1;
 }
 
 /**
@@ -429,9 +446,10 @@ function floorBox(c, node) {
 
 /**
  * The floors of the part of `to` near `at`, the nearest `tries` of them: {first: the nearest with a way to `to`,
- * clear: the nearest of those that a straight walk from `at` reaches, with the box `ducked`}; -1 for none.
+ * clear: the nearest of those that a straight walk from `at` reaches, with the box `ducked`}; -1 for none. `drop`
+ * is how far the origin of the box lies under that of a standing player on the same floor (a ducked bot: DUCK_DROP).
  */
-function exitFrom(c, at, to, tries, ducked = c.me.ducked) {
+function exitFrom(c, at, to, tries, ducked = c.me.ducked, drop = 0) {
   const { nav, ports } = c.brain;
   const parts = navParts(nav);
   const near = [];
@@ -449,7 +467,7 @@ function exitFrom(c, at, to, tries, ducked = c.me.ducked) {
   for (const [, i] of near.slice(0, tries)) {
     if (!(joined[i >> 3] & (1 << (i & 7)))) continue;
     if (first < 0) first = i;
-    if (ports.traceHull(at, [nav.xyz[i * 3], nav.xyz[i * 3 + 1], max(at[2], nav.xyz[i * 3 + 2])], ducked) >= 1) return { first, clear: i };
+    if (ports.traceHull(at, [nav.xyz[i * 3], nav.xyz[i * 3 + 1], max(at[2], nav.xyz[i * 3 + 2] - drop)], ducked) >= 1) return { first, clear: i };
   }
   return { first, clear: -1 };
 }

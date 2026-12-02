@@ -596,6 +596,22 @@ test('a bot that stands short of its point tries again after a moment, where the
   assert.ok(shut.slice(100).every(Boolean), 'it stands for good at a wall');
 });
 
+test('a stuck bot off the graph starts its way at a floor that a straight walk reaches, not at the nearest one', () => {
+  // A platform 100 units up over x from 200 to 400, and the bot on the ground under it, where the graph has no
+  // floor at its height. The nearest floor of the ground lies east, behind the wall (x = 320); the next one west.
+  const map = flatMap({ size: 32, sites: [{ mins: [-250, -330, 0], maxs: [-150, -270, 72] }] });
+  for (let n = 0; n < map.nav.count; n++) if (map.nav.xyz[n * 3] >= 200 && map.nav.xyz[n * 3] <= 400) map.nav.xyz[n * 3 + 2] = 136;
+  const brain = createBrain({ map, ports: flatPorts(), seed: 7 });
+  brain.join(1);
+  const commands = run(brain, 1, 118, () => [player(1, 'T', [316, 0, 36], { own: true }), player(2, 'CT', [600, 300, 36])], () => ({ bomb: CARRIED }));
+  // In the first second the bot walks at the nearest floor of the ground, into the wall.
+  assert.ok(wish(commands[50])[0] > 0.5, 'first to the east');
+  // Stuck for a second: its way starts at the floor in the west.
+  const out = brain.debug(1).escape;
+  assert.ok(out && out[0] < 200 && out[2] === 36, `a floor of the ground that it can walk to (${out})`);
+  assert.ok(wish(commands[115])[0] < -0.5, 'and it walks there');
+});
+
 test('a bot that is only slow (ducked, at the start of a walk) does not step aside as from a body', () => {
   // The frames move the bot east at 40 units a second, under the 16 units in a quarter of a second of the stuck
   // rule. The level is free ahead, and nothing holds it: it keeps its line.
