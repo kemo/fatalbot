@@ -126,6 +126,12 @@ from the blast, the hunt, the ambush and the cover.
 - **New:** at rest a bot looks at the point where an enemy comes into sight on its way from the enemy's side
   (`watch.js restLook`), then at the long lines of the place. The reference bot takes the angles of the demos,
   which this brain does not read yet.
+- **New (2026-12-02):** the crosshair that waits for a known enemy (a call, a sound, an enemy that went behind a
+  wall) holds near the place where the enemy comes into sight, not on it (`watch.js holdOf`). The point of a hold
+  is drawn once: off to a side with a spread of 1.1 degrees and in height with 0.7 degrees. The spread is double
+  for a sign of the enemy that is 4 s old, and three times at most. The first shot then needs a correction of the
+  hand. At the first sight of a victim the crosshair of the recorded players is 1.0 degrees off at p10 and 2.0 at
+  p25.
 
 ## 6. The team (`plan.js`, `sites.js`, `team.js`)
 

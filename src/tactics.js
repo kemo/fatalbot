@@ -623,12 +623,16 @@ function contactTask(c) {
   if (task && time >= task.until) task = null;
   if (!task) {
     const contact = contactOf(c);
-    if (contact) task = chooseTask(c, contact);
+    if (contact) {
+      task = chooseTask(c, contact);
+      // When the bot learned of this enemy: an older sign gives a wider hold (watch.js holdOf).
+      task.knownAt = contact.at;
+    }
   }
   s.task = task ?? null;
   if (!task || task.kind === 'pass') return null;
   const eye = eyeOf(me);
-  const aim = approachPoint(c, eye, task.watch);
+  const aim = approachPoint(c, eye, task.watch, time - task.knownAt);
   const look = aim ? toward(eye, aim) : null;
   // A player that waits for an enemy does not stand on one floor: it steps between the floors about its place,
   // with its view where the enemy comes into sight. With the enemy about to come, it plants its feet.

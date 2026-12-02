@@ -116,7 +116,7 @@ export function fight(c, cmd) {
   const lead = lost ? min(LOST_LEAD, time - s.seenAt) : 0;
   const o = lost ? [s.lastSeen[0] + (s.lastSeenVel?.[0] ?? 0) * lead, s.lastSeen[1] + (s.lastSeenVel?.[1] ?? 0) * lead, s.lastSeen[2]] : target.origin;
   // Behind a wall now: the view holds the place where the enemy comes into sight, not the enemy through the wall.
-  const peek = lost ? approachPoint(c, eye, o) : null;
+  const peek = lost ? approachPoint(c, eye, o, time - s.seenAt) : null;
   const headZ = o[2] + (lost ? s.lastSeenEye ?? target.eye : target.eye) + 4;
   const side = atan2(o[1] - eye[1], o[0] - eye[0]) + PI / 2;
   const drawn = [o[0] + cos(side) * s.aimSide, o[1] + sin(side) * s.aimSide, headZ - s.aimLow];
