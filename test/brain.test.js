@@ -631,3 +631,13 @@ test('a bot that a standing teammate holds up near its point waits once, then st
   assert.ok(still.slice(500, 1000).every((v) => !v), 'then it does not stand again');
   assert.ok(commands.slice(500, 1000).some((c) => wish(c)[0] < -0.3), 'it steps back');
 });
+
+test('a bot at a ladder is not jammed and not at a body: it goes up or down in one place of the level', () => {
+  // The frames hold the bot on the level and move it down 2 units a tick, with its feet and the ladder both
+  // counted, as the game counts a player at the top of a ladder. No step back, and no step aside.
+  const brain = createBrain({ map: flatMap({ sites: [SITE] }), ports: flatPorts(), seed: 7 });
+  brain.join(1);
+  const players = (tick) => [player(1, 'T', [-96, 0, 600 - tick * 2], { own: true, onLadder: true }), player(2, 'CT', [600, 0, 36])];
+  const commands = run(brain, 1, 280, players, () => ({ bomb: CARRIED }));
+  for (const c of commands.slice(5)) assert.ok(wish(c)[0] > 0.9 && Math.abs(wish(c)[1]) < 0.2, `it keeps its line (${wish(c).map((v) => v.toFixed(2))})`);
+});

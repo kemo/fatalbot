@@ -330,7 +330,8 @@ function avoidOf(s, time) {
 function heldBy(c, dx, dy) {
   const { me, s, brain } = c;
   const o = me.origin;
-  const halted = hypot(me.velocity[0], me.velocity[1]) < BODY_HALT;
+  // On a ladder a bot goes up or down with no speed on the level: that is no body.
+  const halted = !me.onLadder && hypot(me.velocity[0], me.velocity[1]) < BODY_HALT;
   if (halted && brain.ports.traceHull(o, [o[0] + dx * BODY_PROBE, o[1] + dy * BODY_PROBE, o[2]], me.ducked) >= 1) return 'body';
   const at = s.path?.[s.pathIndex];
   const before = s.path?.[s.pathIndex - 1];
@@ -570,9 +571,10 @@ function stuckCheck(c, cmd, fresh, dx, dy) {
     s.stuckSince = time;
   }
   s.stuckFor = time - s.stuckSince;
-  // The jam has its own clock: a new way starts the stuck clock again (findWay), once a second.
-  if (!s.jamAt || hypot(o[0] - s.jamAt[0], o[1] - s.jamAt[1]) > JAM_CIRCLE) {
-    s.jamAt = [o[0], o[1]];
+  // The jam has its own clock: a new way starts the stuck clock again (findWay), once a second. Its circle has a
+  // height, and a ladder stops the clock: a bot that goes up or down stays in one place on the level.
+  if (!s.jamAt || me.onLadder || hypot(o[0] - s.jamAt[0], o[1] - s.jamAt[1], o[2] - s.jamAt[2]) > JAM_CIRCLE) {
+    s.jamAt = [o[0], o[1], o[2]];
     s.jamSince = time;
     s.heldBy = null;
   }
