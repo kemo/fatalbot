@@ -99,3 +99,35 @@ test('a bot whose clip runs out in a fight goes behind the nearest cover for the
     assert.ok(back > open.length * 0.9, `seed ${seed}: away from the enemy in ${back} of ${open.length} commands`);
   }
 });
+
+// A bot that looks away from the wall of the test host, and an enemy on the other side of that wall, 300 units
+// behind the bot's back: the bot cannot see it. At 1 s a bullet of that enemy hits the bot (the frames are made by
+// hand: here a wall stops no bullet).
+const shotInTheBack = (tick) => {
+  const me = player(1, 'T', [200, 0, 36], { own: true, yaw: 180 });
+  if (tick >= 100) me.own.hurt = { at: 1, by: 2 };
+  return [me, player(2, 'CT', [500, 0, 36])];
+};
+
+test('a bot hit by a shooter that it does not see moves across the line of the shot at once, and turns to its side', () => {
+  let across = 0;
+  for (const seed of SEEDS.slice(0, 10)) {
+    const commands = run(brainOf(seed, {}, { wall: 200 }), 1, 200, shotInTheBack);
+    assert.ok(commands.slice(0, 99).every((c) => !c.forward && !c.side), `seed ${seed}: the bot stood before the hit`);
+    const reflex = commands.slice(101, 150);
+    assert.ok(reflex.every((c) => Math.hypot(...wayOf(c)) > 0.9), `seed ${seed}: the feet go from the tick of the hit on`);
+    // The line of the shot lies along x, and the hit tells its side within some degrees: the feet go along y.
+    if (reflex.every((c) => Math.abs(wayOf(c)[1]) > 0.8)) across++;
+    assert.ok(Math.abs(commands[199].yaw) < 60, `seed ${seed}: the view came round to the side of the hit (yaw ${commands[199].yaw.toFixed(0)})`);
+    assert.ok(commands.every((c) => !c.attack), `seed ${seed}: no shot at an enemy that it does not see`);
+  }
+  assert.ok(across >= 8, `across the line of the shot in ${across} of 10 cases`);
+});
+
+test('a bot that waits does not plant its feet for the hit of a shooter that it does not see', () => {
+  // The hit gives a contact 600 units away. For a sight or a sound that near, a bot that waits keeps its floor
+  // for 2 s (tactics.js THREAT_FRESH). After the reflex of the hit it steps between its floors as before.
+  let stepped = 0;
+  for (const seed of SEEDS) if (run(brainOf(seed, {}, { wall: 200 }), 1, 295, shotInTheBack).slice(195).some((c) => c.forward || c.side)) stepped++;
+  assert.ok(stepped >= 5, `${stepped} of ${SEEDS.length} bots took a step in the second after the reflex`);
+});

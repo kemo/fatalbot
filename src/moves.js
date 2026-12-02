@@ -264,6 +264,8 @@ const JUMP_FROM = 100;
 const JUMP_WINDOW = 0.5;
 const UNDER_FIRE = 0.6;
 const UNDER_THREAT = 3;
+// The reflex of a hit by a shooter that the bot does not see holds the feet this long (s).
+const FLINCH = [0.5, 0.9];
 // A hit this fresh (s) is a new one for the body.
 const HIT_FRESH = 0.3;
 
@@ -426,6 +428,44 @@ export function reloadStep(c, cmd, threat) {
   if (c.every(STEP_CHECK)) s.cover.back = wayFree(c, cmd.yaw + 180);
   if (s.cover.back) cmd.forward = side ? -BACK_KEY : -1;
   else if (!side) standStill(c, cmd);
+}
+
+/**
+ * The reflex of a bot that a shot hits while its feet are not in a fight: a shooter that it does not see. It moves
+ * off the line of the shot at once, for FLINCH seconds: behind the nearest cover from the side that the hit gave
+ * (`s.noise`, senses.js), else across that line; with no side known, across its view. In a part of the hits
+ * (JUMP_AWAY) with a jump: its gun has nothing to fire at. True while the reflex holds the feet.
+ */
+export function flinch(c, cmd) {
+  const { me, own, s, time, random } = c;
+  const hurt = own.hurt;
+  if (hurt && hurt.by !== null && hurt.at !== s.flinchedHit && time - hurt.at < HIT_FRESH) {
+    s.flinchedHit = hurt.at;
+    // A teammate's bullet is no shooter to run from.
+    if (!c.mates.some((p) => p.id === hurt.by)) {
+      // The side of the hit, or the place of the shot that the bot heard.
+      const n = s.noise;
+      const from = n && time - n.at < HIT_FRESH && (n.kind === 'hit' || n.id === hurt.by) ? [n.point[0], n.point[1], n.point[2] + me.eye] : null;
+      const o = me.origin;
+      const line = from ? (atan2(from[1] - o[1], from[0] - o[0]) * 180) / PI : me.yaw;
+      const first = random() < 0.5 ? 1 : -1;
+      const across = [first, -first].map((k) => line + 90 * k).find((yaw) => wayFree(c, yaw));
+      s.flinch = { until: time + random(FLINCH[0], FLINCH[1]), to: from ? coverNear(c, from) : null, yaw: across ?? null, jump: random() < JUMP_AWAY };
+    }
+  }
+  const f = s.flinch;
+  if (!f || time >= f.until) return false;
+  if (f.to) stepTo(c, cmd, f.to);
+  else if (f.yaw !== null) {
+    const rel = (f.yaw - cmd.yaw) * RAD;
+    cmd.forward = cos(rel);
+    cmd.side = -sin(rel);
+  } else return false;
+  if (f.jump && hypot(me.velocity[0], me.velocity[1]) >= JUMP_FROM && canJump(c)) {
+    f.jump = false;
+    cmd.jump = true;
+  }
+  return true;
 }
 
 /** The seconds that the bot needs from its speed of now to a stand (the counter-strafe, then the friction). */

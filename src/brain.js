@@ -12,7 +12,7 @@ import { lookAt } from './aim.js';
 import { noiseAim, restLook, viewOpen } from './watch.js';
 import { giveUp, leaveLadder, makeWay, restStuck, walkTo } from './walk.js';
 import { fight, startFight } from './fight.js';
-import { duckTap, idleJump, jumpOut, sideStep } from './moves.js';
+import { duckTap, flinch, idleJump, jumpOut, sideStep } from './moves.js';
 import { decide, forgetGoal } from './tactics.js';
 import { buyList } from './buy.js';
 import { flashToAvoid, lineupThrow } from './grenades.js';
@@ -264,6 +264,8 @@ function command(c) {
   c.hurry = !c.free && (HURRY.has(goal.task) || goal.kind === 'defuse' || c.team.bomb?.state === 'planted' || frame.round.timeLeft < HURRY_CLOCK);
   // The hands or the feet have a task that no reflex of the body takes: the bomb, a ladder, a recorded route.
   const bound = goal.kind === 'plant' || goal.kind === 'defuse' || goal.kind === 'route' || me.onLadder || frame.round.phase !== 'live';
+  // Hit by a shooter that it does not see: off the line of the shot at once (moves.js flinch).
+  if (!feet && !bound && flinch(c, cmd)) feet = true;
   // After its last shot at an enemy that fell or left its sight, a player steps out of the line of that fight.
   if (!feet && !bound && time - (s.firedAt ?? -Infinity) < (s.stepOut ?? 0) && sideStep(c, cmd, false)) {
     feet = true;
