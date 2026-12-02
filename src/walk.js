@@ -17,8 +17,10 @@ const JUMP_CLEARS = 54;
 // that time): it steps aside from a player, else jumps.
 const STUCK_CIRCLE = 16;
 const STUCK_SECONDS = 0.25;
-// A stuck bot whose box is free this far ahead in the level stands at a body: no trace sees a player (spec 02).
+// A stuck bot whose box is free this far ahead in the level, and that moves no faster than BODY_HALT, stands at a
+// body: no trace sees a player (spec 02). A bot that is only slow (ducked, at the start of a walk) moves faster.
 const BODY_PROBE = 24;
+const BODY_HALT = 30;
 // The step aside from a body goes to the side where the box has more room, measured this far.
 const SIDE_ROOM = 32;
 // A bot that wants to move and stays within JAM_CIRCLE for JAM_SECONDS is jammed: a body or a door holds it, and
@@ -302,14 +304,15 @@ function avoidOf(s, time) {
 }
 
 /**
- * What holds a stuck bot on the flat that is no wall of the level: 'body' when its box is free ahead in the level
- * (no trace sees a player, spec 02), 'door' when the level stops a walk step of its way that the graph has (the
+ * What holds a stuck bot on the flat that is no wall of the level: 'body' when it stands and its box is free ahead
+ * in the level (no trace sees a player, spec 02), 'door' when the level stops a walk step of its way that the graph has (the
  * graph was built with the way free, so a part of the level moved into it). Else null.
  */
 function heldBy(c, dx, dy) {
   const { me, s, brain } = c;
   const o = me.origin;
-  if (brain.ports.traceHull(o, [o[0] + dx * BODY_PROBE, o[1] + dy * BODY_PROBE, o[2]], me.ducked) >= 1) return 'body';
+  const halted = hypot(me.velocity[0], me.velocity[1]) < BODY_HALT;
+  if (halted && brain.ports.traceHull(o, [o[0] + dx * BODY_PROBE, o[1] + dy * BODY_PROBE, o[2]], me.ducked) >= 1) return 'body';
   const at = s.path?.[s.pathIndex];
   const before = s.path?.[s.pathIndex - 1];
   if (at && before && at.kind === WALK && abs(at.point[2] - before.point[2]) < 1 && brain.ports.traceHull(before.point, at.point, false) < 1) return 'door';

@@ -595,3 +595,13 @@ test('a bot that stands short of its point tries again after a moment, where the
   assert.deepEqual(walled.debug(1).point, [352, 0, 36]);
   assert.ok(shut.slice(100).every(Boolean), 'it stands for good at a wall');
 });
+
+test('a bot that is only slow (ducked, at the start of a walk) does not step aside as from a body', () => {
+  // The frames move the bot east at 40 units a second, under the 16 units in a quarter of a second of the stuck
+  // rule. The level is free ahead, and nothing holds it: it keeps its line.
+  const brain = createBrain({ map: flatMap({ sites: [SITE] }), ports: flatPorts(), seed: 7 });
+  brain.join(1);
+  const players = (tick) => [player(1, 'T', [-100 + tick * 0.4, 0, 36], { own: true, velocity: [40, 0, 0], ducked: true }), player(2, 'CT', [600, 0, 36])];
+  const commands = run(brain, 1, 110, players, () => ({ bomb: CARRIED }));
+  for (const c of commands.slice(5)) assert.ok(Math.abs(wish(c)[1]) < 0.2 && wish(c)[0] > 0.9, `straight on (${wish(c).map((v) => v.toFixed(2))})`);
+});
