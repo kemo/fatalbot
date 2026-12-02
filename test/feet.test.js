@@ -195,9 +195,9 @@ test('a bot with a sniper rifle runs with the knife, or with the pistol where an
     // Whatever its profile: the knife on a calm run from its spawn.
     const calm = hands(brainOf(seed, { knifeRun: 0 }, LONG), [-1100, 0, 36], 200, BEHIND, 'awp', SNIPER);
     assert.ok(calm.slice(5).every((w) => w === 'knife'), `seed ${seed}: the knife on a calm run`);
-    // On the enemy's half of the map, 1000 units from its point: the pistol.
+    // Out of its own part of the map, 1000 units from its point: the pistol.
     const there = hands(brainOf(seed, {}, LONG), [500, 900, 36], 200, BEHIND, 'awp', SNIPER);
-    assert.ok(there.slice(5).every((w) => w === 'usp'), `seed ${seed}: the pistol on the enemy's half (${there[100]})`);
+    assert.ok(there.slice(5).every((w) => w === 'usp'), `seed ${seed}: the pistol out of its own part of the map (${there[100]})`);
     // With no pistol there, the rifle stays.
     const bare = hands(brainOf(seed, {}, LONG), [500, 900, 36], 200, BEHIND, 'awp', { awp: SNIPER.awp });
     assert.ok(bare.every((w) => w === 'awp'), `seed ${seed}: the rifle with no pistol to take`);
@@ -209,7 +209,7 @@ test('a bot with a sniper rifle runs with the knife, or with the pistol where an
 
 test('a sniper that meets an enemy near with the pistol in its hand fights with the pistol; far away it takes the rifle', () => {
   for (const seed of [1, 2, 3]) {
-    // The enemy comes into the sight of the bot at 1 s. Until then the bot runs with the pistol on the enemy's half.
+    // The enemy comes into the sight of the bot at 1 s. Until then the bot runs with the pistol, out of its own part of the map.
     const meet = (distance) => {
       const brain = brainOf(seed, {}, LONG);
       const asked = [];

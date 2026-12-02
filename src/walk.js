@@ -46,11 +46,13 @@ const KNIFE_LEAST = 250;
 const KNIFE_CALM = 8;
 // A sniper rifle is slow in the hand (the AWP runs at 210) and slow to draw (1.45 s). On each run with more than
 // SNIPER_LEAST units to the place where the rifle must be back, the bot takes the knife; with a sign of an enemy
-// near, or on the enemy's half of the map, the pistol.
+// near, or out of its own part of the map, the pistol.
 const SNIPER_LEAST = 100;
-// No knife on the enemy's half of the map: where the run from the enemy's spawn is shorter than the run from the
-// bot's own by more than this (units).
-const OWN_HALF = 300;
+// The knife is for the bot's own part of the map only: where the run from the enemy's spawn is longer than the
+// run from the bot's own by CONTACT_ROOM units and two draws of the gun at a run (975 units for a rifle). Both
+// teams leave their spawns at the same time, so nearer to the middle an enemy can come into sight before the gun
+// is out.
+const CONTACT_ROOM = 600;
 // On the last floor of its way a bot that came no nearer to the point for this long is there.
 const END_SECONDS = 0.5;
 // A goal that the bot cannot reach: it stayed within GIVE_UP_CIRCLE for GIVE_UP_SECONDS while the point lay further.
@@ -205,7 +207,7 @@ export function walkTo(c, cmd, point, facing) {
 /**
  * The hand of a bot on a run to a point `left` units away, at the floor `node` of its way. The knife comes out
  * when the profile owes it (KNIFE_OWED) and nothing speaks against it: a sign of an enemy near in the last
- * KNIFE_CALM seconds, the enemy's half of the map, a clip to fill, or a point too near. It goes away when one of
+ * KNIFE_CALM seconds, a place out of the bot's own part of the map, a clip to fill, or a point too near. It goes away when one of
  * these comes true: the gun is back before the bot can meet an enemy. `s.knifeTick` tells the brain that the walk
  * holds the knife in this tick.
  *
@@ -219,8 +221,8 @@ function runHand(c, cmd, left, node) {
   const back = maxSpeedOf('knife') * (drawOf(gun) + HAND_LEAD) + FIGHT_ROOM;
   const runs = node >= 0 ? runsOf(brain) : null;
   const other = me.team === 'T' ? 'CT' : 'T';
-  const ownHalf = !runs || runs[me.team][node] <= runs[other][node] + OWN_HALF;
-  const safe = time - (s.threatAt ?? -Infinity) > KNIFE_CALM && ownHalf;
+  const ownPart = !runs || runs[me.team][node] + CONTACT_ROOM + 2 * maxSpeedOf('knife') * drawOf(gun) <= runs[other][node];
+  const safe = time - (s.threatAt ?? -Infinity) > KNIFE_CALM && ownPart;
   // A clip to fill: the quiet reload of the brain needs the gun in the hand.
   const held = own.weapons[gun];
   const low = own.reloading || (held.clip < (WEAPONS[gun]?.clip ?? 0) / 2 && held.reserve > 0);
