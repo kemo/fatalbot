@@ -139,13 +139,14 @@ const LONG = { size: 80, spawns: [-1100, 1100], sites: [{ mins: [900, -100, 0], 
  * Plays the bot 1 (a T at `at`) for `ticks` and puts the weapon that it asks for into its hand. `frame(tick)` adds
  * to a tick: {enemy: a player, events, own: fields of the bot's own state}. Returns the weapon in the hand by tick.
  */
-function hands(brain, at, ticks, frame = () => ({}), weapon = 'ak47') {
+function hands(brain, at, ticks, frame = () => ({}), weapon = 'ak47', guns = null) {
   const out = [];
   let yaw = 0;
   for (let tick = 1; tick <= ticks; tick++) {
-    const { enemy = player(2, 'CT', [1100, 900, 36]), events = [], guns = {} } = frame(tick);
+    const { enemy = player(2, 'CT', [1100, 900, 36]), events = [] } = frame(tick);
     const me = player(1, 'T', at, { own: true, yaw, weapon });
-    Object.assign(me.own.weapons, { c4: { clip: 0, reserve: 0 } }, guns);
+    if (guns) me.own.weapons = { knife: { clip: 0, reserve: 0 }, ...structuredClone(guns) };
+    me.own.weapons.c4 = { clip: 0, reserve: 0 };
     brain.frame(frameAt(tick, [me, enemy], { events }));
     const cmd = brain.think(1);
     yaw = cmd.yaw;
@@ -180,5 +181,58 @@ test('the gun is back in the hand at a sign of an enemy near, and before the bot
     // 350 units before the bomb site with the knife in the hand: the draw of the rifle takes 0.75 s of that run.
     const close = hands(brainOf(seed, {}, LONG), [600, 0, 36], 100, () => ({}), 'knife');
     assert.ok(close.slice(5).every((w) => w === 'ak47'), `seed ${seed}: the gun is back before the site`);
+  }
+});
+
+const SNIPER = { awp: { clip: 10, reserve: 30 }, usp: { clip: 12, reserve: 24 } };
+
+// An enemy behind the back of a bot that runs to the bomb site: an AWP reaches across the whole test map, and a
+// bot that sees an enemy is not calm.
+const BEHIND = () => ({ enemy: player(2, 'CT', [-1250, 1200, 36]) });
+
+test('a bot with a sniper rifle runs with the knife, or with the pistol where an enemy may be near, and has the rifle back before its point', () => {
+  for (const seed of [1, 2, 3]) {
+    // Whatever its profile: the knife on a calm run from its spawn.
+    const calm = hands(brainOf(seed, { knifeRun: 0 }, LONG), [-1100, 0, 36], 200, BEHIND, 'awp', SNIPER);
+    assert.ok(calm.slice(5).every((w) => w === 'knife'), `seed ${seed}: the knife on a calm run`);
+    // On the enemy's half of the map, 1000 units from its point: the pistol.
+    const there = hands(brainOf(seed, {}, LONG), [500, 900, 36], 200, BEHIND, 'awp', SNIPER);
+    assert.ok(there.slice(5).every((w) => w === 'usp'), `seed ${seed}: the pistol on the enemy's half (${there[100]})`);
+    // With no pistol there, the rifle stays.
+    const bare = hands(brainOf(seed, {}, LONG), [500, 900, 36], 200, BEHIND, 'awp', { awp: SNIPER.awp });
+    assert.ok(bare.every((w) => w === 'awp'), `seed ${seed}: the rifle with no pistol to take`);
+    // 350 units before its point with the knife in the hand: the rifle, whose draw takes 1.45 s.
+    const close = hands(brainOf(seed, {}, LONG), [600, 0, 36], 100, BEHIND, 'knife', SNIPER);
+    assert.ok(close.slice(5).every((w) => w === 'awp'), `seed ${seed}: the rifle is back before the point`);
+  }
+});
+
+test('a sniper that meets an enemy near with the pistol in its hand fights with the pistol; far away it takes the rifle', () => {
+  for (const seed of [1, 2, 3]) {
+    // The enemy comes into the sight of the bot at 1 s. Until then the bot runs with the pistol on the enemy's half.
+    const meet = (distance) => {
+      const brain = brainOf(seed, {}, LONG);
+      const asked = [];
+      let fired = false;
+      let yaw = -65;
+      let weapon = 'usp';
+      for (let tick = 1; tick <= 250; tick++) {
+        const me = player(1, 'T', [500, 900, 36], { own: true, yaw, weapon });
+        me.own.weapons = { knife: { clip: 0, reserve: 0 }, ...structuredClone(SNIPER) };
+        const at = tick < 100 ? [-1250, 1200, 36] : [500 + distance * 0.43, 900 - distance * 0.9, 36];
+        brain.frame(frameAt(tick, [me, player(2, 'CT', at)]));
+        const cmd = brain.think(1);
+        yaw = cmd.yaw;
+        if (cmd.weapon) {
+          weapon = cmd.weapon;
+          if (tick >= 100) asked.push(cmd.weapon);
+        }
+        fired ||= cmd.attack && weapon === 'usp';
+      }
+      return { asked, fired };
+    };
+    const near = meet(300);
+    assert.ok(!near.asked.includes('awp') && near.fired, `seed ${seed}: at 300 units the pistol fires (asked for ${near.asked[0] ?? 'nothing'})`);
+    assert.equal(meet(1000).asked[0], 'awp', `seed ${seed}: at 1000 units the rifle comes out`);
   }
 });

@@ -5,7 +5,7 @@ import { PI, RAD, atan2, cos, eyeOf, forwardOf, hypot, max, min, sin, toward } f
 import { hand, startHand } from './aim.js';
 import { approachPoint } from './watch.js';
 import { dodge, fightStep, reloadStep } from './moves.js';
-import { WEAPONS, cycleOf, drawOf, fightGun, isGun, isMelee, isPistol, isSniper, reloadOf, stillSpeedOf } from './weapons.js';
+import { WEAPONS, bestGun, cycleOf, drawOf, fightGun, isGun, isMelee, isPistol, isSniper, reloadOf, stillSpeedOf } from './weapons.js';
 
 // At this range and beyond a rifle taps in bursts; nearer it sprays.
 const TAP_RANGE = 700;
@@ -30,6 +30,8 @@ const RUN_GUN = 0.35;
 const CLOSE_FIRE = 400;
 // A pistol far away fires in taps as a rifle fires in bursts: this many shots, then the rest. Near, it fires on.
 const PISTOL_TAPS = [2, 4];
+// Nearer than this (units) a sniper with the pistol in the hand keeps it for the fight.
+const PISTOL_NEAR = 600;
 // After its last shot at an enemy that fell or left its sight, a player steps out of the line of that fight for
 // this long (s; brain.js).
 const STEP_OUT = [0.3, 0.7];
@@ -52,7 +54,7 @@ const WALL_MARGIN = 16;
 
 /** A new enemy in sight: the reaction time starts, and this fight draws how it goes. */
 export function startFight(c) {
-  const { s, skill, time, random } = c;
+  const { me, own, s, skill, time, random } = c;
   s.reactAt = time + skill.reaction * random(0.8, 1.25);
   startHand(c);
   // The point of this fight: about the head, low or high and to a side as each player's aim went.
@@ -69,6 +71,10 @@ export function startFight(c) {
   s.crouch = random() < skill.duckInFight;
   s.strafeTurn = 0;
   s.taps = undefined;
+  // A sniper that meets an enemy near with the pistol in the hand (walk.js runHand) fights with the pistol: the
+  // draw of the rifle takes longer than that fight.
+  const t = s.target;
+  s.keepPistol = isPistol(me.weapon) && isSniper(bestGun(own)) && hypot(t.origin[0] - me.origin[0], t.origin[1] - me.origin[1]) < PISTOL_NEAR ? me.weapon : null;
   s.stepOut = random(STEP_OUT[0], STEP_OUT[1]);
   s.jumpOut = random() < JUMP_OUT;
   s.aimFix = null;
@@ -121,7 +127,7 @@ function wallInLine(c, eye, cmd, reach) {
 export function fight(c, cmd) {
   const { me, own, s, skill, time, random } = c;
   const target = s.target;
-  const gun = fightGun(own);
+  const gun = s.keepPistol && own.weapons[s.keepPistol]?.clip > 0 ? s.keepPistol : fightGun(own);
   if (me.weapon !== gun) cmd.weapon = gun;
   countShots(c);
   const eye = eyeOf(me);
