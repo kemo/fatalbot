@@ -26,6 +26,7 @@ node tools/arena.js --maps de_dust2 --rounds 12   # fatalbot against the bots of
 node tools/arena.js --help
 node tools/arena.js --maps de_nuke --stands 20    # and where the bots stand: the stand spells by cause
 node tools/sum.js --stands 20 a.json b.json       # one report for the --json files of several runs
+node tools/compare.js before/*.json -- after/*.json   # two sets of runs side by side, seed by seed
 node tools/strategies.js --report docs/strategies.md   # the strategies of every recorded match, by map
 node tools/players.js                                  # the aim of the recorded players, with spread and error
 node tools/rounds.js --kinds fatal --by-map            # the shape of the rounds and the buys: the recorded matches beside the bots
@@ -74,7 +75,7 @@ hosts/csbih/    the adapter for the game core of csbih-player, the Node loader o
                 the recorder that writes played rounds as a timeline of the player, the analysis of the
                 strategies of the recorded matches (docs/strategies.md), and the measure of the players' aim
 hosts/goldsrc/  the plan of the adapter for a real server
-tools/          the command lines: arena.js, sum.js, demo-arena.js, watch.js, strategies.js, players.js, rounds.js
+tools/          the command lines: arena.js, sum.js, compare.js, demo-arena.js, watch.js, strategies.js, players.js, rounds.js
 test/           node --test
 docs/specs/     what the code does and why
 docs/measures/  the recorded measures, each with its command line
