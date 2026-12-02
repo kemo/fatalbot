@@ -324,8 +324,8 @@ function avoidOf(s, time) {
 
 /**
  * What holds a stuck bot on the flat that is no wall of the level: 'body' when it stands and its box is free ahead
- * in the level (no trace sees a player, spec 02), 'door' when the level stops a walk step of its way that the graph has (the
- * graph was built with the way free, so a part of the level moved into it). Else null.
+ * in the level (no trace sees a player, spec 02), 'door' when the level stops a walk step of its way that the
+ * graph has (the graph was built with the way free, so a part of the level moved into it). Else null.
  */
 function heldBy(c, dx, dy) {
   const { me, s, brain } = c;
@@ -814,15 +814,16 @@ export function makeWay(c, cmd) {
 }
 
 /**
- * The walk of a bot at the tick `tick`, for a tool or a log: 'none' (no walk), 'back' (the step back of a jam), 'there' (at its
- * point, or as near as it gets), 'wait' (a teammate stands in the way, near the point), 'ladder', 'island' (on the way off an island
- * of the graph), 'way' (on a way of the graph) or 'straight' (no way: straight to the point).
+ * The walk of a bot at the tick `tick`, for a tool or a log: 'none' (no walk), 'there' (at its point, or as near
+ * as it gets), 'wait' (a teammate stands in the way, near the point), 'back' (the step back of a jam), 'ladder',
+ * 'island' (on the way to a floor that a straight walk reaches: off an island of the graph, or back onto the
+ * graph), 'way' (on a way of the graph) or 'straight' (no way: straight to the point).
  */
 export function walkNote(s, tick) {
-  if (s.back) return 'back';
   if (s.stood === tick) return 'there';
   if (s.waited === tick) return 'wait';
   if (s.walked !== tick) return 'none';
+  if (s.back) return 'back';
   if (s.climbTick === tick) return 'ladder';
   if (s.escape || s.islandWay) return 'island';
   return s.path ? 'way' : 'straight';
