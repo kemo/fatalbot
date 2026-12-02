@@ -1,7 +1,9 @@
 // Matches of bots in the csbih host, with the measures of the gates (spec 01, section 4).
 // Usage: node tools/arena.js [--a fatal] [--b ref] [--maps de_dust2,de_inferno] [--rounds 12] [--seeds 1,2,3]
-//                            [--sides both] [--json file] [--spells 20]
+//                            [--sides both] [--json file] [--spells 20] [--stands 20]
 // `--spells n` lists the n longest spells at a wall or stuck, with the place and the goal of the bot.
+// `--stands n` gives the table of the stand spells (a living bot within 48 units for 6 s or more, with or without
+// a move key) by cause, and the n longest of them. tools/sum.js adds the `--json` files of several runs.
 // Team A plays T then CT on each map and seed (`--sides both`), so a side's bias and a team's strength come apart.
 // One kind against itself plays each seed once: the other order is the same match again.
 // Kinds: `ref` (the bots of csbih-player, with the map's view field and lineups; `ref-bare` without them) and
@@ -10,14 +12,15 @@
 
 import { writeFileSync } from 'node:fs';
 import { csbihMissing, loadBody, loadCore, loadLevel, loadMapData, loadPlans } from '../hosts/csbih/load.js';
-import { feetLine, measureLine, ordersOf, referenceKind, runMatch, styleLine, summarize, useBody } from '../hosts/csbih/arena.js';
+import { ordersOf, referenceKind, runMatch, summarize, useBody } from '../hosts/csbih/arena.js';
+import { report } from './report.js';
 
-const args = { a: 'fatal', b: 'ref', maps: 'de_dust2', rounds: '12', seeds: '1', sides: 'both', json: null, spells: '0' };
+const args = { a: 'fatal', b: 'ref', maps: 'de_dust2', rounds: '12', seeds: '1', sides: 'both', json: null, spells: '0', stands: '0' };
 const argv = process.argv.slice(2);
 for (let i = 0; i < argv.length; i++) {
   const key = argv[i].replace(/^--/, '');
   if (key === 'help' || !(key in args)) {
-    console.log('node tools/arena.js [--a fatal] [--b ref] [--maps de_dust2,de_inferno] [--rounds 12] [--seeds 1,2,3] [--sides both|once] [--json file] [--spells n]');
+    console.log('node tools/arena.js [--a fatal] [--b ref] [--maps de_dust2,de_inferno] [--rounds 12] [--seeds 1,2,3] [--sides both|once] [--json file] [--spells n] [--stands n]');
     process.exit(key === 'help' ? 0 : 1);
   }
   args[key] = argv[++i];
@@ -43,7 +46,6 @@ async function kindFor(name, level) {
   throw new Error(`Unknown kind of bots: ${name}.`);
 }
 
-const pct = (n, of) => (of ? `${((n / of) * 100).toFixed(1)}%` : '-');
 const matches = [];
 for (const map of args.maps.split(',')) {
   const gone = csbihMissing(map);
@@ -65,19 +67,5 @@ for (const map of args.maps.split(',')) {
 }
 if (!matches.length) process.exit(1);
 
-const s = summarize(matches);
-console.log(`\n${s.matches} matches, ${s.rounds} rounds, ${(s.seconds / s.rounds).toFixed(0)} s a round, ${(s.stepMs / s.ticks).toFixed(3)} ms a tick`);
-console.log(`G2 sides: T ${pct(s.bySide.T, s.rounds)}  CT ${pct(s.bySide.CT, s.rounds)}`);
-if (Object.keys(s.byKind).length > 1 || args.a !== args.b) console.log(`G1 kinds: ${Object.entries(s.byKind).map(([k, n]) => `${k} ${pct(n, s.rounds)}`).join('  ')}`);
-console.log(`G4 rounds of both kinds (the plants of a kind as the Ts are in its line below): plants ${pct(s.plants, s.rounds)}; ${Object.entries(s.reasons).sort((x, y) => y[1] - x[1]).map(([k, n]) => `${k} ${n}`).join(', ')}; on the clock with no kill ${s.noKillTimeouts}`);
-for (const [kind, m] of Object.entries(s.measure)) console.log(measureLine(kind, m));
-for (const [kind, m] of Object.entries(s.measure)) console.log(feetLine(kind, m));
-for (const [kind, m] of Object.entries(s.measure)) console.log(styleLine(kind, m));
-if (Number(args.spells)) {
-  const all = matches.flatMap((m) => m.spells.map((x) => ({ ...x, map: m.map, seed: m.seed })));
-  const byGoal = {};
-  for (const x of all) byGoal[`${x.kind} ${x.type} ${x.goal}`] = (byGoal[`${x.kind} ${x.type} ${x.goal}`] ?? 0) + x.seconds;
-  console.log(`\nSpells by kind, type and goal (seconds): ${Object.entries(byGoal).sort((x, y) => y[1] - x[1]).map(([k, v]) => `${k} ${v.toFixed(0)}`).join('; ')}`);
-  for (const x of all.sort((p, q) => q.seconds - p.seconds).slice(0, Number(args.spells))) console.log(`  ${x.kind.padEnd(6)} ${x.type.padEnd(5)} ${x.seconds.toFixed(1).padStart(5)} s  ${x.map} seed ${x.seed}  ${x.team.padEnd(2)} at ${x.at.join(',')}  goal ${x.goal}`);
-}
-if (args.json) writeFileSync(args.json, JSON.stringify({ args, summary: s, matches }, null, 1));
+console.log(`\n${report(matches, { two: args.a !== args.b, spells: Number(args.spells), stands: Number(args.stands) }).join('\n')}`);
+if (args.json) writeFileSync(args.json, JSON.stringify({ args, summary: summarize(matches), matches }, null, 1));

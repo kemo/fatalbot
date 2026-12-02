@@ -34,12 +34,19 @@ const SPELL = 1.5;
 const FIGHT_MEMORY = 2.5;
 const WALL_GAP = 40;
 const STUCK_CIRCLE = 16;
+// A stand spell: a living player that stays within STAND_CIRCLE units for STAND_SECONDS or more, with or without a
+// move key, in a fight or out of one. This is what a person who watches the player sees.
+const STAND_CIRCLE = 48;
+const STAND_SECONDS = 6;
+// What stops a player that holds a move key: its box is moved this far along the keys, with the other players in
+// the trace.
+const BLOCK_PROBE = 16;
 // A round that runs this long after its clock is a round that cannot end.
 const ROUND_LIMIT = 240;
 
 const now = () => globalThis.performance.now();
 const blank = () => ({
-  alive: 0, wall: 0, stuck: 0, ms: 0, msMax: 0, commands: 0, kills: 0, deaths: 0, headshots: 0, jumps: 0, hops: 0, shots: 0, shotsMoving: 0, rifleShots: 0, rifleShotsMoving: 0, throws: 0, blinded: 0,
+  alive: 0, wall: 0, stuck: 0, stand: 0, overlap: 0, ms: 0, msMax: 0, commands: 0, kills: 0, deaths: 0, headshots: 0, jumps: 0, hops: 0, shots: 0, shotsMoving: 0, rifleShots: 0, rifleShotsMoving: 0, throws: 0, blinded: 0,
   // The jumps by what they were: in a fight, up onto a ledge, down off one, or on the flat (a habit of the run).
   jumpsFight: 0, jumpsUp: 0, jumpsDown: 0, jumpsFlat: 0,
   // Of the jumps of a fight: those within a second of a hit taken, of an own shot, and from under SLOW units a second.
@@ -146,9 +153,104 @@ export function gauge(core, world, kindOf, names, aimStats = null) {
     if (since === null || since === undefined || world.time - since < SPELL) return;
     spells.push({ kind: kindOf(p.id), type, seconds: world.time - since, at: p.body.origin.map(Math.round), goal, team: p.team });
   };
+  // The stand spells that counted (standOf, standRows), and the number of the round by its live starts.
+  const stands = [];
+  let round = 0;
+  const count = (map, key) => map.set(key, (map.get(key) ?? 0) + 1);
+  const most = (map) => [...map].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
+  /** What stops the box of a player that holds a move key: 'free', 'world', 'model' (a door), 'mate' or 'enemy'. */
+  const blockOf = (p) => {
+    const cmd = p.lastCmd;
+    const o = p.body.origin;
+    const yaw = (p.yaw * Math.PI) / 180;
+    const f = cmd.forward ?? 0;
+    const sd = cmd.side ?? 0;
+    const n = Math.hypot(f, sd) || 1;
+    const dir = [(Math.cos(yaw) * f + Math.sin(yaw) * sd) / n, (Math.sin(yaw) * f - Math.cos(yaw) * sd) / n];
+    const level = world.level;
+    if (!level) return 'free';
+    // A trace meets the other players only for the player that moves (hull.js solidTo).
+    const [self, selfTeam] = [level.self, level.selfTeam];
+    level.self = p.id;
+    level.selfTeam = p.team;
+    traceBox(level, p.body.ducked ? core.hull.HULL_DUCK : core.hull.HULL_STAND, o, [o[0] + dir[0] * BLOCK_PROBE, o[1] + dir[1] * BLOCK_PROBE, o[2]], tr);
+    level.self = self;
+    level.selfTeam = selfTeam;
+    if (!(tr.fraction < 1) && !tr.startSolid) return 'free';
+    if (tr.model !== -2) return tr.model > 0 ? 'model' : 'world';
+    // The body that the box met: the nearest player ahead.
+    let best = null;
+    let bestD = Infinity;
+    for (const q of world.players.values()) {
+      if (q === p || !q.alive) continue;
+      const d = [q.body.origin[0] - o[0], q.body.origin[1] - o[1]];
+      const gap = Math.hypot(d[0], d[1]);
+      if (d[0] * dir[0] + d[1] * dir[1] > 0 && gap < bestD) [best, bestD] = [q, gap];
+    }
+    return best && best.team !== p.team ? 'enemy' : 'mate';
+  };
+  /**
+   * One sample of the stand spell of a player. A spell ends when the player leaves the circle of its start, dies, or
+   * the round ends; a spell of STAND_SECONDS or more is kept with what the player did in it.
+   */
+  const standOf = (p, m, w, live, dt) => {
+    const o = p.body.origin;
+    const st = w.stand;
+    const on = live && p.alive;
+    if (st && (!on || Math.hypot(o[0] - st.at[0], o[1] - st.at[1], o[2] - st.at[2]) > STAND_CIRCLE)) {
+      const seconds = world.time - st.since;
+      if (seconds >= STAND_SECONDS) {
+        const share = (n) => Math.round((n / st.n) * 100) / 100;
+        const block = Object.fromEntries([...st.blocks].map(([k, n]) => [k, share(n)]));
+        const wants = share(st.wants);
+        const top = most(st.blocks);
+        // The cause, as a person sees it: a fight, a ladder, a wait with no move key, or a move key that moves nothing.
+        const cause = st.fight * 2 > st.n ? 'fight' : st.ladder * 2 > st.n ? 'ladder' : wants < 0.5 ? 'hold' : `stuck ${top ?? 'free'}`;
+        stands.push({
+          kind: kindOf(p.id), team: p.team, round, from: Math.round((st.since - liveAt) * 10) / 10, seconds: Math.round(seconds * 10) / 10, at: st.at.map(Math.round), cause,
+          end: !p.alive ? 'death' : !live ? 'round' : 'moved', wants, fight: share(st.fight), ladder: share(st.ladder), block,
+          // The bot's own words for the time, where its controller tells them: the goal and the state of its walk.
+          goal: most(st.goals), walk: most(st.walks), route: st.route,
+        });
+        m.stand += seconds;
+      }
+      w.stand = null;
+    }
+    if (!on) return;
+    const s = (w.stand ??= { at: [...o], since: world.time, n: 0, wants: 0, fight: 0, ladder: 0, blocks: new Map(), goals: new Map(), walks: new Map(), route: null });
+    s.n++;
+    if (world.time - w.fightAt < FIGHT_MEMORY) s.fight++;
+    if (p.body.onLadder) s.ladder++;
+    const state = p.controller?.state;
+    count(s.goals, state?.lastGoal ?? null);
+    if (state?.walk !== undefined) count(s.walks, state.walk);
+    if (state?.route) s.route = state.route;
+    if (p.lastCmd?.forward || p.lastCmd?.side) {
+      s.wants++;
+      count(s.blocks, blockOf(p));
+    }
+    // Two boxes inside each other by more than a unit (roadmap A4: the count must be 0).
+    for (const q of world.players.values()) {
+      if (q === p || !q.alive) continue;
+      const qo = q.body.origin;
+      const tall = (p.body.ducked ? 18 : 36) + (q.body.ducked ? 18 : 36) - 1;
+      if (Math.abs(qo[0] - o[0]) < 31 && Math.abs(qo[1] - o[1]) < 31 && Math.abs(qo[2] - o[2]) < tall) {
+        m.overlap += dt;
+        break;
+      }
+    }
+  };
   return {
     measure,
     spells,
+    stands,
+    /** Ends the open stand spells: call it after the last step of a match. */
+    finish() {
+      for (const p of world.players.values()) {
+        const m = measure[kindOf(p.id)];
+        if (m) standOf(p, m, of(p.id), false, 0);
+      }
+    },
     time(player) {
       const c = player.controller;
       const m = measure[kindOf(player.id)];
@@ -249,7 +351,10 @@ export function gauge(core, world, kindOf, names, aimStats = null) {
     sample(live) {
       ticks++;
       // The start of the round's live time: the first live sample after a sample that was not live.
-      if (live && !wasLive) liveAt = world.time;
+      if (live && !wasLive) {
+        liveAt = world.time;
+        round++;
+      }
       wasLive = live;
       if (aimStats && ticks % AIM_TICKS === 0) {
         for (const p of world.players.values()) {
@@ -343,6 +448,7 @@ export function gauge(core, world, kindOf, names, aimStats = null) {
         if (!m) continue;
         const w = of(p.id);
         const goal = p.controller?.state?.lastGoal ?? null;
+        standOf(p, m, w, live, dt);
         if (!live || !p.alive || world.time - w.fightAt < FIGHT_MEMORY) {
           end('wall', p, w.wallSince, w.wallGoal);
           end('stuck', p, w.stuckSince, w.stuckGoal);
@@ -473,7 +579,8 @@ export function runMatch({ core, level, sides, seed = 1, rounds = 12, options = 
     sampler?.sample(match.result === null && world.time >= world.freezeUntil);
     if (match.result === null && world.time - match.liveAt > (match.options.roundTime ?? 105) + ROUND_LIMIT) throw new Error(`Round ${match.number} on ${level.map} (seed ${seed}) does not end.`);
   }
-  return { map: level.map, seed, sides: { T: sides.T.name, CT: sides.CT.name }, score: { ...match.score }, rounds: played, measure: g.measure, spells: g.spells, ticks, stepMs, ...(sampler ? { facts: sampler.rounds } : {}) };
+  g.finish();
+  return { map: level.map, seed, sides: { T: sides.T.name, CT: sides.CT.name }, score: { ...match.score }, rounds: played, measure: g.measure, spells: g.spells, stands: g.stands, ticks, stepMs, ...(sampler ? { facts: sampler.rounds } : {}) };
 }
 
 /** Sums matches into one table: rounds, wins by side and by kind, the reasons, and the measures by kind. */
@@ -516,6 +623,38 @@ export function addMeasures(sum, measure) {
 const pct = (n, of) => (of ? `${((n / of) * 100).toFixed(1)}%` : '-');
 
 /**
+ * The stand spells of matches (gauge, standOf) as lines for a tool's report. For each kind: the count, the seconds,
+ * the share of its living time and the longest spell by cause, with the goals of the bots in each cause; then the
+ * `n` longest spells with their place. A match is {map, seed, measure, stands}.
+ */
+export function standLines(matches, n = 20) {
+  const all = matches.flatMap((m) => (m.stands ?? []).map((x) => ({ ...x, map: m.map, seed: m.seed })));
+  const alive = {};
+  for (const m of matches) for (const [kind, v] of Object.entries(m.measure)) alive[kind] = (alive[kind] ?? 0) + v.alive;
+  const lines = [];
+  for (const kind of Object.keys(alive)) {
+    const own = all.filter((x) => x.kind === kind);
+    const sum = (list) => list.reduce((t, x) => t + x.seconds, 0);
+    lines.push(`${kind.padEnd(8)} stand spells (within ${STAND_CIRCLE} units for ${STAND_SECONDS} s or more): ${own.length} spells, ${sum(own).toFixed(0)} s, ${pct(sum(own), alive[kind])} of ${alive[kind].toFixed(0)} s alive`);
+    const causes = new Map();
+    for (const x of own) causes.set(x.cause, [...(causes.get(x.cause) ?? []), x]);
+    for (const [cause, list] of [...causes].sort((a, b) => sum(b[1]) - sum(a[1]))) {
+      const by = (key) => {
+        const parts = new Map();
+        for (const x of list) parts.set(x[key] ?? '-', (parts.get(x[key] ?? '-') ?? 0) + x.seconds);
+        return [...parts].sort((a, b) => b[1] - a[1]).map(([g, t]) => `${g} ${t.toFixed(0)}`).join(', ');
+      };
+      lines.push(`  ${cause.padEnd(13)} ${String(list.length).padStart(5)} spells ${sum(list).toFixed(0).padStart(6)} s ${pct(sum(list), alive[kind]).padStart(6)}  the longest ${Math.max(...list.map((x) => x.seconds)).toFixed(1).padStart(5)} s  by goal (s): ${by('goal')}  |  by walk (s): ${by('walk')}`);
+    }
+  }
+  for (const x of all.sort((p, q) => q.seconds - p.seconds).slice(0, n)) {
+    const block = Object.entries(x.block).map(([k, v]) => `${k} ${v}`).join(' ');
+    lines.push(`  ${x.kind.padEnd(6)} ${x.cause.padEnd(13)} ${x.seconds.toFixed(1).padStart(5)} s  ${x.map} seed ${x.seed} round ${x.round} from ${x.from.toFixed(0)} s  ${x.team.padEnd(2)} at ${x.at.join(',')}  goal ${x.goal}  walk ${x.walk ?? '-'}  keys ${x.wants}${block ? ` (${block})` : ''}  fight ${x.fight}  ends by ${x.end}`);
+  }
+  return lines;
+}
+
+/**
  * The orders of a pairing of kinds `a` and `b`, as [kind of T, kind of CT]. With `both` each kind plays each side
  * on the same seed. One kind against itself has one order: the other order is the same match a second time.
  */
@@ -526,7 +665,7 @@ export function ordersOf(a, b, both = true) {
 /** One line of the measures of a kind, for a tool's report. */
 export function measureLine(kind, m) {
   const minutes = Math.max(1, m.alive / 60);
-  return `${kind.padEnd(8)} G3 wall ${pct(m.wall, m.alive)}  stuck ${pct(m.stuck, m.alive)}  |  G5 ${((m.ms / Math.max(1, m.commands)) * 10).toFixed(3)} ms for ten bots a tick (one command of one bot: p99 ${Number.isFinite(commandPart(m, 0.99)) ? commandPart(m, 0.99).toFixed(3) : '-'} ms, over ${SLOW_COMMAND} ms ${m.msSlow} of ${m.commands}, the longest ${m.msMax.toFixed(1)} ms)  |  kills ${m.kills} deaths ${m.deaths} headshots ${pct(m.gunHeads, m.gunKills)} of ${m.gunKills} gun kills  |  G4 plants as the Ts ${pct(m.plantsT, m.roundsT)} of ${m.roundsT} rounds  |  G7 jumps a minute ${(m.jumps / minutes).toFixed(1)} (in a chain ${(m.hops / minutes).toFixed(2)})  shots on the run ${pct(m.shotsMoving, m.shots)} (rifles ${pct(m.rifleShotsMoving, m.rifleShots)})  grenades a minute ${(m.throws / minutes).toFixed(2)} (enemies blinded ${m.blinded})`;
+  return `${kind.padEnd(8)} G3 wall ${pct(m.wall, m.alive)}  stuck ${pct(m.stuck, m.alive)}  stand ${pct(m.stand, m.alive)}  boxes in each other ${m.overlap.toFixed(1)} s  |  G5 ${((m.ms / Math.max(1, m.commands)) * 10).toFixed(3)} ms for ten bots a tick (one command of one bot: p99 ${Number.isFinite(commandPart(m, 0.99)) ? commandPart(m, 0.99).toFixed(3) : '-'} ms, over ${SLOW_COMMAND} ms ${m.msSlow} of ${m.commands}, the longest ${m.msMax.toFixed(1)} ms)  |  kills ${m.kills} deaths ${m.deaths} headshots ${pct(m.gunHeads, m.gunKills)} of ${m.gunKills} gun kills  |  G4 plants as the Ts ${pct(m.plantsT, m.roundsT)} of ${m.roundsT} rounds  |  G7 jumps a minute ${(m.jumps / minutes).toFixed(1)} (in a chain ${(m.hops / minutes).toFixed(2)})  shots on the run ${pct(m.shotsMoving, m.shots)} (rifles ${pct(m.rifleShotsMoving, m.rifleShots)})  grenades a minute ${(m.throws / minutes).toFixed(2)} (enemies blinded ${m.blinded})`;
 }
 
 /** One line of the feet of a kind: its jumps a minute by what they were, and its rifle shots on the run by the range. */

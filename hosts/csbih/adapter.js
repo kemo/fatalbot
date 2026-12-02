@@ -4,6 +4,7 @@
 // modules of the game core ({hull, economy, bomb}); the caller imports them (load.js in Node).
 
 import { createBrain } from '../../src/brain.js';
+import { walkNote } from '../../src/walk.js';
 
 // The smoke cloud of the game core (grenade.js SMOKE_RADIUS).
 const SMOKE_RADIUS = 115;
@@ -160,7 +161,7 @@ export function csbihHost(core, world, level, { seed = 1, lineups = [], plans = 
         // What the tools of csbih-player read from a bot's controller.
         get state() {
           const s = brain.bots.get(id).s;
-          return { route: route ? s.routeOff ?? 'on' : null, lastGoal: s.lastGoal ?? null, target: s.target ? world.players.get(s.target.id) ?? null : null, seenAt: s.seenAt, firstSeen: s.firstSeen, stuckFor: s.stuckFor };
+          return { route: route ? s.routeOff ?? 'on' : null, lastGoal: s.lastGoal ?? null, target: s.target ? world.players.get(s.target.id) ?? null : null, seenAt: s.seenAt, firstSeen: s.firstSeen, stuckFor: s.stuckFor, walk: walkNote(s, brain.tick) };
         },
         command(w, me) {
           if (built !== w.tick) {

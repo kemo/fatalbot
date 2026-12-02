@@ -83,12 +83,14 @@ export function walkTo(c, cmd, point, facing) {
   const left = hypot(point[0] - o[0], point[1] - o[1]);
   // There: at the point, at its height (a ladder's top is right over its foot).
   if (left < 24 && abs(point[2] - o[2]) < 20) {
+    s.stood = c.tick;
     if (facing) rest(c, cmd);
     return false;
   }
   const key = pointKey(point);
   // A teammate stands in the way, near the point: this is as near as the bot gets for now (stuckCheck).
   if (s.blocked?.key === key && time < s.blocked.until && left < BLOCKED_NEAR && !me.onLadder && abs(point[2] - o[2]) < 40) {
+    s.waited = c.tick;
     if (facing) rest(c, cmd);
     return false;
   }
@@ -147,6 +149,7 @@ export function walkTo(c, cmd, point, facing) {
         s.endBest = gap;
         s.endAt = time;
       } else if (time - s.endAt > END_SECONDS && left <= GIVE_UP_GAP) {
+        s.stood = c.tick;
         if (facing) rest(c, cmd);
         return false;
       }
@@ -612,6 +615,20 @@ export function makeWay(c, cmd) {
   s.stuckAt = null;
   s.stuckFor = 0;
   return true;
+}
+
+/**
+ * The walk of a bot at the tick `tick`, for a tool or a log: 'none' (no walk), 'there' (at its point, or as near
+ * as it gets), 'wait' (a teammate stands in the way, near the point), 'ladder', 'island' (on the way off an island
+ * of the graph), 'way' (on a way of the graph) or 'straight' (no way: straight to the point).
+ */
+export function walkNote(s, tick) {
+  if (s.stood === tick) return 'there';
+  if (s.waited === tick) return 'wait';
+  if (s.walked !== tick) return 'none';
+  if (s.climbTick === tick) return 'ladder';
+  if (s.escape || s.islandWay) return 'island';
+  return s.path ? 'way' : 'straight';
 }
 
 /** A tick with no walk (a stand, a hold, a fight) ends the stuck spell: the next walk starts its own. */
