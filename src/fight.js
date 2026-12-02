@@ -5,7 +5,7 @@ import { PI, RAD, atan2, cos, eyeOf, forwardOf, hypot, max, min, sin, toward } f
 import { hand, startHand } from './aim.js';
 import { approachPoint } from './watch.js';
 import { fightStep } from './moves.js';
-import { WEAPONS, fightGun, isMelee, isSniper, stillSpeedOf } from './weapons.js';
+import { WEAPONS, cycleOf, drawOf, fightGun, isMelee, isPistol, isSniper, reloadOf, stillSpeedOf } from './weapons.js';
 
 // At this range and beyond a rifle taps in bursts; nearer it sprays.
 const TAP_RANGE = 700;
@@ -28,8 +28,14 @@ const IN_SIGHT = 0.15;
 const RUN_GUN = 0.35;
 // Nearer than this a gun that is not steady yet fires all the same.
 const CLOSE_FIRE = 400;
-// The bolt of an AWP or a Scout: the game brings the scope back itself after it.
-const BOLT = { awp: 1.45, scout: 1.25 };
+// A pistol far away fires in taps as a rifle fires in bursts: this many shots, then the rest. Near, it fires on.
+const PISTOL_TAPS = [2, 4];
+// After its last shot at an enemy that fell or left its sight, a player steps out of the line of that fight for
+// this long (s; brain.js).
+const STEP_OUT = [0.3, 0.7];
+// The view this far off the enemy (degrees) is a turn: the feet step while it lasts, for TURN_STEP seconds at a time.
+const TURN_OFF = 25;
+const TURN_STEP = 0.3;
 // The points of a body that a shot can go for: up from the eye and to the side (units). Sight needs one clear line
 // (senses.js look), so the drawn point of the aim can lie behind the corner that hides the rest of the body.
 const BODY_UP = [4, 0, -7, -17, -29];
@@ -60,6 +66,8 @@ export function startFight(c) {
   s.runGun = s.strafe && random() < RUN_GUN;
   s.crouch = random() < skill.duckInFight;
   s.strafeTurn = 0;
+  s.taps = undefined;
+  s.stepOut = random(STEP_OUT[0], STEP_OUT[1]);
   s.aimFix = null;
   s.widen = null;
 }
@@ -68,11 +76,15 @@ export function startFight(c) {
 function countShots(c) {
   const { me, own, s, time } = c;
   const clip = own.weapons[me.weapon]?.clip ?? 0;
-  if (s.shotGun !== me.weapon) s.shotGun = me.weapon;
-  else if (clip < s.shotClip) {
+  if (s.shotGun !== me.weapon) {
+    s.shotGun = me.weapon;
+    s.boltUntil = 0;
+  } else if (clip < s.shotClip) {
     s.burst += s.shotClip - clip;
     s.burstShots += s.shotClip - clip;
-    if (BOLT[me.weapon]) s.boltUntil = time + BOLT[me.weapon];
+    s.firedAt = time;
+    // The bolt of an AWP or a Scout (the game brings the scope back itself after it), the pump of a shotgun.
+    if (cycleOf(me.weapon)) s.boltUntil = time + cycleOf(me.weapon);
   }
   s.shotClip = clip;
 }
@@ -141,17 +153,31 @@ export function fight(c, cmd) {
   const far = want.distance > TAP_RANGE;
   const w = WEAPONS[me.weapon];
   let resting = time < (s.restUntil ?? 0);
-  if (!resting && w?.auto && !sniper && s.burstShots >= max(1, Math.round(far ? skill.burstFar : skill.burstNear))) {
+  // The taps of a pistol far away: drawn for each row of taps.
+  if (!w?.auto && far && isPistol(me.weapon)) s.taps ??= PISTOL_TAPS[0] + Math.floor(random() * (PISTOL_TAPS[1] - PISTOL_TAPS[0] + 1));
+  const burst = w?.auto ? (sniper || cycleOf(me.weapon) ? Infinity : max(1, Math.round(far ? skill.burstFar : skill.burstNear))) : far && isPistol(me.weapon) ? s.taps : Infinity;
+  if (!resting && s.burstShots >= burst) {
     s.restUntil = time + (far ? random(0.3, 0.5) : random(0.15, 0.3));
     s.burstShots = 0;
+    s.taps = undefined;
     resting = true;
   }
   const onAim = off <= room * (s.burst === 0 ? FIRST_SHOT_ROOM : 1);
   // No point of the body in sight: no shot into the wall.
   const ready = me.weapon === gun && scoped && onAim && !resting && s.aimFix !== false;
-  // The feet: from side to side as the player strafed, else still; a sniper stands. Slow enough for the gun, or no shot.
-  if (sniper) s.strafe = false;
-  const steady = !sniper && time < (s.widen?.until ?? 0) ? widenStep(c, cmd, ready) : fightStep(c, cmd, ready);
+  // How long the gun cannot fire, as the bot knows it: the rest of its burst, the bolt or the pump, the draw of
+  // the gun (from the change of the hand, brain.js) and a reload that runs. A wide turn of the view counts as a
+  // short wait while it lasts.
+  const inHand = me.weapon === gun;
+  const gunWait = max(
+    (s.boltUntil ?? 0) - time,
+    inHand ? (s.handAt ?? -Infinity) + drawOf(gun) - time : drawOf(gun),
+    own.reloading ? (s.reloadAt ?? time) + reloadOf(gun) - time : 0,
+  );
+  const wait = max(gunWait, resting ? s.restUntil - time : 0, off > TURN_OFF ? TURN_STEP : 0);
+  // The feet: a step to a side while the gun waits, and through the shots as the player strafed; a stand for the
+  // shots else. Slow enough for the gun, or no shot.
+  const steady = !sniper && time < (s.widen?.until ?? 0) ? widenStep(c, cmd, ready) : fightStep(c, cmd, ready && wait <= 0, wait);
   // A ducked fight holds the key from the reaction on: the game takes 0.4 s to duck, longer than a short burst.
   if (s.crouch) cmd.duck = true;
   // An empty clip: the player presses the reload key and leaves the trigger alone. The game starts its own reload

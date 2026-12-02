@@ -60,6 +60,21 @@ export const maxSpeedOf = (name) => SPEED[name] ?? 250;
 const STILL = { rifle: 140, mg: 140 };
 export const stillSpeedOf = (name) => SNIPER_STILL[name] ?? STILL[kindOf(name)] ?? Infinity;
 
+// The seconds from the draw of a weapon to its first shot (the game's DefaultDeploy: 0.75; the AWP and the Scout
+// take their cycle), and the seconds of a reload (the Reload of each wpn_*.cpp). A shotgun loads shell by shell:
+// its figure is the first shell.
+const DRAW = { awp: 1.45, scout: 1.25 };
+const RELOAD = {
+  ak47: 2.45, m4a1: 3.05, galil: 2.45, famas: 3.3, aug: 3.3, sg552: 3, m249: 4.7, mp5: 2.63, p90: 3.4, ump45: 3.5,
+  mac10: 3.15, tmp: 2.12, deagle: 2.2, usp: 2.7, glock18: 2.2, p228: 2.7, fiveseven: 2.7, elite: 4.5, awp: 2.5,
+  scout: 2, g3sg1: 3.5, sg550: 3.35, m3: 0.55, xm1014: 0.55,
+};
+export const drawOf = (name) => DRAW[name] ?? 0.75;
+export const reloadOf = (name) => RELOAD[name] ?? 2.5;
+/** The seconds from one shot to the next of a gun that works a bolt or a pump; 0 for the rest. */
+const CYCLE = { awp: 1.45, scout: 1.25, m3: 0.875 };
+export const cycleOf = (name) => CYCLE[name] ?? 0;
+
 /** The weapons that a player carries (`own.weapons`), as the fight ranks them. */
 export function bestGun(own) {
   let best = 'knife';

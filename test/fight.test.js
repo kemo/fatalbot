@@ -96,9 +96,9 @@ test('two bots at a corner fire at the part of the body in sight, and hold fire 
 });
 
 // A bot at 800 units from an enemy that takes no hit: the fight goes on for many bursts.
-function longFight(profile, ticks, onShot) {
+function longFight(profile, ticks, onShot, weapon = 'm4a1') {
   const { players, run } = arena(5, [], [
-    { id: 1, team: 'CT', origin: [0, 0, 37], yaw: 0, weapon: 'm4a1', bot: true },
+    { id: 1, team: 'CT', origin: [0, 0, 37], yaw: 0, weapon, bot: true },
     { id: 2, team: 'T', origin: [800, 0, 37], yaw: 180, weapon: 'ak47', bot: false },
   ], { profile, boxes: false });
   run(ticks, (e, p, i) => e.player === 1 && onShot(p, i));
@@ -151,6 +151,22 @@ test('a bot that fights from a stand steps to a side between bursts, and stands 
   assert.ok(shots >= 10, `the bot fired bursts: ${shots}`);
   assert.ok(side > 10, `the bot stepped to a side: ${side.toFixed(1)}`);
   assert.equal(fast, 0, 'no shot on the run at 800 units');
+});
+
+test('with a pistol, an AWP or a pump shotgun too, a bot steps while its gun waits and stands for each shot', { skip }, () => {
+  for (const [weapon, least] of [['usp', 6], ['awp', 3], ['scout', 3]]) {
+    const at = [];
+    let fast = 0;
+    const bot = longFight(STAND, 600, (p) => {
+      at.push(p.body.origin[1]);
+      if (Math.hypot(p.body.velocity[0], p.body.velocity[1]) > 10) fast++;
+    }, weapon);
+    assert.ok(bot.alive);
+    assert.ok(at.length >= least, `${weapon}: the bot fired ${at.length} shots`);
+    assert.equal(fast, 0, `${weapon}: every shot leaves from a stand`);
+    // The shots leave from more than one place: the feet went between them.
+    assert.ok(Math.max(...at) - Math.min(...at) > 30, `${weapon}: the shots left from places ${(Math.max(...at) - Math.min(...at)).toFixed(0)} units apart`);
+  }
 });
 
 test('a bot that fights ducked is down for most of its shots, not only from the end of its first burst', { skip }, () => {

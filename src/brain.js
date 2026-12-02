@@ -12,7 +12,7 @@ import { lookAt } from './aim.js';
 import { noiseAim, restLook, viewOpen } from './watch.js';
 import { giveUp, leaveLadder, makeWay, restStuck, walkTo } from './walk.js';
 import { fight, startFight } from './fight.js';
-import { duckTap, idleJump } from './moves.js';
+import { duckTap, idleJump, sideStep } from './moves.js';
 import { decide, forgetGoal } from './tactics.js';
 import { buyList } from './buy.js';
 import { flashToAvoid, lineupThrow } from './grenades.js';
@@ -209,6 +209,10 @@ function command(c) {
     s.fresh = false;
     if (s.target) startFight(c);
   }
+  // What the hand holds, since when, and since when a reload runs: the fight knows how long its gun waits.
+  if (s.hand !== me.weapon) [s.hand, s.handAt] = [me.weapon, s.hand === undefined ? -Infinity : time];
+  if (!own.reloading) s.reloadAt = null;
+  else s.reloadAt ??= time;
   // The bot's own jumps of the round, from the round's live start: the hop keeps its count to the profile's.
   if (frame.round.phase !== 'freeze') s.liveAt ??= time;
   if (s.onGround && !me.onGround && !me.onLadder && me.velocity[2] > 200) s.jumps = (s.jumps ?? 0) + 1;
@@ -251,13 +255,17 @@ function command(c) {
     else if (isPistol(me.weapon) && bestGun(own) !== me.weapon && time - s.seenAt > RIFLE_BACK) cmd.weapon = bestGun(own);
   }
   // The scope comes off once the fight has no sight: a player does not walk about through it. The bolt brings the
-  // scope back after a shot (fight.js BOLT), so the key waits for the bolt. From the first level the key goes
+  // scope back after a shot (fight.js countShots), so the key waits for the bolt. From the first level the key goes
   // through the second, as the game cycles it.
   if (!feet && own.zoom > 0 && isSniper(me.weapon) && time - s.seenAt > SCOPE_HOLD && time >= (s.boltUntil ?? 0)) cmd.attack2 = true;
   // Free time (tactics.js freeGoal): nothing waits, and the player hops as it likes.
   c.free = goal.task === 'free';
   // No hop on a run that the round waits for (moves.js hop).
   c.hurry = !c.free && (HURRY.has(goal.task) || goal.kind === 'defuse' || c.team.bomb?.state === 'planted' || frame.round.timeLeft < HURRY_CLOCK);
+  // The hands or the feet have a task that no reflex of the body takes: the bomb, a ladder, a recorded route.
+  const bound = goal.kind === 'plant' || goal.kind === 'defuse' || goal.kind === 'route' || me.onLadder || frame.round.phase !== 'live';
+  // After its last shot at an enemy that fell or left its sight, a player steps out of the line of that fight.
+  if (!feet && !bound && time - (s.firedAt ?? -Infinity) < (s.stepOut ?? 0) && sideStep(c, cmd, false)) feet = true;
   if (!feet && goal.point) {
     walkTo(c, cmd, goal.point, !fighting && !goal.look && !heard);
     if (goal.walk && !fighting) cmd.walk = true;
