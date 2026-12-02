@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createBrain } from '../src/brain.js';
-import { canReach, waysTo } from '../src/nav.js';
+import { canReach, navOf, nearestNode, noWayBack, reaches, waysTo } from '../src/nav.js';
 import { checkCommand, checkFrame, checkMap } from '../src/contract.js';
 import { turn } from '../src/geometry.js';
 import { WALL_X, flatMap, flatPorts, frameAt, player, run } from './support/flat-host.js';
@@ -514,4 +514,32 @@ test('a bot steps aside from a teammate ahead to the side away from it, and asks
   const [east, north] = wish(commands[45]);
   assert.ok(east > 0.5 && north > 0.5, `to its left and on (${east.toFixed(2)}, ${north.toFixed(2)})`);
   assert.ok(brain.teams.T.way.get(10), 'the teammate hears the call');
+});
+
+test('a pit that a drop leads into and nothing leads out of is no place to go to', () => {
+  // The floors east of x = 350 lie in a pit: a drop leads in from the west, and no way leads back.
+  const DROP = 1;
+  const pit = (x) => x > 350;
+  const site = { mins: [280, -50, 0], maxs: [420, 50, 72] };
+  const map = rewired((a, b) => (pit(a[0]) === pit(b[0]) ? 0 : pit(b[0]) ? DROP : null), { sites: [site] });
+  const nav = navOf(map.nav);
+  const pits = noWayBack(nav);
+  const inPit = (p) => {
+    const n = nearestNode(nav, p);
+    return Boolean(pits[n >> 3] & (1 << (n & 7)));
+  };
+  assert.ok(inPit([384, 0, 36]) && inPit([352, -200, 36]), 'the floors of the pit have no way back');
+  assert.ok(!inPit([320, 0, 36]) && !inPit([-300, 0, 36]), 'the floors of the level have one');
+  assert.equal(reaches(nav, [0, 0, 36], [384, 0, 36]), false, 'from the level, the pit is no place to go to');
+  assert.equal(reaches(nav, [0, 0, 36], [320, 0, 36]), true);
+  assert.equal(reaches(nav, [384, 0, 36], [352, 32, 36]), true, 'a player in the pit moves about it');
+  assert.equal(reaches(nav, [384, 0, 36], [0, 0, 36]), false);
+  // The site lies half in the pit: the carrier of each seed takes a floor of the half outside.
+  for (let seed = 1; seed <= 12; seed++) {
+    const brain = createBrain({ map, ports: flatPorts({ half: 0 }), seed });
+    brain.join(1);
+    run(brain, 1, 5, () => [player(1, 'T', [-100, 0, 36], { own: true }), player(2, 'CT', [-600, 300, 36])], () => ({ bomb: CARRIED }));
+    const point = brain.debug(1).point;
+    assert.ok(point && !pit(point[0]), `seed ${seed}: the carrier goes to ${point}`);
+  }
 });
