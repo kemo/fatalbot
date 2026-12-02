@@ -63,3 +63,39 @@ test('a bot that a shot hits jumps away only while its gun cannot fire', () => {
   const away = jumps(true);
   assert.ok(away >= 5 && away < SEEDS.length, `a jump away in ${away} of ${SEEDS.length} fights with a reload under way`);
 });
+
+/** The way that the keys of a command go, on the map: [x, y] of length 1 at a full key. */
+function wayOf(cmd) {
+  const yaw = (cmd.yaw * Math.PI) / 180;
+  return [cmd.forward * Math.cos(yaw) + cmd.side * Math.sin(yaw), cmd.forward * Math.sin(yaw) - cmd.side * Math.cos(yaw)];
+}
+
+test('a bot whose clip runs out in a fight goes behind the nearest cover for the reload, and with none it goes to a side and back', () => {
+  // The wall of the test host ends at y 200. The bot stands past its end and sees the enemy beyond it; a place
+  // 130 units down the wall is out of the enemy's line.
+  const at = [250, 230, 36];
+  const enemy = [500, 300, 36];
+  const players = (tick) => {
+    const me = player(1, 'T', at, { own: true, yaw: 15 });
+    if (tick >= 100) me.own.weapons.ak47.clip = 0;
+    if (tick >= 103) me.own.reloading = true;
+    return [me, player(2, 'CT', enemy, { yaw: 195 })];
+  };
+  for (const seed of [1, 2, 3, 4, 5]) {
+    const covered = run(brainOf(seed, {}, { wall: 200 }), 1, 200, players);
+    assert.ok(covered.slice(0, 99).some((c) => c.attack), `seed ${seed}: the bot fought`);
+    const after = covered.slice(110, 200);
+    assert.ok(covered.slice(99, 103).some((c) => c.reload), `seed ${seed}: the reload key`);
+    assert.ok(after.every((c) => !c.attack), `seed ${seed}: no trigger in the reload`);
+    // Down the wall (toward -y), not out into the open.
+    const down = after.filter((c) => wayOf(c)[1] < -0.7).length;
+    assert.ok(down > after.length * 0.9, `seed ${seed}: ${down} of ${after.length} commands go behind the wall`);
+    // The same fight with no wall: to a side and back, for the whole reload.
+    const open = run(brainOf(seed), 1, 200, players).slice(110, 200);
+    const away = [at[0] - enemy[0], at[1] - enemy[1]];
+    const moving = open.filter((c) => Math.hypot(...wayOf(c)) > 0.5).length;
+    const back = open.filter((c) => wayOf(c)[0] * away[0] + wayOf(c)[1] * away[1] > 0).length;
+    assert.ok(moving > open.length * 0.9, `seed ${seed}: on the move in ${moving} of ${open.length} commands of the reload`);
+    assert.ok(back > open.length * 0.9, `seed ${seed}: away from the enemy in ${back} of ${open.length} commands`);
+  }
+});

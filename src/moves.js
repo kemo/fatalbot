@@ -74,6 +74,13 @@ const BEAT_GAIN = 0.9;
 const STEP_ROOM = 40;
 const DROP = 36;
 const STEP_CHECK = 0.1;
+// The cover of a reload or of a hit: a place this far off (units), by this turn from the line to the threat
+// (degrees: to a side, back to a side, straight back), and the bot is there within COVER_THERE units.
+const COVER_REACH = [64, 128, 192];
+const COVER_TURNS = [90, -90, 135, -135, 180];
+const COVER_THERE = 12;
+// With no cover a reload goes to a side and back: the part of the back key.
+const BACK_KEY = 0.6;
 // The stop before a shot: the keys against the run take off about STOP_RATE units a second each second, and the
 // friction ends the last COUNTER_OVER units a second in STOP_REST seconds (pm_shared: accelerate 5, friction 4,
 // stop speed 100). A step ends this long before the gun can fire again.
@@ -355,6 +362,70 @@ export function sideStep(c, cmd, sight = true) {
   cmd.forward = 0;
   cmd.side = s.side;
   return true;
+}
+
+/**
+ * A place out of the line of `threat` (a point at the height of an eye) that one straight walk reaches: the
+ * nearest of the places COVER_REACH units to a side, back to a side and straight back that has a floor and that
+ * the threat does not see. Null for none. One look takes up to 60 traces: ask once for a need, not each tick.
+ */
+function coverNear(c, threat) {
+  const { me, s, brain } = c;
+  const { ports } = brain;
+  const o = me.origin;
+  const to = (atan2(threat[1] - o[1], threat[0] - o[0]) * 180) / PI;
+  // The side of the last step first: the feet go that way already.
+  const k = s.sideWas === 1 ? -1 : 1;
+  for (const reach of COVER_REACH) {
+    for (const off of COVER_TURNS) {
+      const dir = (to + off * k) * RAD;
+      const p = [o[0] + cos(dir) * reach, o[1] + sin(dir) * reach, o[2]];
+      if (ports.traceHull(o, p, me.ducked) < 1) continue;
+      if (ports.traceHull(p, [p[0], p[1], p[2] - DROP], me.ducked) >= 1) continue;
+      if (ports.traceLine(threat, [p[0], p[1], p[2] + me.eye]) >= 1 || ports.traceLine(threat, p) >= 1) continue;
+      return p;
+    }
+  }
+  return null;
+}
+
+/** Walks straight to `to`; within COVER_THERE units of it the bot stands. */
+function stepTo(c, cmd, to) {
+  const o = c.me.origin;
+  const dx = to[0] - o[0];
+  const dy = to[1] - o[1];
+  if (hypot(dx, dy) < COVER_THERE) return standStill(c, cmd);
+  const rel = ((atan2(dy, dx) * 180) / PI - cmd.yaw) * RAD;
+  cmd.forward = cos(rel);
+  cmd.side = -sin(rel);
+}
+
+/** True when the box of the bot passes STEP_ROOM units along `yaw` (degrees), with a floor under the end. */
+function wayFree(c, yaw) {
+  const { me, brain } = c;
+  const o = me.origin;
+  const to = [o[0] + cos(yaw * RAD) * STEP_ROOM, o[1] + sin(yaw * RAD) * STEP_ROOM, o[2]];
+  return brain.ports.traceHull(o, to, me.ducked) >= 1 && brain.ports.traceHull(to, [to[0], to[1], to[2] - DROP], me.ducked) < 1;
+}
+
+/**
+ * The feet of a reload in a fight: out of the line of the enemy at `threat` (a point at the height of its eye).
+ * To the nearest cover that one straight walk reaches, and a stand there; with none, to a side and back, on the
+ * move for the whole reload. The cover is looked for once for a reload.
+ */
+export function reloadStep(c, cmd, threat) {
+  const { s } = c;
+  // The view is on the enemy: back is away from it.
+  if (!s.cover || s.cover.tick < c.tick - 1) {
+    const to = coverNear(c, threat);
+    s.cover = { to, back: !to && wayFree(c, cmd.yaw + 180) };
+  }
+  s.cover.tick = c.tick;
+  if (s.cover.to) return stepTo(c, cmd, s.cover.to);
+  const side = sideStep(c, cmd, false);
+  if (c.every(STEP_CHECK)) s.cover.back = wayFree(c, cmd.yaw + 180);
+  if (s.cover.back) cmd.forward = side ? -BACK_KEY : -1;
+  else if (!side) standStill(c, cmd);
 }
 
 /** The seconds that the bot needs from its speed of now to a stand (the counter-strafe, then the friction). */

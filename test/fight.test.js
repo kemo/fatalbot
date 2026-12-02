@@ -105,7 +105,7 @@ function longFight(profile, ticks, onShot, weapon = 'm4a1') {
   return players[0];
 }
 
-test('a bot whose clip is empty in a fight reloads and fires on: it does not pull the trigger of an empty gun', { skip }, () => {
+test('a bot whose clip is empty in a fight reloads on the move and fires on: it does not pull the trigger of an empty gun', { skip }, () => {
   // A pistol at 400 units from an enemy that takes no hit: the fight is longer than one clip.
   const { world, players, run } = arena(5, [], [
     { id: 1, team: 'CT', origin: [0, 0, 37], yaw: 0, weapon: 'usp', bot: true },
@@ -113,16 +113,25 @@ test('a bot whose clip is empty in a fight reloads and fires on: it does not pul
   ], { profile: STAND, boxes: false });
   let shots = 0;
   let dry = 0;
+  // The feet in the reloads: the ticks of them, and the way that the bot went in them.
+  let ticks = 0;
+  let way = 0;
   const gun = players[0].guns.get('usp');
   const clip = gun.clip;
-  for (let i = 0; i < 25; i++) {
-    run(100, (e) => { if (e.player === 1) shots++; });
-    if (gun.clip === 0 && gun.reloadEnd === null) dry++;
+  for (let i = 0; i < 2500; i++) {
+    run(1, (e) => { if (e.player === 1) shots++; });
+    if (i % 100 === 99 && gun.clip === 0 && gun.reloadEnd === null) dry++;
+    if (gun.reloadEnd !== null) {
+      ticks++;
+      way += Math.hypot(players[0].body.velocity[0], players[0].body.velocity[1]) * world.tickSeconds;
+    }
   }
   const reloads = world.events.filter((e) => e.type === 'reload' && e.player === 1).length;
   assert.ok(reloads >= 2, `the bot reloaded ${reloads} times in 25 s`);
   assert.ok(shots > clip * 2, `the bot fired ${shots} shots of a clip of ${clip}`);
   assert.ok(dry <= 1, `the bot held an empty gun at ${dry} of 25 looks`);
+  // In the open with no cover: on the move through each reload.
+  assert.ok(way / (ticks * world.tickSeconds) > 120, `the feet went ${(way / (ticks * world.tickSeconds)).toFixed(0)} units a second in the reloads`);
 });
 
 test('a bot with no round left takes the knife and goes at the enemy', { skip }, () => {

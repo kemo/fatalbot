@@ -4,8 +4,8 @@
 import { PI, RAD, atan2, cos, eyeOf, forwardOf, hypot, max, min, sin, toward } from './geometry.js';
 import { hand, startHand } from './aim.js';
 import { approachPoint } from './watch.js';
-import { dodge, fightStep } from './moves.js';
-import { WEAPONS, cycleOf, drawOf, fightGun, isMelee, isPistol, isSniper, reloadOf, stillSpeedOf } from './weapons.js';
+import { dodge, fightStep, reloadStep } from './moves.js';
+import { WEAPONS, cycleOf, drawOf, fightGun, isGun, isMelee, isPistol, isSniper, reloadOf, stillSpeedOf } from './weapons.js';
 
 // At this range and beyond a rifle taps in bursts; nearer it sprays.
 const TAP_RANGE = 700;
@@ -142,7 +142,21 @@ export function fight(c, cmd) {
   const want = toward(eye, point);
   // The recoil it pulls down by its control.
   const off = hand(c, cmd, want.yaw - own.punch[1] * skill.recoilControl, want.pitch - own.punch[0] * skill.recoilControl, want.distance);
-  if (time < s.reactAt || time - s.seenAt > IN_SIGHT) return false;
+  if (time < s.reactAt) return false;
+  // An empty clip with no pistol to take, or a reload under way: the gun cannot fire for seconds. The player
+  // presses the reload key and leaves the trigger alone: the game starts its own reload only with no button down
+  // and 0.2 s after the last pull, so a hand that goes on pulling never reloads (weapons.cpp ItemPostFrame, the dry
+  // fire of each gun). The feet leave the line of the enemy for the reload (moves.js reloadStep), in its sight or
+  // out of it: the walk of the bot's task would bring it back into the line.
+  const held = own.weapons[me.weapon];
+  if (me.weapon === gun && isGun(gun) && (held?.clip === 0 || own.reloading)) {
+    if (held.clip === 0 && held.reserve > 0 && !own.reloading) cmd.reload = true;
+    reloadStep(c, cmd, [o[0], o[1], headZ]);
+    const left = own.reloading ? (s.reloadAt ?? time) + reloadOf(gun) - time : reloadOf(gun);
+    if (dodge(c, cmd, left)) cmd.jump = true;
+    return true;
+  }
+  if (time - s.seenAt > IN_SIGHT) return false;
   if (isMelee(gun)) return knifeFight(c, cmd, gun, want, off);
   // The body's half width at that distance, in degrees: aim inside it and fire.
   const room = atan2(14, want.distance) / RAD + 0.5;
@@ -185,14 +199,6 @@ export function fight(c, cmd) {
   if (s.crouch) cmd.duck = true;
   // A hit, or the shots of the enemy: a short duck, or a jump away while the gun cannot fire (moves.js dodge).
   else if (dodge(c, cmd, gunWait)) cmd.jump = true;
-  // An empty clip: the player presses the reload key and leaves the trigger alone. The game starts its own reload
-  // only with no button down and 0.2 s after the last pull, so a hand that goes on pulling never reloads
-  // (weapons.cpp ItemPostFrame, the dry fire of each gun).
-  const held = own.weapons[me.weapon];
-  if (me.weapon === gun && held?.clip === 0) {
-    if (held.reserve > 0 && !own.reloading) cmd.reload = true;
-    return true;
-  }
   // Close in, a player fires at once and stops while the shots go: the first ones leave on the run. The players of
   // the demos fire 5 to 8 of 100 rifle shots over 140 units a second (docs/measures).
   if (!ready || (!steady && want.distance > CLOSE_FIRE)) return true;
