@@ -35,7 +35,10 @@ const FIGHT_MEMORY = 2.5;
 const WALL_GAP = 40;
 const STUCK_CIRCLE = 16;
 // A stand spell: a living player that stays within STAND_CIRCLE units for STAND_SECONDS or more, with or without a
-// move key, in a fight or out of one. This is what a person who watches the player sees.
+// move key, in a fight or out of one. This is what a person who watches the player sees. Its cause is one of:
+// fight (a shot or a hit in more than half of it), ladder (off the floor on a ladder), hold (no move key in more
+// than half of it), stuck world / model / mate / enemy (a move key, and the level, a door or a body stops the
+// box), pace (a move key and nothing in the way: steps about one place).
 const STAND_CIRCLE = 48;
 const STAND_SECONDS = 6;
 // What stops a player that holds a move key: its box is moved this far along the keys, with the other players in
@@ -206,8 +209,9 @@ export function gauge(core, world, kindOf, names, aimStats = null) {
         const block = Object.fromEntries([...st.blocks].map(([k, n]) => [k, share(n)]));
         const wants = share(st.wants);
         const top = most(st.blocks);
-        // The cause, as a person sees it: a fight, a ladder, a wait with no move key, or a move key that moves nothing.
-        const cause = st.fight * 2 > st.n ? 'fight' : st.ladder * 2 > st.n ? 'ladder' : wants < 0.5 ? 'hold' : `stuck ${top ?? 'free'}`;
+        // The cause, as a person sees it: a fight, a ladder, a wait with no move key, a move key that moves nothing
+        // (by what stops it), or a move key with the level free: the player paces about one place.
+        const cause = st.fight * 2 > st.n ? 'fight' : st.ladder * 2 > st.n ? 'ladder' : wants < 0.5 ? 'hold' : !top || top === 'free' ? 'pace' : `stuck ${top}`;
         stands.push({
           kind: kindOf(p.id), team: p.team, round, from: Math.round((st.since - liveAt) * 10) / 10, seconds: Math.round(seconds * 10) / 10, at: st.at.map(Math.round), cause,
           end: !p.alive ? 'death' : !live ? 'round' : 'moved', wants, fight: share(st.fight), ladder: share(st.ladder), block,
@@ -222,7 +226,8 @@ export function gauge(core, world, kindOf, names, aimStats = null) {
     const s = (w.stand ??= { at: [...o], since: world.time, n: 0, wants: 0, fight: 0, ladder: 0, blocks: new Map(), goals: new Map(), walks: new Map(), route: null });
     s.n++;
     if (world.time - w.fightAt < FIGHT_MEMORY) s.fight++;
-    if (p.body.onLadder) s.ladder++;
+    // On a ladder: off the floor. A player on a platform that touches a ladder stands.
+    if (p.body.onLadder && !p.body.onGround) s.ladder++;
     const state = p.controller?.state;
     count(s.goals, state?.lastGoal ?? null);
     if (state?.walk !== undefined) count(s.walks, state.walk);
