@@ -252,10 +252,11 @@ export function duckTap(c, cmd) {
 }
 
 // The body answers a hit, and the shots of the enemy in its sight: a short duck, or a jump away.
-// A duck comes with the player's part of ducked shots (`duckInFight`) for each hit, DUCK_MOST at most, for
-// DUCK_SECONDS. A jump comes with the chance JUMP_AWAY, only while the gun cannot fire for JUMP_AIR seconds (a
+// A duck comes with DUCK_GAIN times the player's part of ducked shots (`duckInFight`) for each hit, DUCK_MOST at
+// most, for DUCK_SECONDS. A jump comes with the chance JUMP_AWAY, only while the gun cannot fire for JUMP_AIR seconds (a
 // jump is 0.67 s in the air), from a step of JUMP_FROM units a second or more, within JUMP_WINDOW seconds of the
 // hit. Shots that miss count half, and draw again each UNDER_FIRE seconds.
+const DUCK_GAIN = 2;
 const DUCK_MOST = 0.6;
 const DUCK_SECONDS = [0.35, 0.8];
 const JUMP_AWAY = 0.5;
@@ -296,7 +297,7 @@ export function dodge(c, cmd, gunWait) {
     }
   }
   if (weight) {
-    const duck = Math.min(DUCK_MOST, skill.duckInFight) * weight;
+    const duck = Math.min(DUCK_MOST, skill.duckInFight * DUCK_GAIN) * weight;
     const r = random();
     if (r < duck) s.duckUntil = time + random(DUCK_SECONDS[0], DUCK_SECONDS[1]);
     else if (r < duck + JUMP_AWAY * weight) s.jumpAway = time + JUMP_WINDOW;
@@ -489,10 +490,11 @@ export function standStill(c, cmd) {
  * The feet in a fight, as players of 1.6 fought. While the gun waits (`wait` seconds: the rest between two bursts,
  * the bolt, the draw, a turn of the view) the bot steps to a side, and it stands again before the gun can fire.
  * A fight on the move (`s.strafe`: the part of a player's shots that left on the move) steps through the shots
- * too, a rifle at a walk. `firing` is true when the trigger is about to be down. Returns true when the gun is
- * steady enough to fire now.
+ * too, a rifle at a walk. `firing` is true when the trigger is about to be down. With `near` (an enemy so near
+ * that the gun fires at once, fight.js CLOSE_FIRE) the step lasts the whole wait, and the stop comes while the
+ * first shots go. Returns true when the gun is steady enough to fire now.
  */
-export function fightStep(c, cmd, firing, wait = 0) {
+export function fightStep(c, cmd, firing, wait = 0, near = false) {
   const { me, s } = c;
   const gun = cmd.weapon ?? me.weapon;
   const limit = stillSpeedOf(gun);
@@ -511,7 +513,7 @@ export function fightStep(c, cmd, firing, wait = 0) {
     return speed <= limit;
   }
   // A fight from a stand: a step while the gun waits, and the stop in time for the next shot.
-  if (!firing && wait > stopSeconds(c) && sideStep(c, cmd)) return speed <= limit;
+  if (!firing && wait > (near ? 0 : stopSeconds(c)) && sideStep(c, cmd)) return speed <= limit;
   standStill(c, cmd);
   return speed <= limit;
 }

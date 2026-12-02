@@ -34,9 +34,9 @@ const PISTOL_TAPS = [2, 4];
 const PISTOL_NEAR = 600;
 // After its last shot at an enemy that fell or left its sight, a player steps out of the line of that fight for
 // this long (s; brain.js).
-const STEP_OUT = [0.3, 0.7];
+const STEP_OUT = [0.4, 0.9];
 // The part of the fights after which a player under fire jumps out of the line (moves.js jumpOut).
-const JUMP_OUT = 0.2;
+const JUMP_OUT = 0.15;
 // The view this far off the enemy (degrees) is a turn: the feet step while it lasts, for TURN_STEP seconds at a time.
 const TURN_OFF = 25;
 const TURN_STEP = 0.3;
@@ -200,7 +200,7 @@ export function fight(c, cmd) {
   const wait = max(gunWait, resting ? s.restUntil - time : 0, off > TURN_OFF ? TURN_STEP : 0);
   // The feet: a step to a side while the gun waits, and through the shots as the player strafed; a stand for the
   // shots else. Slow enough for the gun, or no shot.
-  const steady = !sniper && time < (s.widen?.until ?? 0) ? widenStep(c, cmd, ready) : fightStep(c, cmd, ready && wait <= 0, wait);
+  const steady = !sniper && time < (s.widen?.until ?? 0) ? widenStep(c, cmd, ready) : fightStep(c, cmd, ready && wait <= 0, wait, want.distance <= CLOSE_FIRE && !sniper);
   // A ducked fight holds the key from the reaction on: the game takes 0.4 s to duck, longer than a short burst.
   if (s.crouch) cmd.duck = true;
   // A hit, or the shots of the enemy: a short duck, or a jump away while the gun cannot fire (moves.js dodge).
