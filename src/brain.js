@@ -47,11 +47,12 @@ export const DEFAULT_PROFILE = {
   burstNear: 8,
   moveInFight: 0.25,
   duckInFight: 0.2,
-  // On a way: the part of the time walked (shift), the runs with the knife out, the jumps a minute of the live
-  // play, and the part of the flat jumps that follow another in a chain of bunny hops. The last two, and the two
-  // after them, are the middle of the players of the demos (docs/measures/2026-11-13-feet.md).
+  // On a way: the part of the time walked (shift), the part of the run time with the knife out, the jumps a
+  // minute of the live play, and the part of the flat jumps that follow another in a chain of bunny hops. The
+  // last three, and the two after them, are the middle of the players of the demos
+  // (docs/measures/2026-11-13-feet.md; the knife: docs/measures/2026-12-02-feet-and-knife.md).
   walkShare: 0.2,
-  knifeRun: 0.2,
+  knifeRun: 0.32,
   jumpRate: 2.9,
   hopChain: 0.17,
   // The taps of the duck a minute out of a fight (the duck on the mouse wheel, moves.js duckTap).
@@ -69,7 +70,17 @@ const MEMORY = 2.5;
 const RIFLE_BACK = 2;
 // A sniper holds its scope this long (s) after the last sight of an enemy, and with the feet not in a fight.
 const SCOPE_HOLD = 1;
-// An enemy heard or seen keeps the gun out for this long.
+// A sound of an enemy within this distance is a sign of an enemy near: no knife on a run for a while after it
+// (walk.js runHand). A step sounds to 1100 units; a shot further away is somebody else's fight.
+const THREAT_RANGE = 1200;
+// A call of the team within this many seconds counts as that sign too.
+const THREAT_CALL = 5;
+// A run: over this speed (units a second), as a profile counts the run time of its player. A bot starts a match
+// with this many seconds of run on its count, as if it came from a round before: the knife can come out in its
+// first round.
+const RUN_SPEED = 150;
+const RUN_BEFORE = 15;
+// On the route of a player a bot holds the knife as that player did, but not this soon after a sign of an enemy near.
 const ALERT_SECONDS = 8;
 // The tasks that the round waits for, and the seconds of the round clock under which every run is one.
 const HURRY = new Set(['fetch', 'search', 'escape', 'stop-defuse', 'guard', 'lineup']);
@@ -115,7 +126,8 @@ export function createBrain({ map, ports, seed = 1 }) {
      */
     join(id, { profile = {}, route = null } = {}) {
       const index = brain.joined++;
-      const bot = { id, index, side: null, skill: { ...DEFAULT_PROFILE, ...profile }, random: seeded(seed).fork(index + 1), s: newState(), c: null, route, routeRound: null };
+      // `hand`: the seconds of the bot's runs in this match, and those of them with the knife out (walk.js runHand).
+      const bot = { id, index, side: null, skill: { ...DEFAULT_PROFILE, ...profile }, random: seeded(seed).fork(index + 1), s: newState(), c: null, route, routeRound: null, hand: { run: RUN_BEFORE, knife: 0 } };
       bot.c = { brain, bot, skill: bot.skill, random: bot.random, every: (seconds) => (brain.tick + index) % Math.max(1, Math.round(seconds / brain.now.dt)) === 0 };
       brain.bots.set(id, bot);
       return bot;
@@ -213,6 +225,17 @@ function command(c) {
   if (s.hand !== me.weapon) [s.hand, s.handAt] = [me.weapon, s.hand === undefined ? -Infinity : time];
   if (!own.reloading) s.reloadAt = null;
   else s.reloadAt ??= time;
+  // The last sign of an enemy near: a sight, a hit, a sound within THREAT_RANGE, or a call of the team about a
+  // place that near. A shot far away is none.
+  const n = s.noise;
+  if (n && (n.distance < THREAT_RANGE || n.kind === 'hit')) s.threatAt = Math.max(s.threatAt ?? -Infinity, n.at);
+  s.threatAt = Math.max(s.threatAt ?? -Infinity, s.seenAt, own.hurt?.at ?? -Infinity);
+  if (c.every(0.25) && c.team.enemiesSeen(time, THREAT_CALL).some((g) => Math.abs(g.point[0] - me.origin[0]) < THREAT_RANGE && Math.abs(g.point[1] - me.origin[1]) < THREAT_RANGE)) s.threatAt = time;
+  // The run time of the bot in this match, and the part of it with the knife out.
+  if (frame.round.phase === 'live' && !frame.round.knives && me.onGround && Math.abs(me.velocity[0]) + Math.abs(me.velocity[1]) > RUN_SPEED) {
+    c.bot.hand.run += frame.dt;
+    if (me.weapon === 'knife') c.bot.hand.knife += frame.dt;
+  }
   // The bot's own jumps of the round, from the round's live start: the hop keeps its count to the profile's.
   if (frame.round.phase !== 'freeze') s.liveAt ??= time;
   if (s.onGround && !me.onGround && !me.onLadder && me.velocity[2] > 200) s.jumps = (s.jumps ?? 0) + 1;
@@ -286,10 +309,9 @@ function command(c) {
   if (!fighting && !feet && goal.kind === 'hold' && idleJump(c, cmd)) cmd.jump = true;
   // The duck on the mouse wheel: a habit of the run and of the wait (moves.js duckTap).
   if (!fighting && !feet && goal.kind !== 'plant' && goal.kind !== 'defuse' && duckTap(c, cmd)) cmd.duck = true;
-  // Danger near (an enemy heard or seen, a hit taken): no knife in the hand.
-  const alert = time - (s.alertAt ?? -Infinity) < ALERT_SECONDS || (own.hurt !== null && time - own.hurt.at < ALERT_SECONDS);
+  // The knife is in the hand only while the walk holds it there (walk.js runHand), or on the route of a player.
   const knives = frame.round.knives;
-  if (!fighting && !knives && !c.free && goal.kind !== 'plant' && isMelee(cmd.weapon ?? me.weapon) && bestGun(own) !== 'knife' && (alert || !((s.knifeOut && goal.point) || goal.kind === 'route'))) cmd.weapon = bestGun(own);
+  if (!fighting && !knives && !c.free && goal.kind !== 'plant' && isMelee(cmd.weapon ?? me.weapon) && bestGun(own) !== 'knife' && !(s.knifeTick === c.tick || (goal.kind === 'route' && time - s.threatAt > ALERT_SECONDS))) cmd.weapon = bestGun(own);
   // In free time the knife is out: a player runs fastest with it.
   if (c.free && !fighting && own.weapons.knife && me.weapon !== 'knife') cmd.weapon = 'knife';
   // A quiet moment: a clip under half is filled again, as players did between fights.

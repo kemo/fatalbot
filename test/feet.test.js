@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createBrain } from '../src/brain.js';
-import { flatMap, flatPorts, player, run } from './support/flat-host.js';
+import { flatMap, flatPorts, frameAt, player, run } from './support/flat-host.js';
 
 const SEEDS = Array.from({ length: 30 }, (_, i) => i + 1);
 
@@ -130,4 +130,55 @@ test('a bot that waits does not plant its feet for the hit of a shooter that it 
   let stepped = 0;
   for (const seed of SEEDS) if (run(brainOf(seed, {}, { wall: 200 }), 1, 295, shotInTheBack).slice(195).some((c) => c.forward || c.side)) stepped++;
   assert.ok(stepped >= 5, `${stepped} of ${SEEDS.length} bots took a step in the second after the reflex`);
+});
+
+// A long flat map with a bomb site at its far end: a T with the bomb runs 2000 units to it from its spawn.
+const LONG = { size: 80, spawns: [-1100, 1100], sites: [{ mins: [900, -100, 0], maxs: [1100, 100, 100] }] };
+
+/**
+ * Plays the bot 1 (a T at `at`) for `ticks` and puts the weapon that it asks for into its hand. `frame(tick)` adds
+ * to a tick: {enemy: a player, events, own: fields of the bot's own state}. Returns the weapon in the hand by tick.
+ */
+function hands(brain, at, ticks, frame = () => ({}), weapon = 'ak47') {
+  const out = [];
+  let yaw = 0;
+  for (let tick = 1; tick <= ticks; tick++) {
+    const { enemy = player(2, 'CT', [1100, 900, 36]), events = [], guns = {} } = frame(tick);
+    const me = player(1, 'T', at, { own: true, yaw, weapon });
+    Object.assign(me.own.weapons, { c4: { clip: 0, reserve: 0 } }, guns);
+    brain.frame(frameAt(tick, [me, enemy], { events }));
+    const cmd = brain.think(1);
+    yaw = cmd.yaw;
+    if (cmd.weapon) weapon = cmd.weapon;
+    out.push(weapon);
+  }
+  return out;
+}
+
+test('on a long calm run a bot takes the knife as its profile has it, and a shot far away does not take it back', () => {
+  for (const seed of [1, 2, 3]) {
+    const calm = hands(brainOf(seed, {}, LONG), [-1100, 0, 36], 300);
+    assert.equal(calm[10], 'knife', `seed ${seed}: the knife is out on the run`);
+    assert.ok(calm.slice(10).every((w) => w === 'knife'), `seed ${seed}: the knife stays out`);
+    assert.ok(hands(brainOf(seed, { knifeRun: 0 }, LONG), [-1100, 0, 36], 300).every((w) => w === 'ak47'), `seed ${seed}: a player of no knife runs with the gun`);
+    // A fight 1800 units away: the bot hears the shots, and they are somebody else's.
+    const far = hands(brainOf(seed, {}, LONG), [-1100, 0, 36], 300, (tick) => ({ enemy: player(2, 'CT', [700, 0, 36]), events: tick >= 100 && tick % 10 === 0 ? [{ type: 'shot', player: 2 }] : [] }));
+    assert.ok(far.slice(10).every((w) => w === 'knife'), `seed ${seed}: the knife stays out under shots far away`);
+  }
+});
+
+test('the gun is back in the hand at a sign of an enemy near, and before the bot reaches the point of its run', () => {
+  for (const seed of [1, 2, 3]) {
+    // Shots 1100 units ahead of the bot, behind the wall of the test host, from 1 s on for 1 s: an enemy that the
+    // bot does not see.
+    const shooter = (tick) => ({ enemy: player(2, 'CT', [400, 0, 36]), events: tick >= 100 && tick < 200 && tick % 10 === 0 ? [{ type: 'shot', player: 2 }] : [] });
+    const near = hands(brainOf(seed, {}, { ...LONG, wall: 300 }), [-700, 0, 36], 2500, shooter);
+    assert.equal(near[98], 'knife', `seed ${seed}: the knife is out before the shots`);
+    assert.ok(near.slice(110, 950).every((w) => w === 'ak47'), `seed ${seed}: the gun is out from the first shot on, and for 8 s after the last`);
+    // The shots gave the bot a task for some seconds. Then it runs on, and it is calm again.
+    assert.ok(near.slice(1000).includes('knife'), `seed ${seed}: the knife comes back on a later calm run`);
+    // 350 units before the bomb site with the knife in the hand: the draw of the rifle takes 0.75 s of that run.
+    const close = hands(brainOf(seed, {}, LONG), [600, 0, 36], 100, () => ({}), 'knife');
+    assert.ok(close.slice(5).every((w) => w === 'ak47'), `seed ${seed}: the gun is back before the site`);
+  }
 });
