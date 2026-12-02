@@ -44,6 +44,8 @@ const STAND_SECONDS = 6;
 // What stops a player that holds a move key: its box is moved this far along the keys, with the other players in
 // the trace.
 const BLOCK_PROBE = 16;
+// The feet of a stand spell are planted while the player stays within this many units of one place.
+const STILL_CIRCLE = 8;
 // The report gives the stuck time by place, in cells of this many units.
 const PLACE_CELL = 128;
 // A round that runs this long after its clock is a round that cannot end.
@@ -215,6 +217,8 @@ export function gauge(core, world, kindOf, names, aimStats = null) {
         stands.push({
           kind: kindOf(p.id), team: p.team, round, from: Math.round((st.since - liveAt) * 10) / 10, seconds: Math.round(seconds * 10) / 10, at: st.at.map(Math.round), cause,
           end: !p.alive ? 'death' : !live ? 'round' : 'moved', wants, fight: share(st.fight), ladder: share(st.ladder), block,
+          // What moves in the spell: the longest time with the feet planted (s), and the turn of the view (degrees a second).
+          still: Math.round(st.still * 10) / 10, turn: Math.round(st.turned / seconds),
           // The bot's own words for the time, where its controller tells them: the goal and the state of its walk.
           goal: most(st.goals), walk: most(st.walks), route: st.route,
         });
@@ -223,8 +227,15 @@ export function gauge(core, world, kindOf, names, aimStats = null) {
       w.stand = null;
     }
     if (!on) return;
-    const s = (w.stand ??= { at: [...o], since: world.time, n: 0, wants: 0, fight: 0, ladder: 0, blocks: new Map(), goals: new Map(), walks: new Map(), route: null });
+    const s = (w.stand ??= { at: [...o], since: world.time, n: 0, wants: 0, fight: 0, ladder: 0, blocks: new Map(), goals: new Map(), walks: new Map(), route: null, stillAt: null, stillSince: 0, still: 0, yaw: p.yaw, turned: 0 });
     s.n++;
+    if (!s.stillAt || Math.hypot(o[0] - s.stillAt[0], o[1] - s.stillAt[1], o[2] - s.stillAt[2]) > STILL_CIRCLE) {
+      s.stillAt = [...o];
+      s.stillSince = world.time;
+    }
+    s.still = Math.max(s.still, world.time - s.stillSince + dt);
+    s.turned += Math.abs(((p.yaw - s.yaw + 540) % 360) - 180);
+    s.yaw = p.yaw;
     if (world.time - w.fightAt < FIGHT_MEMORY) s.fight++;
     // On a ladder: off the floor. A player on a platform that touches a ladder stands.
     if (p.body.onLadder && !p.body.onGround) s.ladder++;
@@ -653,6 +664,17 @@ export function standLines(matches, n = 20) {
       };
       lines.push(`  ${cause.padEnd(13)} ${String(list.length).padStart(5)} spells ${sum(list).toFixed(0).padStart(6)} s ${pct(sum(list), alive[kind]).padStart(6)}  the longest ${Math.max(...list.map((x) => x.seconds)).toFixed(1).padStart(5)} s  by goal (s): ${by('goal')}  |  by walk (s): ${by('walk')}`);
     }
+    // The holds by the goal of the bot: what a person sees of each. The feet are planted in a spell when they stay
+    // within STILL_CIRCLE units for STAND_SECONDS or more of it.
+    const holds = own.filter((x) => x.cause === 'hold');
+    const goals = new Map();
+    for (const x of holds) goals.set(x.goal, [...(goals.get(x.goal) ?? []), x]);
+    if (holds.length) lines.push(`  the holds of ${kind} by goal: spells, seconds, share of the time alive, the longest; the spells with the feet planted for ${STAND_SECONDS} s or more, and the turn of the view in them`);
+    for (const [goal, list] of [...goals].sort((a, b) => sum(b[1]) - sum(a[1]))) {
+      const planted = list.filter((x) => (x.still ?? 0) >= STAND_SECONDS);
+      const turn = planted.length ? planted.reduce((t, x) => t + x.turn * x.seconds, 0) / sum(planted) : 0;
+      lines.push(`    ${String(goal).padEnd(8)} ${String(list.length).padStart(5)} spells ${sum(list).toFixed(0).padStart(6)} s ${pct(sum(list), alive[kind]).padStart(6)}  the longest ${Math.max(...list.map((x) => x.seconds)).toFixed(1).padStart(5)} s  |  planted ${String(planted.length).padStart(4)} spells ${sum(planted).toFixed(0).padStart(6)} s ${pct(sum(planted), alive[kind]).padStart(6)}, the longest ${planted.length ? Math.max(...planted.map((x) => x.still)).toFixed(1) : '-'} s, the view turns ${turn.toFixed(0)} degrees a second`);
+    }
   }
   // Where the bots are stuck: the spells with a move key (and those on a ladder) by map and place, in cells of
   // PLACE_CELL units.
@@ -673,7 +695,7 @@ export function standLines(matches, n = 20) {
   lines.push('The longest spells:');
   for (const x of all.sort((p, q) => q.seconds - p.seconds).slice(0, n)) {
     const block = Object.entries(x.block).map(([k, v]) => `${k} ${v}`).join(' ');
-    lines.push(`  ${x.kind.padEnd(6)} ${x.cause.padEnd(13)} ${x.seconds.toFixed(1).padStart(5)} s  ${x.map} seed ${x.seed} round ${x.round} from ${x.from.toFixed(0)} s  ${x.team.padEnd(2)} at ${x.at.join(',')}  goal ${x.goal}  walk ${x.walk ?? '-'}  keys ${x.wants}${block ? ` (${block})` : ''}  fight ${x.fight}  ends by ${x.end}`);
+    lines.push(`  ${x.kind.padEnd(6)} ${x.cause.padEnd(13)} ${x.seconds.toFixed(1).padStart(5)} s  ${x.map} seed ${x.seed} round ${x.round} from ${x.from.toFixed(0)} s  ${x.team.padEnd(2)} at ${x.at.join(',')}  goal ${x.goal}  walk ${x.walk ?? '-'}  keys ${x.wants}${block ? ` (${block})` : ''}  fight ${x.fight}  feet planted ${x.still ?? '-'} s  ends by ${x.end}`);
   }
   return lines;
 }

@@ -83,8 +83,11 @@ test('a stand spell is a living player within 48 units for 6 s or more, with its
   assert.equal(by.carry.end, 'round');
   assert.deepEqual(by.carry.at, [600, 300, 36]);
   assert.ok(Math.abs(g.measure.fatal.stand - (by.site.seconds + by.hunt.seconds + by.carry.seconds)) < 1e-6);
+  // The holder never moved its feet and never turned its view.
+  assert.ok(by.site.still > 7.5 && by.site.turn === 0, `planted ${by.site.still} s, turn ${by.site.turn}`);
   const lines = standLines([{ map: 'flat', seed: 1, measure: g.measure, stands: g.stands }], 3);
   assert.match(lines[0], /^fatal +stand spells \(within 48 units for 6 s or more\): 3 spells, 28 s/);
   assert.ok(lines.some((l) => /stuck model +1 spells +10 s/.test(l)), lines.join('\n'));
+  assert.ok(lines.some((l) => /^ +site +1 spells +8 s .*planted +1 spells +8 s/.test(l)), lines.join('\n'));
   assert.ok(lines.some((l) => /flat seed 1 round 1 from 0 s +T +at 600,300,36 +goal carry +walk way/.test(l)), lines.join('\n'));
 });
