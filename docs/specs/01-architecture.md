@@ -116,6 +116,13 @@ On 2026-11-13 the fight at a corner and the duck of a ducked fight moved G1 from
 (four maps, seeds 1 to 8; docs/measures/2026-11-13-fight.md). A bot that fights from a stand now steps to a side
 between bursts, at the owner's word: no gate measures the feet in a fight.
 
+On 2026-12-02 the arena got a second measure beside G3: the stand spells (`tools/arena.js --stands`). A stand
+spell is a living bot that stays within 48 units for 6 s or more, with or without a move key: what a person who
+plays against the bots sees as a bot that stands. G3 counts only a bot with a move key within 16 units. Each
+spell has its cause as a person sees it (a hold, a fight, a ladder, a move key against the level, a door, a
+teammate or an enemy, or a pace about one place), its place, and how long the feet were planted. The record
+docs/measures/2026-12-02-stuck.md has the table before and after the fixes of that day.
+
 To come for G7, with the demo data (section 6): the likeness to the players as `tools/compare-fights.js` and
 `tools/aim-stats.js` of csbih-player measure it.
 

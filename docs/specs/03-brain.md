@@ -10,7 +10,7 @@ csbih-player's bot and what is new. The numbers are in the code, each with its s
    look saw it (`track`).
 2. Buy, once a round, a moment after the round's start (`buy.js`, section 6.2).
 3. Decide the goal (`tactics.js decide`): the bomb first, then a known enemy, then the team's plan.
-4. Give up a goal that the bot did not come nearer to in 5 s (`walk.js giveUp`).
+4. Give up a goal that the bot did not come nearer to in 5 s, or at the third jam at one place (`walk.js giveUp`).
 5. Fight an enemy seen in the last 2.5 s (`fight.js`), else look where the goal or a sound asks (`aim.js`, `watch.js`).
 6. Walk to the goal's point unless the fight holds the feet (`walk.js`, `moves.js`). A bot that holds a place
    and stands jumps now and then (`moves.js idleJump`).
@@ -82,7 +82,39 @@ round a teammate, the jump of a stuck bot, the island of the graph.
   The teammate steps 72 units aside where it has room and a floor under the step, else on ahead, and stays out of
   the way for 2.5 s (`makeWay`). Only a bot that waits makes way: a T at its place of the formation, a CT at its
   post with no enemy in sight. At a post of a fight (after the plant, an ambush, a cover) a bot keeps its cover:
-  the step out of it cost the Ts rounds. Near its own point the held-up bot waits 4 s instead of pushing.
+  the step out of it cost the Ts rounds. Near its own point the held-up bot waits 4 s instead of pushing. It
+  waits once: held up again on the way to the same point within 10 s, it is jammed (below).
+- **New (2026-12-02):** the player in the way of a stuck bot is a teammate that stands ahead on its walk, within
+  48 units. A teammate at its back is none. Any other body shows by the level alone, as a person feels it: the
+  bot has stood for 0.25 s (under 30 units a second, and not on a ladder) and its box is free 24 units ahead in
+  the level. No trace sees a player (spec 02), and only the senses read an enemy. A bot that is only slow (ducked,
+  at a turn, at the start of a walk) is at no body. The bot steps across its walk and on along it: to the side with
+  more room in the level, else away from the teammate, else to the right, so that two bots that meet head on
+  pass each other. It does not jump at a body.
+- **New (2026-12-02):** the jam. A bot that wants to move and stays within 24 units for 1.2 s is jammed: a
+  body or a door holds it, and the step aside and the jump did not free it. The jam has its own clock, because a
+  new way starts the stuck clock again each second. Its circle has a height, and a ladder stops the clock: at the
+  top of a ladder the game counts the feet and the ladder both, and a bot that goes down stays in one place of
+  the level. The bot steps back for 0.5 to 1 s, up to 96 units: straight
+  back, else back to a side, else to a side, where the level leaves the most room, with a floor under the end
+  of the step and no teammate in it. Then it comes again. The second jam within 96 units of the first shuts the
+  step of its way for 15 s, so the next way goes round it. The third lets the goal go when its point lies further
+  than 64 units, as the give-up of 5 s does; nearer, the bot stands for 4 s and tries again, and keeps what it
+  knows of the round. A step that a body or a door held up is not marked as failed for the round.
+- **New (2026-12-02):** a door. The graph was built with every way free, so a walk step on the flat that the
+  level stops now is a door in its swing or its slide. A bot does not jump at it, and the jam takes the bot
+  back out of the door's way. On de_nuke a door that opens toward a bot waits for the bot to leave its swing.
+- **New (2026-12-02):** the stand at the end of a way (the rule above: no nearer for 0.5 s, within 64 units) has
+  an end. After 3 s the bot walks at its point again for a moment, where the level leaves the straight walk to
+  the point free. A bot that stands comes no nearer, so the stand lasted for the round: a bomb carrier one floor
+  short of its place stood outside the site and did not plant.
+- **New (2026-12-02):** a stuck bot with no floor near it, or with a nearest floor that no straight walk of its
+  box reaches, stands off the graph (a gap beside a wagon of de_train). Its way starts at the nearest floor with
+  a way to its point that a straight walk reaches. A ducked bot is measured with its ducked box.
+- **New (2026-12-02):** a pit. A floor that a drop leads into and that no walk, jump or ladder leaves has no way
+  back (`nav.js noWayBack`: no way to the core of the level, the largest set of floors that all have ways to
+  each other). `nav.js reaches` says no for such a floor, so no post, no place in a site, no cover and no place
+  to check lies in one. On de_inferno a pit of 20 floors beside bomb site A was a post of the CTs.
 - **New:** at the foot of a ladder on its way down, a bot that hangs there jumps off, also when its point lies
   higher than the foot. The ported rule let it hang there.
 - **New:** at the top of a ladder with its floor on the open side of the ladder's face (a ladder beside its
