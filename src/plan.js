@@ -201,7 +201,7 @@ export function updatePlan(brain, time) {
     let best = -1;
     let bestD = SITE_NEAR;
     sites.forEach((site, k) => {
-      const d = flat(siteMid(site), sight.point);
+      const d = flat(siteMid(site), team.where(sight, time));
       if (d < bestD) [best, bestD] = [k, d];
     });
     if (best >= 0) counts[best]++;

@@ -6,6 +6,7 @@
 import { RAD, abs, cos, eyeOf, hypot, max, min, sin, toward, turn } from './geometry.js';
 import { ENGAGE, ENGAGE_DEFAULT, bestGun, isGrenade } from './weapons.js';
 import { placeAt } from './places.js';
+import { nearestNode, nodePoint } from './nav.js';
 
 // What each sound carries (units). A step at a full run fades out at about 1250 (YaPB hears 1280); a shot carries
 // much further; a silencer and a reload do not.
@@ -50,6 +51,16 @@ const HIT_SIDE_ERROR = 15;
 const HIT_GUESS = 600;
 // A line of sight passes a smoke cloud only while less than this part of its radius is in smoke.
 const SMOKE_SEE_THROUGH = 0.7;
+// A call tells a place, not a coordinate: "at the door", a dot on the radar. Its miss on each level axis has this
+// spread (units) for an enemy beside the caller, CALL_ERROR_FAR more for each unit between the two (a far enemy is
+// harder to place), and CALL_ERROR_MOST at most. The mean miss is 1.25 spreads: 75 units near, 150 far. A player's
+// box is 32 wide and a place of places.js 384.
+const CALL_ERROR = 60;
+const CALL_ERROR_FAR = 0.03;
+const CALL_ERROR_MOST = 120;
+// The rough place is the floor of the graph nearest to it, at most this far up or down from the enemy's height
+// (a call names the level: "upper", "lower").
+const CALL_RISE = 96;
 
 /** The players of a frame by id and by team: {byId, T: {players, alive}, CT: {players, alive}}. */
 export function census(frame) {
@@ -87,7 +98,7 @@ export function listen(brain, frame) {
       other?.lost(e.victim);
       // The victim saw who killed it, and says so.
       const killer = brain.census.byId.get(e.killer);
-      if (killer && killer.alive && killer.team !== victim.team) own?.saw(killer.id, killer.origin, placeAt(nav, map, killer.origin), time);
+      if (own && killer && killer.alive && killer.team !== victim.team) callOut(brain, own, killer, victim.origin, time);
     } else if (e.type === 'planted') {
       teams.T.bomb = { state: 'planted', point: [...e.at], site: siteOf(map, e.at), time };
       // The CTs hear that it is planted, not where.
@@ -96,6 +107,29 @@ export function listen(brain, frame) {
     } else if (e.type === 'dropped') teams.T.bomb = { state: 'dropped', point: [...e.at], site: null, time };
     else if (e.type === 'picked') teams.T.bomb = { state: 'carried', point: null, site: null, time };
   }
+}
+
+/**
+ * A player at `from` calls the enemy `other` to its team: the place of the call is rough (CALL_ERROR), and it is a
+ * floor of the graph where one is near. The team keeps no exact place of an enemy. The miss comes from the team's
+ * own stream, so a call is the same whatever its caller drew for its own hand.
+ */
+function callOut(brain, team, other, from, time) {
+  const { nav, map } = brain;
+  const random = team.random ?? brain.random;
+  const o = other.origin;
+  const spread = min(CALL_ERROR_MOST, CALL_ERROR + hypot(o[0] - from[0], o[1] - from[1]) * CALL_ERROR_FAR);
+  const off = [random.gauss() * spread, random.gauss() * spread];
+  const miss = hypot(off[0], off[1]);
+  let point = null;
+  // A miss that lands far from every floor (in a wall, off the map) is halved until a floor is near.
+  for (let k = 1; k >= 0.25 && !point; k /= 2) {
+    const rough = [o[0] + off[0] * k, o[1] + off[1] * k, o[2]];
+    const n = nav ? nearestNode(nav, rough, 2, CALL_RISE) : -1;
+    if (n >= 0) point = nodePoint(nav, n);
+    else if (k === 0.25 || !nav) point = rough;
+  }
+  team.call(other.id, point, placeAt(nav, map, o), time, miss > 0 ? [off[0] / miss, off[1] / miss] : [0, 0]);
 }
 
 /** The index of the bomb site that holds a point, else of the nearest one; null on a map with none. */
@@ -229,7 +263,8 @@ export function look(c) {
       exposed.set(other.id, seen);
     }
     if (time - seen.since < seen.need) continue;
-    team.saw(other.id, other.origin, placeAt(nav, map, other.origin), time);
+    // The team gets a call, at most each CALL_EVERY seconds: the exact place stays with this bot (`s.target`).
+    if (!team.calledLately(other.id, time)) callOut(brain, team, other, me.origin, time);
     (s.firstSeen ??= new Map()).has(other.id) || s.firstSeen.set(other.id, time);
     if (dir.distance < bestD) [best, bestD] = [other, dir.distance];
   }

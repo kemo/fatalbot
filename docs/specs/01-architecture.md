@@ -73,7 +73,8 @@ After spec 12 of csbih-player (the official CS bot's states, a commander as in K
 | Motor | each tick | the walk, the aim, the trigger | `walk.js`, `moves.js`, `watch.js`, `aim.js`, `fight.js` |
 
 - The senses are the only reader of the raw state of an enemy (AGENTS.md, "Fair play").
-- The team layer holds one copy of what its bots saw and heard, as a radio that every call reaches.
+- The team layer holds one copy of what its bots called, as a radio that every call reaches. A call of an enemy
+  is a rough place, not the place that the caller sees (spec 03, section 2).
 - A task holds until it ends or an event ends it. A bot does not change its mind each tick.
 
 ## 4. Gates: what a change must show

@@ -32,8 +32,12 @@ Ported from `bot.js look` and `hear`, with these rules made strict:
 - **New:** a CT learns where the planted bomb lies by a look at it, by the beep within 1000 units, or by standing in
   a site that has none. The reference bot reads the bomb's place from the world.
 - A T knows its team's bomb, as the radar shows it. Every player counts the bomb's seconds from the call.
-- What a team's players see goes to the team at once (`team.js`): the sightings by place and time, the deaths,
-  the places found empty.
+- **New (2026-12-02):** an enemy that a player sees goes to its team as a call (`senses.js callOut`, `team.js`): a
+  rough place, as a voice or the radar gives it. The place is a floor of the graph, with a mean miss of 75 units
+  for an enemy beside the caller and 150 units for a far one. A player that still sees the enemy says the place
+  again at most once a second. The place that the team holds lies 30 units further off for each second of the
+  call's age (`team.js where`). The exact place of an enemy stays with the bot that sees it.
+- The deaths and the places found empty go to the team at once.
 
 ## 3. The hand (`aim.js`, `fight.js`)
 

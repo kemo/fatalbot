@@ -135,3 +135,28 @@ export function run(brain, id, ticks, players, extra = () => ({})) {
   }
   return commands;
 }
+
+/**
+ * Runs the bots `ids` for `ticks` as `run` runs one: `players(tick)` gives the players of a tick, and each bot's
+ * own view follows its commands. `seen(tick)` is called after the thinks of each tick. Returns {id: [command]}.
+ */
+export function runAll(brain, ids, ticks, players, extra = () => ({}), seen = null) {
+  const commands = Object.fromEntries(ids.map((id) => [id, []]));
+  const view = new Map();
+  for (let tick = 1; tick <= ticks; tick++) {
+    const list = players(tick);
+    for (const p of list) {
+      const v = view.get(p.id);
+      if (v) [p.yaw, p.pitch] = v;
+    }
+    brain.frame(frameAt(tick, list, extra(tick)));
+    for (const id of ids) {
+      if (!list.some((p) => p.id === id && p.alive)) continue;
+      const cmd = brain.think(id);
+      view.set(id, [cmd.yaw, cmd.pitch]);
+      commands[id].push(cmd);
+    }
+    seen?.(tick);
+  }
+  return commands;
+}
