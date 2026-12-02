@@ -222,6 +222,16 @@ test('a teammate dies: the nearest free teammates go for the trade, the others w
   }
 });
 
+test('a trader with no way to the place where the killer stood watches for it', () => {
+  // The wall cuts the graph in two: T 2 is chosen for the trade, and the graph has no way to the killer's side.
+  const brain = createBrain({ map: flatMap({ sites: SITES, size: 56, spawns: [-700, 700], wall: 5000 }), ports: flatPorts(), seed: 4 });
+  for (const id of [1, 2]) brain.join(id);
+  runAll(brain, [2], 200, (tick) => [player(1, 'T', DIED_AT, { own: true, alive: tick < 50 }), player(2, 'T', MATES[2], { own: true, yaw: 180 }), player(9, 'CT', KILLER)],
+    (tick) => (tick === 50 ? { events: [{ type: 'kill', killer: 9, victim: 1, weapon: 'm4a1' }] } : {}));
+  assert.deepEqual(brain.teams.T.fallen[0].traders, [2]);
+  assert.equal(brain.debug(2).goal, 'ambush');
+});
+
 test('a CT dies: one near CT leaves its post for the trade, and the others watch from their posts', () => {
   // Two sites west of the wall, the Ts come from the east. CT 1 dies at the wall by a T behind it.
   const sites = [{ mins: [-500, 300, 0], maxs: [-400, 400, 72] }, { mins: [-500, -400, 0], maxs: [-400, -300, 72] }];

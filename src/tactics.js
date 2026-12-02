@@ -621,7 +621,7 @@ function deathToAnswer(c) {
 
 /**
  * The task that answers the death of a teammate. A hurt bot takes cover from the killer's place. A trader goes for
- * that place. Every other bot turns to it and watches: a CT with a post from its post.
+ * that place when the graph has a way to it. Every other bot turns to it and watches: a CT with a post from its post.
  */
 function deathTask(c, death) {
   const { me, team, time, random } = c;
@@ -630,7 +630,8 @@ function deathTask(c, death) {
     const spot = coverFrom(c, point);
     if (spot) return { kind: 'cover', point: spot, watch: point, until: time + random(3, 8), knownAt: death.time };
   }
-  if (death.traders?.includes(me.id)) return { kind: 'trade', point, watch: point, until: time + random(TRADE_SECONDS[0], TRADE_SECONDS[1]), knownAt: death.time };
+  // A trader with no way to the killer's place watches for it, as the others do.
+  if (death.traders?.includes(me.id) && reaches(c.brain.nav, me.origin, point)) return { kind: 'trade', point, watch: point, until: time + random(TRADE_SECONDS[0], TRADE_SECONDS[1]), knownAt: death.time };
   return { kind: 'ambush', point: null, anchor: Boolean(c.post?.point), watch: point, until: time + random(DEATH_WATCH[0], DEATH_WATCH[1]), knownAt: death.time };
 }
 
