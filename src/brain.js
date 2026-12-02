@@ -12,7 +12,7 @@ import { lookAt } from './aim.js';
 import { noiseAim, restLook, viewOpen } from './watch.js';
 import { giveUp, leaveLadder, makeWay, restStuck, walkTo } from './walk.js';
 import { fight, startFight } from './fight.js';
-import { duckTap, idleJump, sideStep } from './moves.js';
+import { duckTap, idleJump, jumpOut, sideStep } from './moves.js';
 import { decide, forgetGoal } from './tactics.js';
 import { buyList } from './buy.js';
 import { flashToAvoid, lineupThrow } from './grenades.js';
@@ -265,7 +265,11 @@ function command(c) {
   // The hands or the feet have a task that no reflex of the body takes: the bomb, a ladder, a recorded route.
   const bound = goal.kind === 'plant' || goal.kind === 'defuse' || goal.kind === 'route' || me.onLadder || frame.round.phase !== 'live';
   // After its last shot at an enemy that fell or left its sight, a player steps out of the line of that fight.
-  if (!feet && !bound && time - (s.firedAt ?? -Infinity) < (s.stepOut ?? 0) && sideStep(c, cmd, false)) feet = true;
+  if (!feet && !bound && time - (s.firedAt ?? -Infinity) < (s.stepOut ?? 0) && sideStep(c, cmd, false)) {
+    feet = true;
+    // Under fire, now and then with a jump (moves.js jumpOut).
+    if (jumpOut(c)) cmd.jump = true;
+  }
   if (!feet && goal.point) {
     walkTo(c, cmd, goal.point, !fighting && !goal.look && !heard);
     if (goal.walk && !fighting) cmd.walk = true;

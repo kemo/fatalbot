@@ -4,7 +4,7 @@
 import { PI, RAD, atan2, cos, eyeOf, forwardOf, hypot, max, min, sin, toward } from './geometry.js';
 import { hand, startHand } from './aim.js';
 import { approachPoint } from './watch.js';
-import { fightStep } from './moves.js';
+import { dodge, fightStep } from './moves.js';
 import { WEAPONS, cycleOf, drawOf, fightGun, isMelee, isPistol, isSniper, reloadOf, stillSpeedOf } from './weapons.js';
 
 // At this range and beyond a rifle taps in bursts; nearer it sprays.
@@ -33,6 +33,8 @@ const PISTOL_TAPS = [2, 4];
 // After its last shot at an enemy that fell or left its sight, a player steps out of the line of that fight for
 // this long (s; brain.js).
 const STEP_OUT = [0.3, 0.7];
+// The part of the fights after which a player under fire jumps out of the line (moves.js jumpOut).
+const JUMP_OUT = 0.2;
 // The view this far off the enemy (degrees) is a turn: the feet step while it lasts, for TURN_STEP seconds at a time.
 const TURN_OFF = 25;
 const TURN_STEP = 0.3;
@@ -68,6 +70,7 @@ export function startFight(c) {
   s.strafeTurn = 0;
   s.taps = undefined;
   s.stepOut = random(STEP_OUT[0], STEP_OUT[1]);
+  s.jumpOut = random() < JUMP_OUT;
   s.aimFix = null;
   s.widen = null;
 }
@@ -180,6 +183,8 @@ export function fight(c, cmd) {
   const steady = !sniper && time < (s.widen?.until ?? 0) ? widenStep(c, cmd, ready) : fightStep(c, cmd, ready && wait <= 0, wait);
   // A ducked fight holds the key from the reaction on: the game takes 0.4 s to duck, longer than a short burst.
   if (s.crouch) cmd.duck = true;
+  // A hit, or the shots of the enemy: a short duck, or a jump away while the gun cannot fire (moves.js dodge).
+  else if (dodge(c, cmd, gunWait)) cmd.jump = true;
   // An empty clip: the player presses the reload key and leaves the trigger alone. The game starts its own reload
   // only with no button down and 0.2 s after the last pull, so a hand that goes on pulling never reloads
   // (weapons.cpp ItemPostFrame, the dry fire of each gun).

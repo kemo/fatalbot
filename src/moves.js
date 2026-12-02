@@ -244,6 +244,73 @@ export function duckTap(c, cmd) {
   return true;
 }
 
+// The body answers a hit, and the shots of the enemy in its sight: a short duck, or a jump away.
+// A duck comes with the player's part of ducked shots (`duckInFight`) for each hit, DUCK_MOST at most, for
+// DUCK_SECONDS. A jump comes with the chance JUMP_AWAY, only while the gun cannot fire for JUMP_AIR seconds (a
+// jump is 0.67 s in the air), from a step of JUMP_FROM units a second or more, within JUMP_WINDOW seconds of the
+// hit. Shots that miss count half, and draw again each UNDER_FIRE seconds.
+const DUCK_MOST = 0.6;
+const DUCK_SECONDS = [0.35, 0.8];
+const JUMP_AWAY = 0.5;
+const JUMP_AIR = 0.7;
+const JUMP_FROM = 100;
+const JUMP_WINDOW = 0.5;
+const UNDER_FIRE = 0.6;
+const UNDER_THREAT = 3;
+// A hit this fresh (s) is a new one for the body.
+const HIT_FRESH = 0.3;
+
+/** True when the bot can leave the floor now: on its feet, rested from the last jump, with room over its head. */
+function canJump(c) {
+  const { me, own, brain } = c;
+  if (!me.onGround || me.onLadder || me.ducked || own.stamina > 0) return false;
+  const o = me.origin;
+  return brain.ports.traceHull(o, [o[0], o[1], o[2] + JUMP_ROOM], false) >= 1;
+}
+
+/**
+ * The dodge of a fight. Holds the duck key for a short duck, and returns true when the bot jumps away now.
+ * `gunWait`: the seconds that the gun cannot fire. A bot whose gun is about to fire never jumps.
+ */
+export function dodge(c, cmd, gunWait) {
+  const { me, own, s, skill, time, random } = c;
+  const hurt = own.hurt;
+  let weight = 0;
+  if (hurt && hurt.by !== null && hurt.at !== s.dodgedHit && time - hurt.at < HIT_FRESH) {
+    s.dodgedHit = hurt.at;
+    weight = 1;
+  } else {
+    const n = s.noise;
+    if (n?.kind === 'shot' && n.id === s.target?.id && time - n.at <= c.lookEvery * 1.5 && time - (s.dodgedShot ?? -Infinity) >= UNDER_FIRE) {
+      s.dodgedShot = time;
+      weight = 0.5;
+    }
+  }
+  if (weight) {
+    const duck = Math.min(DUCK_MOST, skill.duckInFight) * weight;
+    const r = random();
+    if (r < duck) s.duckUntil = time + random(DUCK_SECONDS[0], DUCK_SECONDS[1]);
+    else if (r < duck + JUMP_AWAY * weight) s.jumpAway = time + JUMP_WINDOW;
+  }
+  if (time < (s.duckUntil ?? 0)) cmd.duck = true;
+  if (time >= (s.jumpAway ?? 0) || cmd.duck || gunWait < JUMP_AIR || hypot(me.velocity[0], me.velocity[1]) < JUMP_FROM || !canJump(c)) return false;
+  s.jumpAway = 0;
+  return true;
+}
+
+/**
+ * The jump out of the line after the last shot of a fight (brain.js): once for a fight that drew it (`s.jumpOut`),
+ * for a bot that the enemy hit in the last UNDER_THREAT seconds or fired near a second ago. True when it jumps now.
+ */
+export function jumpOut(c) {
+  const { me, own, s, time } = c;
+  if (!s.jumpOut || hypot(me.velocity[0], me.velocity[1]) < JUMP_FROM) return false;
+  const under = time - (own.hurt?.at ?? -Infinity) < UNDER_THREAT || (s.noise?.kind === 'shot' && time - s.noise.at < 1);
+  if (!under || !canJump(c)) return false;
+  s.jumpOut = false;
+  return true;
+}
+
 /** True when the side `k` (+1 right of the view `yaw`, in degrees) is free for a step, with the enemy still in sight. */
 function stepFree(c, yaw, k, sight) {
   const { me, s, brain } = c;
