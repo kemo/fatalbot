@@ -33,6 +33,11 @@ export class Team {
     this.clear = new Map();
     // place -> [times] of the teammates who died there.
     this.deaths = new Map();
+    // The deaths of the round as the team learned of them, the freshest last: [{id, victim, at, place, time, killer,
+    // point, drift, traders, avenged}]. `at` is where the teammate died. `point` and `drift` are one call of the
+    // place where its killer stood at that moment (null when the victim could not tell); read it with `where`.
+    // It does not follow the killer. `traders` are the teammates that go for the trade (tactics.js tradersOf).
+    this.fallen = [];
     // The bomb as the team knows it: {state, point, site, time}. `point` is null until a player saw or heard it;
     // `site` is the index of the bomb site, or null while the team does not know it.
     this.bomb = null;
@@ -77,9 +82,10 @@ export class Team {
     return [s.point[0] + s.drift[0] * grown, s.point[1] + s.drift[1] * grown, s.point[2]];
   }
 
-  /** An enemy died: no sighting of it counts. */
+  /** An enemy died: no sighting of it counts, and the teammates that it killed are avenged. */
   lost(id) {
     this.enemies.delete(id);
+    for (const death of this.fallen) if (death.killer === id) death.avenged = true;
   }
 
   /** A teammate stands in a place and sees no enemy: the place is clear now. */
@@ -87,11 +93,15 @@ export class Team {
     if (place >= 0) this.clear.set(place, time);
   }
 
-  /** A teammate died in a place. */
-  died(place, time) {
+  /** A teammate died in a place. `death` is what the team learned of it (`fallen`), when a host's event told. */
+  died(place, time, death = null) {
     const list = this.deaths.get(place);
     if (list) list.push(time);
     else this.deaths.set(place, [time]);
+    if (death) {
+      death.id = this.fallen.length + 1;
+      this.fallen.push(death);
+    }
   }
 
   /**

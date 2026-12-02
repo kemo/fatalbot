@@ -8,6 +8,7 @@ import { lookAt } from './aim.js';
 import { restLook } from './watch.js';
 import { bestGun, maxSpeedOf } from './weapons.js';
 import { hop } from './moves.js';
+import { placesOf } from './places.js';
 
 // The look for a ledge: this far ahead, a step up, and the height a jump with the legs up clears.
 const LEDGE_AHEAD = 24;
@@ -62,6 +63,12 @@ const FOOT_HANG = 0.5;
 const LADDER_CLEAR = 2;
 // A bot left on a ladder climbs on toward a point this far up or down: past either end.
 const LADDER_LEAVE = 400;
+
+// A place where a teammate died in the last DANGER_SECONDS is dangerous: each floor of it costs a way DANGER_STEP
+// units more for each death there. A place is 384 units wide, so a way round it that is up to 480 units longer is
+// the cheaper one.
+const DANGER_SECONDS = 10;
+const DANGER_STEP = 40;
 
 const fits = (ports, origin, ducked) => ports.traceHull(origin, origin, ducked) >= 1;
 const tr = { fraction: 1, startSolid: false, end: [0, 0, 0] };
@@ -199,6 +206,23 @@ function rest(c, cmd) {
   lookAt(c, cmd, v.yaw, v.pitch);
 }
 
+/**
+ * The price of the floors of the places where a teammate died a moment ago, for nav.js findPath: null when the
+ * team has no such place, or when the bot's run does not mind the danger (brain.js sets `c.wary`).
+ */
+export function dangerOf(c) {
+  const { team, time, brain } = c;
+  if (!c.wary || !team.deaths.size) return null;
+  const hot = new Map();
+  for (const place of team.deaths.keys()) {
+    const n = place >= 0 ? team.deathsAt(place, time, DANGER_SECONDS) : 0;
+    if (n) hot.set(place, n * DANGER_STEP);
+  }
+  if (!hot.size) return null;
+  const { of } = placesOf(brain.nav, brain.map);
+  return (node) => hot.get(of[node]) ?? 0;
+}
+
 /** Finds the way to a point again: `s.path`, or `s.escape` for a bot on an island of the graph. */
 function findWay(c, point, key) {
   const { me, s, time, brain, mates } = c;
@@ -209,11 +233,12 @@ function findWay(c, point, key) {
   // From a floor at the bot's own height: a ledge narrower than the grid has none, and the bot walks straight
   // until it reaches the graph (the floor below a catwalk is not its way).
   const from = nearestNode(nav, o, 3, 48);
-  s.path = from < 0 ? null : findPath(nav, from, to, 20000, s.avoid ?? null);
+  const danger = dangerOf(c);
+  s.path = from < 0 ? null : findPath(nav, from, to, 20000, s.avoid ?? null, danger);
   // No way from the nearest floor (a box top with no way down in the graph): from the nearest one no higher than a step.
   if (!s.path) {
     const low = nearestNode(nav, o, 8, STEP);
-    if (low >= 0 && low !== from) s.path = findPath(nav, low, to, 20000, s.avoid ?? null);
+    if (low >= 0 && low !== from) s.path = findPath(nav, low, to, 20000, s.avoid ?? null, danger);
   }
   // Still none: the bot stands on an island of the graph. Straight to the nearest floor that has a way to the
   // point, and on by the graph from there. At that floor already, the way starts from it: the floor nearest to

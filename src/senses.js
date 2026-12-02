@@ -103,12 +103,19 @@ export function listen(brain, frame) {
       const own = teams[victim.team];
       const other = teams[victim.team === 'T' ? 'CT' : 'T'];
       for (const team of [own, other]) if (team) team.firstKill ??= time;
-      own?.died(placeAt(nav, map, victim.origin), time);
+      // The team learns where the teammate died (the radar showed it), and the victim says where its killer stood
+      // at that moment: one call, which does not follow the killer. A grenade tells no place of its thrower.
+      const death = { victim: e.victim, at: [...victim.origin], place: placeAt(nav, map, victim.origin), time, killer: null, point: null, drift: [0, 0], traders: null, avenged: false };
+      const killer = brain.census.byId.get(e.killer);
+      if (own && killer && killer.alive && killer.team !== victim.team && !isGrenade(e.weapon)) {
+        const call = callOut(brain, own, killer, victim.origin, time);
+        death.killer = killer.id;
+        death.point = [...call.point];
+        death.drift = [...call.drift];
+      }
+      own?.died(death.place, time, death);
       own?.free(e.victim);
       other?.lost(e.victim);
-      // The victim saw who killed it, and says so.
-      const killer = brain.census.byId.get(e.killer);
-      if (own && killer && killer.alive && killer.team !== victim.team) callOut(brain, own, killer, victim.origin, time);
     } else if (e.type === 'planted') {
       teams.T.bomb = { state: 'planted', point: [...e.at], site: siteOf(map, e.at), time };
       // The CTs hear that it is planted, not where.
@@ -122,7 +129,7 @@ export function listen(brain, frame) {
 /**
  * A player at `from` calls the enemy `other` to its team: the place of the call is rough (CALL_ERROR), and it is a
  * floor of the graph where one is near. The team keeps no exact place of an enemy. The miss comes from the team's
- * own stream, so a call is the same whatever its caller drew for its own hand.
+ * own stream, so a call is the same whatever its caller drew for its own hand. Returns the call: {point, drift}.
  */
 function callOut(brain, team, other, from, time) {
   const { nav, map } = brain;
@@ -139,7 +146,15 @@ function callOut(brain, team, other, from, time) {
     if (n >= 0) point = nodePoint(nav, n);
     else if (k === 0.25 || !nav) point = rough;
   }
-  team.call(other.id, point, placeAt(nav, map, o), time, miss > 0 ? [off[0] / miss, off[1] / miss] : [0, 0]);
+  const drift = miss > 0 ? [off[0] / miss, off[1] / miss] : [0, 0];
+  team.call(other.id, point, placeAt(nav, map, o), time, drift);
+  return { point, drift };
+}
+
+/** The player that carries the bomb, as the radar of the Ts shows it to them, or null. */
+export function carrierOf(brain) {
+  const bomb = brain.now?.bomb;
+  return bomb?.state === 'carried' ? bomb.carrier ?? null : null;
 }
 
 /** The index of the bomb site that holds a point, else of the nearest one; null on a map with none. */

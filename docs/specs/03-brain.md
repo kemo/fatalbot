@@ -43,6 +43,10 @@ Ported from `bot.js look` and `hear`, with these rules made strict:
   again at most once a second. The place that the team holds lies 30 units further off for each second of the
   call's age (`team.js where`). The exact place of an enemy stays with the bot that sees it.
 - The deaths and the places found empty go to the team at once.
+- **New (2026-12-02):** a kill of the feed gives the victim's team one record (`team.js fallen`): the place of
+  death, and one call of the place where the killer stood at that moment. The call is rough and ages as every
+  call does, and it does not follow the killer. A kill by a grenade tells no place of the thrower. Section 6 says
+  what the teammates do with it.
 
 ## 3. The hand (`aim.js`, `fight.js`)
 
@@ -150,13 +154,27 @@ New. The reference bots have no team plan.
   units, that see the site or a way in. On two sites of the measured maps (A of de_aztec, the upper site of
   de_nuke) the Ts are at the way in before the CTs are at their posts. A longer lead or a longer reach takes the
   forward posts of other sites away and gives the Ts more rounds (docs/measures/2026-11-11-night.md, section 4).
-- A CT with a post holds it on a contact, and watches where the enemy comes into sight.
+- A CT with a post holds it on a contact, and watches where the enemy comes into sight. The one CT that trades
+  the death of a teammate leaves its post for the time of the trade.
 - The CTs rotate to a site when the team saw 60% of the living Ts near it within 6 s.
 - Before that, a part of the team goes: the first T that the team sees at a site (or the killer of a teammate
   there) brings the defenders of the other site over, the nearest first and one a second, and one of them stays.
   They go back when no T was seen at that site for 20 s, or when the team sees an attack at another site
   (`plan.js lean`). The recorded CTs travel after the first death of a round; the bots held their posts
   (docs/measures/2026-11-12-night.md).
+- **New (2026-12-02): the death of a teammate** (`tactics.js deathToAnswer`, `tradersOf`). Each living teammate
+  within 1,200 units of the place of death answers it after its reaction time, over the task that it has. The
+  nearest free teammates within reach go for the trade: two Ts within 1,000 units, one CT within 700. Free is: a
+  bot of this brain, not the bomb carrier, not under 35 of health, with no enemy in its own sight. They are chosen
+  once, at the death. A trader runs for the killer's place, and holds its angle once it has a line to that place.
+  Every other teammate within reach turns to where the killer comes into sight and watches for 3 to 6 s: a CT
+  with a post from its post. A bot under 35 of health takes cover from the killer's place. A death that the
+  killer's own death avenged asks for nothing. Until a bot has taken the death in, the call of the killer starts
+  no task for it. A bot that plays the route of a recorded player keeps its route.
+- **New (2026-12-02):** the place where a teammate died is dangerous for 10 s (`walk.js dangerOf`, by
+  `team.js deathsAt`): each of its floors costs a way 40 units more, so a way round it that is up to 480 units
+  longer is taken. A teammate within reach finds its way again at once, and has its gun out. A run that the round
+  waits for (the defuse, the escape, the fetch), the run of a trade and a route pay no such price.
 - After a plant the CTs give the retake up by the count of players, as a call of the team: with a chance of 8%
   with the Ts one ahead and 22% with two or more ahead, drawn once for each count of the round. A CT within 500
   units of the bomb plays on, and a teammate at the bomb ends the call. A CT that saves leaves the blast and

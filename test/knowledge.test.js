@@ -4,8 +4,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createBrain } from '../src/brain.js';
-import { eyeOf, flat, hypot, toward, turn } from '../src/geometry.js';
+import { eyeOf, flat, hypot, toward, turn, yawTo } from '../src/geometry.js';
 import { approachPoint, noiseAim } from '../src/watch.js';
+import { dangerOf } from '../src/walk.js';
+import { findPath, nearestNode } from '../src/nav.js';
+import { placesOf } from '../src/places.js';
 import { checkMap } from '../src/contract.js';
 import { WALL_X, flatMap, flatPorts, player, run, runAll, twoFloors } from './support/flat-host.js';
 
@@ -159,4 +162,101 @@ test('an enemy that comes back into sight within a second gets a short new react
   }
   // Out of sight for under 0.15 s is no new sight: the fight goes on.
   assert.ok(back(1, 8).again < 0.08, 'a blink of the line of sight costs no reaction');
+});
+
+// A kill behind the wall: T 1 dies east of it at tick 50, by the CT 9 that stands there, silent. The Ts 2 to 5
+// stand west of the wall, with no line to the killer: 420, 557, 873 and 1561 units from the place of death.
+const DIED_AT = [WALL_X + 200, 100, 36];
+const KILLER = [WALL_X + 200, -150, 36];
+const MATES = { 2: [100, 0, 36], 3: [0, 300, 36], 4: [-300, -200, 36], 5: [-850, 850, 36] };
+const killBehindWall = (seed, { ticks = 400, killerAt = () => KILLER, seen = null } = {}) => {
+  const brain = walled(seed, [1, 2, 3, 4, 5]);
+  const commands = runAll(brain, [2, 3, 4, 5], ticks, (tick) => [
+    player(1, 'T', DIED_AT, { own: true, alive: tick < 50 }),
+    ...Object.entries(MATES).map(([id, at]) => player(Number(id), 'T', at, { own: true, yaw: 180 })),
+    player(9, 'CT', killerAt(tick)),
+  ], (tick) => (tick === 50 ? { events: [{ type: 'kill', killer: 9, victim: 1, weapon: 'm4a1' }] } : {}), seen ? (tick) => seen(brain, tick) : null);
+  return { brain, commands };
+};
+
+test('a teammate dies: the team learns the place of death and where the killer stood at that moment, as one call', () => {
+  const places = [];
+  // After the kill the killer walks away behind the wall, with no sound.
+  const { brain } = killBehindWall(4, { killerAt: (tick) => [KILLER[0] + Math.max(0, tick - 50), KILLER[1] - Math.max(0, tick - 50), 36], seen: (b, tick) => {
+    const death = b.teams.T.fallen[0];
+    assert.equal(Boolean(death), tick >= 50, 'the team learns of the death in the frame of the kill');
+    if (death) places.push(death.point.join());
+  } });
+  const team = brain.teams.T;
+  const death = team.fallen[0];
+  assert.deepEqual(death.at, DIED_AT);
+  assert.equal(death.killer, 9);
+  const miss = flat(death.point, KILLER);
+  assert.ok(miss > 4 && miss < 450, `the killer's place is a call, not its coordinates (${miss.toFixed(0)} units off)`);
+  assert.equal(new Set(places).size, 1, 'one place for the death: it does not follow the killer');
+  // The place that the team holds ages as a call does.
+  assert.ok(flat(team.where(death, 4), death.point) > flat(team.where(death, 1), death.point) + 60);
+  assert.equal(team.deathsAt(death.place, 4), 1);
+});
+
+test('a teammate dies: the nearest free teammates go for the trade, the others within reach turn and watch, after their reaction', () => {
+  for (const seed of [4, 5, 6]) {
+    const goals = { 2: [], 3: [], 4: [], 5: [] };
+    const { brain, commands } = killBehindWall(seed, { ticks: 300, seen: (b, tick) => {
+      for (const id of [2, 3, 4, 5]) goals[id][tick] = b.debug(id).goal;
+    } });
+    const death = brain.teams.T.fallen[0];
+    assert.deepEqual(death.traders, [2, 3], 'the two nearest Ts');
+    for (const id of [2, 3]) {
+      const from = goals[id].indexOf('trade');
+      // The default reaction is 0.28 s, drawn 0.8 to 1.25 times, from the kill at tick 50.
+      assert.ok(from >= 50 + 22 && from <= 50 + 36, `seed ${seed}: T ${id} goes for the trade after its reaction (tick ${from})`);
+      assert.ok(flat(brain.debug(id).point, death.point) < 250, 'toward the place where the killer stood');
+    }
+    const watch = goals[4].indexOf('ambush');
+    assert.ok(watch >= 50 + 22 && watch <= 50 + 36, `seed ${seed}: T 4 turns to watch after its reaction (tick ${watch})`);
+    assert.ok(!goals[4].includes('trade') && !goals[5].includes('trade') && !goals[5].includes('ambush'), 'the third T watches, and the T out of reach goes on');
+    // T 4 looked west. Its view comes round to the side of the wall, where the killer comes into sight.
+    const last = commands[4][commands[4].length - 1];
+    assert.ok(Math.abs(turn(last.yaw - yawTo(MATES[4], death.point))) < 60, `seed ${seed}: the view of T 4 turned to the killer's side (yaw ${last.yaw.toFixed(0)})`);
+  }
+});
+
+test('a CT dies: one near CT leaves its post for the trade, and the others watch from their posts', () => {
+  // Two sites west of the wall, the Ts come from the east. CT 1 dies at the wall by a T behind it.
+  const sites = [{ mins: [-500, 300, 0], maxs: [-400, 400, 72] }, { mins: [-500, -400, 0], maxs: [-400, -300, 72] }];
+  const brain = createBrain({ map: flatMap({ sites, size: 56, spawns: [700, -700], wall: 200 }), ports: flatPorts(), seed: 4 });
+  for (const id of [1, 2, 3]) brain.join(id);
+  const at = { 1: [200, 0, 36], 2: [100, 100, 36], 3: [-200, -100, 36] };
+  runAll(brain, [2, 3], 200, (tick) => [
+    ...[1, 2, 3].map((id) => player(id, 'CT', at[id], { own: true, yaw: 180, alive: id !== 1 || tick < 50 })),
+    player(9, 'T', [WALL_X + 200, 0, 36]),
+  ], (tick) => (tick === 50 ? { events: [{ type: 'kill', killer: 9, victim: 1, weapon: 'ak47' }] } : {}));
+  const death = brain.teams.CT.fallen[0];
+  assert.deepEqual(death.traders, [2], 'one CT, the nearest');
+  assert.equal(brain.debug(2).goal, 'trade');
+  assert.ok(flat(brain.debug(2).point, death.point) < 250, 'CT 2 goes for the place where the killer stood');
+  const post = brain.teams.CT.plan.posts.get(3).point;
+  assert.equal(brain.debug(3).goal, 'ambush');
+  assert.ok(brain.debug(3).point === null || flat(brain.debug(3).point, post) <= 176, 'CT 3 keeps its post, and watches');
+});
+
+test('the place where a teammate died is dangerous for some seconds: a way goes round it, but not a run that the round waits for', () => {
+  const { brain } = killBehindWall(4, { ticks: 100 });
+  const { nav, map } = brain;
+  const { of } = placesOf(nav, map);
+  const death = brain.teams.T.fallen[0];
+  const c = brain.bots.get(2).c;
+  // A way from the south to the north, east of the wall, straight through the place of death.
+  const from = nearestNode(nav, [DIED_AT[0], DIED_AT[1] - 500, 36]);
+  const to = nearestNode(nav, [DIED_AT[0], DIED_AT[1] + 500, 36]);
+  const through = (path) => path.filter((n) => of[n.node] === death.place).length;
+  c.wary = false;
+  assert.equal(dangerOf(c), null);
+  assert.ok(through(findPath(nav, from, to)) > 3, 'the straight way crosses the place');
+  c.wary = true;
+  assert.equal(through(findPath(nav, from, to, 20000, null, dangerOf(c))), 0, 'the way of a wary bot goes round it');
+  // 10 s later the place is as any other.
+  c.time += 11;
+  assert.equal(dangerOf(c), null);
 });
