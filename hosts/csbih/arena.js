@@ -242,7 +242,8 @@ export function gauge(core, world, kindOf, names, aimStats = null) {
     const state = p.controller?.state;
     count(s.goals, state?.lastGoal ?? null);
     if (state?.walk !== undefined) count(s.walks, state.walk);
-    if (state?.route) s.route = state.route;
+    // The route of a stand-in of fatalbot is a word; the reference bot keeps a function under the same name.
+    if (typeof state?.route === 'string') s.route = state.route;
     if (p.lastCmd?.forward || p.lastCmd?.side) {
       s.wants++;
       count(s.blocks, blockOf(p));
