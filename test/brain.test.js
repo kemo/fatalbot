@@ -573,3 +573,25 @@ test('a jammed bot steps back to where the level and its team leave room, and st
   const boxed = held([-96, 0, 36], [[-128, 0, 36], [-128, 32, 36], [-128, -32, 36], [-96, 32, 36], [-96, -32, 36]], 200);
   assert.ok(boxed.commands.map(wish).every((w) => w[0] > 0.3), 'it does not step into its team');
 });
+
+test('a bot that stands short of its point tries again after a moment, where the level leaves the walk free', () => {
+  // The carrier is held 40 units short of its floor of the site, as by a teammate that stands on it: it stands
+  // there after half a second. The old rule let it stand for the rest of the round.
+  const stands = (commands) => commands.map((c) => Math.hypot(c.forward, c.side) < 0.1);
+  const tries = (still) => still.filter((v, t) => t > 100 && !v && still[t - 1]).length;
+  const site = { mins: [240, -16, 0], maxs: [272, 16, 72] };
+  const brain = createBrain({ map: flatMap({ sites: [site] }), ports: flatPorts(), seed: 7 });
+  brain.join(1);
+  const open = stands(run(brain, 1, 1200, () => [player(1, 'T', [216, 0, 36], { own: true }), player(2, 'CT', [600, 0, 36])], () => ({ bomb: CARRIED })));
+  assert.deepEqual(brain.debug(1).point, [256, 0, 36]);
+  assert.ok(open.slice(80, 300).every(Boolean), 'it stands where it comes no nearer');
+  assert.ok(tries(open) >= 2 && tries(open) <= 4, `it walks at its point again every few seconds (${tries(open)} times in 12 s)`);
+  // The same with the wall of the level between the bot and its point (x = 320): this is as near as it gets. A
+  // teammate beside it keeps the step from the list of the failed ones, so the way stays the same.
+  const far = { mins: [336, -16, 0], maxs: [368, 16, 72] };
+  const walled = createBrain({ map: flatMap({ sites: [far] }), ports: flatPorts(), seed: 7 });
+  walled.join(1);
+  const shut = stands(run(walled, 1, 1200, () => [player(1, 'T', [312, 0, 36], { own: true }), player(3, 'T', [300, -44, 36]), player(2, 'CT', [600, 300, 36])], () => ({ bomb: CARRIED })));
+  assert.deepEqual(walled.debug(1).point, [352, 0, 36]);
+  assert.ok(shut.slice(100).every(Boolean), 'it stands for good at a wall');
+});

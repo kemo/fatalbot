@@ -48,8 +48,10 @@ const HELD_UP = 0.08;
 // A straight walk is looked for up to this many floors ahead; the view looks this far along the way.
 const PULL = 10;
 const LOOK_AHEAD = 480;
-// On the last floor of its way a bot that came no nearer to the point for this long is there.
+// On the last floor of its way a bot that came no nearer to the point for this long is there. Where the level leaves
+// the straight walk to the point free, it tries again after END_AGAIN: what stood in its way was a player.
 const END_SECONDS = 0.5;
+const END_AGAIN = 3;
 // A goal that the bot cannot reach: it stayed within GIVE_UP_CIRCLE for GIVE_UP_SECONDS while the point lay further.
 const GIVE_UP_CIRCLE = 48;
 const GIVE_UP_RISE = 72;
@@ -165,9 +167,16 @@ export function walkTo(c, cmd, point, facing) {
         s.endBest = gap;
         s.endAt = time;
       } else if (time - s.endAt > END_SECONDS && left <= GIVE_UP_GAP) {
-        s.stood = c.tick;
-        if (facing) rest(c, cmd);
-        return false;
+        // A stand must not last for the round: a bot does not come nearer while it stands. With the level free to
+        // the point, the bot walks at it again for a moment.
+        const again = time - s.endAt > END_SECONDS + END_AGAIN && c.every(0.1) && ports.traceHull(o, [point[0], point[1], o[2]], me.ducked) >= 1;
+        if (!again) {
+          s.stood = c.tick;
+          if (facing) rest(c, cmd);
+          return false;
+        }
+        s.endBest = gap;
+        s.endAt = time;
       }
       if (reached(path[s.pathIndex])) target = point;
     }
