@@ -471,11 +471,11 @@ test('one command of a bot makes one path search at most: a second one waits a t
 // long wall hides the enemy.
 const SITE = { mins: [200, -50, 0], maxs: [300, 50, 72] };
 const CARRIED = { state: 'carried', carrier: 1, origin: null, explodeAt: null, defuser: null, arming: null };
-const held = (at, mates = [], ports = flatPorts()) => {
-  const brain = createBrain({ map: flatMap({ sites: [SITE] }), ports, seed: 7 });
+const held = (at, mates = [], ticks = 110) => {
+  const brain = createBrain({ map: flatMap({ sites: [SITE] }), ports: flatPorts(), seed: 7 });
   brain.join(1);
   const players = () => [player(1, 'T', at, { own: true }), ...mates.map((m, i) => player(10 + i, 'T', m)), player(2, 'CT', [600, 0, 36])];
-  return { brain, commands: run(brain, 1, 300, players, () => ({ bomb: CARRIED })) };
+  return { brain, commands: run(brain, 1, ticks, players, () => ({ bomb: CARRIED })) };
 };
 // The level direction of the keys of a command: [east, north].
 const wish = (c) => {
@@ -486,7 +486,7 @@ const wish = (c) => {
 test('a teammate at the back of a bot that is held up is no reason to stand: the bot does not wait for it', () => {
   // The teammate stands 32 units behind the bot. The old rule took any teammate within 48 units for the one in the
   // way, and the bot stood for 4 s again and again.
-  const { commands } = held([-100, 0, 36], [[-132, 0, 36]]);
+  const { commands } = held([-100, 0, 36], [[-132, 0, 36]], 600);
   assert.ok(commands.slice(40).every((c) => Math.hypot(c.forward, c.side) > 0.9), 'it keeps its feet on the way');
 });
 
@@ -494,18 +494,14 @@ test('a bot that a body it does not know holds up steps aside and on, to the sid
   // Nobody of its team is near and the level is free ahead: what holds it is a body (no trace sees a player).
   const open = held([-100, 0, 36]);
   assert.ok(open.commands.every((c) => !c.jump), 'no jump onto a head');
-  // Each new way (one a second) starts with a moment straight on; the rest of the time the bot steps to its right.
-  const aside = (commands, right) => commands.slice(40).filter((c) => wish(c)[0] > 0.4 && wish(c)[1] * right < -0.4).length;
-  assert.ok(open.commands.slice(40).every((c) => wish(c)[0] > 0.4 && wish(c)[1] < 0.01), 'never to its left, never back');
-  assert.ok(aside(open.commands, 1) > 150, `to its right and on in ${aside(open.commands, 1)} of 260 ticks`);
+  // In the first second (then comes the step back of a jam): straight on for a moment, then to its right and on.
+  for (const c of open.commands.slice(40, 100)) assert.ok(wish(c)[0] > 0.5 && wish(c)[1] < -0.5, `to its right and on (${wish(c).map((v) => v.toFixed(2))})`);
   // With a wall at its right hand (the plane x = 320, the bot walks south along it): to the left.
   const wall = { mins: [250, -500, 0], maxs: [310, -400, 72] };
   const brain = createBrain({ map: flatMap({ sites: [wall] }), ports: flatPorts({ half: 5000 }), seed: 7 });
   brain.join(1);
-  const commands = run(brain, 1, 300, () => [player(1, 'T', [300, -100, 36], { own: true }), player(2, 'CT', [600, 0, 36])], () => ({ bomb: CARRIED }));
-  const west = commands.slice(40).filter((c) => wish(c)[0] < -0.4 && wish(c)[1] < -0.4).length;
-  assert.ok(commands.slice(40).every((c) => wish(c)[0] < 0.01 && wish(c)[1] < -0.4), 'never toward the wall');
-  assert.ok(west > 150, `away from the wall and on in ${west} of 260 ticks`);
+  const commands = run(brain, 1, 110, () => [player(1, 'T', [300, -100, 36], { own: true }), player(2, 'CT', [600, 0, 36])], () => ({ bomb: CARRIED }));
+  for (const c of commands.slice(40, 100)) assert.ok(wish(c)[0] < -0.4 && wish(c)[1] < -0.4, `away from the wall and on (${wish(c).map((v) => v.toFixed(2))})`);
 });
 
 test('a bot steps aside from a teammate ahead to the side away from it, and asks it for the way', () => {
@@ -542,4 +538,38 @@ test('a pit that a drop leads into and nothing leads out of is no place to go to
     const point = brain.debug(1).point;
     assert.ok(point && !pit(point[0]), `seed ${seed}: the carrier goes to ${point}`);
   }
+});
+
+test('a bot that stays jammed steps back for a moment and comes again; the second jam shuts the step, the third lets the goal go', () => {
+  // The frames hold the bot for 6 s, as a body in a doorway or a door in its swing does.
+  const { brain, commands } = held([-96, 0, 36], [], 600);
+  const east = commands.map((c) => wish(c)[0]);
+  // Back: the keys go against the walk, for half a second to a second, with no jump.
+  const backs = [];
+  east.forEach((v, t) => {
+    if (v < -0.9 && !(east[t - 1] < -0.9)) backs.push({ from: t, ticks: 0 });
+    if (v < -0.9) backs.at(-1).ticks++;
+  });
+  assert.equal(backs.length, 3, `three steps back in 6 s (${backs.map((b) => b.from)})`);
+  assert.ok(backs[0].from > 115 && backs[0].from < 135, `the first after 1.2 s of no way on (tick ${backs[0].from})`);
+  for (const b of backs) assert.ok(b.ticks >= 45 && b.ticks <= 105, `a step back of ${b.ticks} ticks`);
+  assert.ok(commands.every((c) => !c.jump), 'no jump at a body');
+  // After each step back the bot comes again.
+  assert.ok(east.slice(backs[0].from + backs[0].ticks, backs[1].from).every((v) => v > 0.5), 'it walks on between two steps back');
+  // The step of its way that it stood before is shut: the new way starts round it.
+  const way = brain.debug(1).path;
+  assert.ok(way && way[1] && way[1][1] !== 0, `the way leaves the straight step out (${way?.[1]})`);
+  // The third jam let the goal go: the carrier took another floor of the site.
+  assert.notDeepEqual(brain.debug(1).point, [256, 0, 36]);
+});
+
+test('a jammed bot steps back to where the level and its team leave room, and stays where there is none', () => {
+  // A teammate right behind the bot, in the way of a step back and of a step back to a side: the step goes to a side.
+  const queue = held([-96, 0, 36], [[-128, 0, 36]], 200);
+  const off = queue.commands.map(wish).filter((w) => w[0] < 0.3);
+  assert.ok(off.length > 40, 'it steps out of its way');
+  assert.ok(off.every((w) => Math.abs(w[1]) > 0.9), `to a side, not into the teammate behind it (${off[0]?.map((v) => v.toFixed(2))})`);
+  // Teammates behind it and at both sides: no room for a step, the bot stays on its way.
+  const boxed = held([-96, 0, 36], [[-128, 0, 36], [-128, 32, 36], [-128, -32, 36], [-96, 32, 36], [-96, -32, 36]], 200);
+  assert.ok(boxed.commands.map(wish).every((w) => w[0] > 0.3), 'it does not step into its team');
 });

@@ -21,6 +21,18 @@ const STUCK_SECONDS = 0.25;
 const BODY_PROBE = 24;
 // The step aside from a body goes to the side where the box has more room, measured this far.
 const SIDE_ROOM = 32;
+// A bot that wants to move and stays within JAM_CIRCLE for JAM_SECONDS is jammed: a body or a door holds it, and
+// the step aside and the jump did not free it. It steps back for a moment, up to BACK_STEP units, where it has more
+// than BACK_ROOM, and comes again. A second jam within JAM_HOME of the first shuts the step of its way for
+// SHUT_SECONDS, and the third lets the goal go (giveUp).
+const JAM_CIRCLE = 24;
+const JAM_SECONDS = 1.2;
+const JAM_HOME = 96;
+const JAM_MEMORY = 10;
+const BACK_STEP = 96;
+const BACK_ROOM = 24;
+const BACK_SECONDS = [0.5, 1];
+const SHUT_SECONDS = 15;
 // Held up this long by a teammate that stands, within BLOCKED_NEAR of its point, a bot stands too for BLOCKED_WAIT.
 const BLOCKED_SECONDS = 0.8;
 const BLOCKED_NEAR = 400;
@@ -174,6 +186,8 @@ export function walkTo(c, cmd, point, facing) {
   const rel = (run - cmd.yaw) * RAD;
   cmd.forward = cos(rel);
   cmd.side = -sin(rel);
+  // A jammed bot steps back first (jam).
+  if (stepBack(c, cmd)) return true;
   // A long straight run with nothing to fear: a jump, or a chain of bunny hops, as the player's habit has it.
   if (facing && calm && !cmd.walk && hop(c, cmd, path, target, run, distance, kind)) return true;
   if (!me.onGround) {
@@ -219,15 +233,16 @@ function findWay(c, point, key) {
   const nav = brain.nav;
   const o = me.origin;
   if (s.stuckSince !== null && time - s.stuckSince > 1) failedStep(c);
+  const avoid = avoidOf(s, time);
   const to = nearestNode(nav, point, 4, 64);
   // From a floor at the bot's own height: a ledge narrower than the grid has none, and the bot walks straight
   // until it reaches the graph (the floor below a catwalk is not its way).
   const from = nearestNode(nav, o, 3, 48);
-  s.path = from < 0 ? null : findPath(nav, from, to, 20000, s.avoid ?? null);
+  s.path = from < 0 ? null : findPath(nav, from, to, 20000, avoid);
   // No way from the nearest floor (a box top with no way down in the graph): from the nearest one no higher than a step.
   if (!s.path) {
     const low = nearestNode(nav, o, 8, STEP);
-    if (low >= 0 && low !== from) s.path = findPath(nav, low, to, 20000, s.avoid ?? null);
+    if (low >= 0 && low !== from) s.path = findPath(nav, low, to, 20000, avoid);
   }
   // Still none: the bot stands on an island of the graph. Straight to the nearest floor that has a way to the
   // point, and on by the graph from there. At that floor already, the way starts from it: the floor nearest to
@@ -242,7 +257,7 @@ function findWay(c, point, key) {
       // A floor of the island itself, with a way out from it: there by the island's ways.
       s.path = findPath(nav, from, out, 20000, null);
       s.islandWay = Boolean(s.path);
-    } else if (hypot(p[0] - o[0], p[1] - o[1]) < 24 && abs(p[2] - o[2]) < 40) s.path = findPath(nav, out, to, 20000, s.avoid ?? null);
+    } else if (hypot(p[0] - o[0], p[1] - o[1]) < 24 && abs(p[2] - o[2]) < 40) s.path = findPath(nav, out, to, 20000, avoid);
     if (!s.path) s.escape = p;
   }
   s.pathKey = key;
@@ -262,7 +277,103 @@ function failedStep(c) {
   const at = s.path?.[s.pathIndex];
   const before = s.path?.[s.pathIndex - 1];
   if (!at || !before || mates.some((p) => p !== me && p.alive && hypot(p.origin[0] - o[0], p.origin[1] - o[1]) < 64)) return;
+  // A body or a door held the bot up: that step is free again later (jam shuts it for a time).
+  if (s.heldBy) return;
   (s.avoid ??= new Set()).add(before.node * brain.nav.count + at.node);
+}
+
+/**
+ * The steps that the ways of a bot leave out now, for findPath: those that failed for good (failedStep) and those
+ * that a jam shut for a time (jam). Null when there is none.
+ */
+function avoidOf(s, time) {
+  if (s.shut) for (const [step, until] of s.shut) if (until <= time) s.shut.delete(step);
+  if (!s.shut?.size) return s.avoid ?? null;
+  return { has: (step) => s.shut.has(step) || Boolean(s.avoid?.has(step)) };
+}
+
+/**
+ * What holds a stuck bot on the flat that is no wall of the level: 'body' when its box is free ahead in the level
+ * (no trace sees a player, spec 02), 'door' when the level stops a walk step of its way that the graph has (the
+ * graph was built with the way free, so a part of the level moved into it). Else null.
+ */
+function heldBy(c, dx, dy) {
+  const { me, s, brain } = c;
+  const o = me.origin;
+  if (brain.ports.traceHull(o, [o[0] + dx * BODY_PROBE, o[1] + dy * BODY_PROBE, o[2]], me.ducked) >= 1) return 'body';
+  const at = s.path?.[s.pathIndex];
+  const before = s.path?.[s.pathIndex - 1];
+  if (at && before && at.kind === WALK && abs(at.point[2] - before.point[2]) < 1 && brain.ports.traceHull(before.point, at.point, false) < 1) return 'door';
+  return null;
+}
+
+/**
+ * A jam (stuckCheck): the bot steps back from what holds it, as a person steps back from a door that swings
+ * toward them or from a player in a doorway. The step goes away from the walk (dx, dy): straight back, else back
+ * to a side, else to a side; where the level leaves the most room, with a floor under its end and no teammate in it.
+ */
+function jam(c, dx, dy) {
+  const { me, s, time, random, mates, brain } = c;
+  const { ports } = brain;
+  const o = me.origin;
+  if (!s.jamHome || hypot(o[0] - s.jamHome[0], o[1] - s.jamHome[1]) > JAM_HOME || time - s.jamLast > JAM_MEMORY) {
+    s.jamHome = [o[0], o[1]];
+    s.jams = 0;
+  }
+  s.jams++;
+  s.jamLast = time;
+  s.jamAt = null;
+  if (s.jams >= 2) {
+    // The way through is shut for now: another way, where the level has one.
+    const i = max(1, s.pathIndex);
+    const at = s.path?.[i];
+    const before = s.path?.[i - 1];
+    if (at && before) (s.shut ??= new Map()).set(before.node * brain.nav.count + at.node, time + SHUT_SECONDS);
+    s.pathAt = -Infinity;
+  }
+  if (s.jams >= 3) {
+    s.jamGive = true;
+    s.jamHome = null;
+  }
+  let best = null;
+  let most = BACK_ROOM;
+  for (const [f, r] of [[-1, 0], [-1, 1], [-1, -1], [0, 1], [0, -1]]) {
+    const n = hypot(f, r);
+    const v = [(dx * f + dy * r) / n, (dy * f - dx * r) / n];
+    let room = ports.traceHull(o, [o[0] + v[0] * BACK_STEP, o[1] + v[1] * BACK_STEP, o[2]], me.ducked) * BACK_STEP;
+    // No step off a ledge: the floor lies under the end of the step.
+    const end = [o[0] + v[0] * room, o[1] + v[1] * room, o[2]];
+    if (ports.traceHull(end, [end[0], end[1], end[2] - STEP * 2], me.ducked) >= 1) continue;
+    // A teammate in the step: the room ends at its box.
+    for (const p of mates) {
+      if (p === me || !p.alive || abs(p.origin[2] - o[2]) >= 60) continue;
+      const along = (p.origin[0] - o[0]) * v[0] + (p.origin[1] - o[1]) * v[1];
+      const across = abs((p.origin[0] - o[0]) * v[1] - (p.origin[1] - o[1]) * v[0]);
+      if (along > 0 && across < 32) room = min(room, along - 32);
+    }
+    if (room > most) [best, most] = [v, room];
+  }
+  if (best) s.back = { dir: best, from: [o[0], o[1]], room: most, until: time + random(BACK_SECONDS[0], BACK_SECONDS[1]) };
+}
+
+/** The step back of a jammed bot (jam): the keys of the command while the step lasts. True while it steps. */
+function stepBack(c, cmd) {
+  const { me, s, time } = c;
+  const b = s.back;
+  if (!b) return false;
+  const o = me.origin;
+  if (time >= b.until || !me.onGround || me.onLadder || hypot(o[0] - b.from[0], o[1] - b.from[1]) > b.room - 4) {
+    s.back = null;
+    return false;
+  }
+  keysAlong(cmd, b.dir[0], b.dir[1]);
+  cmd.jump = false;
+  // The walk that steps back is not stuck: no edge of its way counts as failed.
+  s.stuckSince = null;
+  s.stuckAt = null;
+  s.stuckFor = 0;
+  s.jamAt = null;
+  return true;
 }
 
 /**
@@ -416,6 +527,7 @@ function stuckCheck(c, cmd, fresh, dx, dy) {
     s.stuckSince = null;
     s.stuckAt = null;
     s.stuckFor = 0;
+    s.jamAt = null;
     return;
   }
   // Stuck is staying in a small circle, not a low speed of the moment: a bot that shakes against a wall or a
@@ -426,12 +538,23 @@ function stuckCheck(c, cmd, fresh, dx, dy) {
     s.stuckSince = time;
   }
   s.stuckFor = time - s.stuckSince;
+  // The jam has its own clock: a new way starts the stuck clock again (findWay), once a second.
+  if (!s.jamAt || hypot(o[0] - s.jamAt[0], o[1] - s.jamAt[1]) > JAM_CIRCLE) {
+    s.jamAt = [o[0], o[1]];
+    s.jamSince = time;
+    s.heldBy = null;
+  }
+  if (time - s.jamSince > JAM_SECONDS) {
+    jam(c, dx, dy);
+    return;
+  }
   if (s.stuckFor <= STUCK_SECONDS) return;
   // Held up by another player: a step aside, as players do, not a jump onto their head. A teammate holds the bot up
   // when it stands ahead on the walk: one at the bot's back pushes too, and is no reason to stand. Any other body
   // shows by the level alone, as a person feels it: the box is free ahead and does not move.
   const blocker = mates.find((p) => p !== me && p.alive && hypot(p.origin[0] - o[0], p.origin[1] - o[1]) < 48 && abs(p.origin[2] - o[2]) < 60 && (p.origin[0] - o[0]) * dx + (p.origin[1] - o[1]) * dy > 0);
-  if (blocker || brain.ports.traceHull(o, [o[0] + dx * BODY_PROBE, o[1] + dy * BODY_PROBE, o[2]], me.ducked) >= 1) {
+  s.heldBy = blocker ? 'body' : heldBy(c, dx, dy);
+  if (s.heldBy === 'body') {
     // Across the walk and on along it, round the body: to the side away from a teammate, else to the side with more
     // room in the level, else to the right, so that two bots that meet head on pass each other.
     const room = (k) => brain.ports.traceHull(o, [o[0] + dy * k * SIDE_ROOM, o[1] - dx * k * SIDE_ROOM, o[2]], me.ducked);
@@ -449,7 +572,8 @@ function stuckCheck(c, cmd, fresh, dx, dy) {
     if (s.stuckFor > BLOCKED_SECONDS && hypot(blocker.velocity[0], blocker.velocity[1]) < 30) s.blocked = { key: s.walkFor, until: time + BLOCKED_WAIT };
     return;
   }
-  if (fresh && Math.floor(s.stuckFor * 4) % 3 === 0) cmd.jump = true;
+  // A door in its swing: no jump at it.
+  if (fresh && s.heldBy !== 'door' && Math.floor(s.stuckFor * 4) % 3 === 0) cmd.jump = true;
 }
 
 /**
@@ -463,7 +587,16 @@ export function giveUp(c, fighting) {
   const wants = s.lastPoint;
   if (fighting || !wants || frame.round.phase === 'freeze') {
     s.goneFrom = null;
+    s.jamGive = false;
     return false;
+  }
+  // The third jam at one place (jam): the step back takes the bot out of the circle below, so the jams count.
+  if (s.jamGive) {
+    s.jamGive = false;
+    s.path = null;
+    s.pathKey = null;
+    s.goneFrom = null;
+    return true;
   }
   // Level only, with a jump's height allowed for: the jumps of a stuck bot must not count as progress.
   if (!s.goneFrom || hypot(o[0] - s.goneFrom[0], o[1] - s.goneFrom[1]) > GIVE_UP_CIRCLE || abs(o[2] - s.goneFrom[2]) > GIVE_UP_RISE) {
@@ -477,6 +610,8 @@ export function giveUp(c, fighting) {
   s.path = null;
   s.pathKey = null;
   s.goneFrom = null;
+  // The jams of this place led here: the next goal starts its own count.
+  s.jamHome = null;
   return true;
 }
 
@@ -637,15 +772,18 @@ export function makeWay(c, cmd) {
   s.stuckSince = null;
   s.stuckAt = null;
   s.stuckFor = 0;
+  s.jamAt = null;
+  s.back = null;
   return true;
 }
 
 /**
- * The walk of a bot at the tick `tick`, for a tool or a log: 'none' (no walk), 'there' (at its point, or as near
- * as it gets), 'wait' (a teammate stands in the way, near the point), 'ladder', 'island' (on the way off an island
+ * The walk of a bot at the tick `tick`, for a tool or a log: 'none' (no walk), 'back' (the step back of a jam), 'there' (at its
+ * point, or as near as it gets), 'wait' (a teammate stands in the way, near the point), 'ladder', 'island' (on the way off an island
  * of the graph), 'way' (on a way of the graph) or 'straight' (no way: straight to the point).
  */
 export function walkNote(s, tick) {
+  if (s.back) return 'back';
   if (s.stood === tick) return 'there';
   if (s.waited === tick) return 'wait';
   if (s.walked !== tick) return 'none';
@@ -660,5 +798,7 @@ export function restStuck(c) {
   if (s.walked !== undefined && s.walked < c.tick - 1) {
     s.stuckSince = null;
     s.stuckFor = 0;
+    s.jamAt = null;
+    s.back = null;
   }
 }
