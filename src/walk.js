@@ -17,6 +17,10 @@ const JUMP_CLEARS = 54;
 // that time): it steps aside from a player, else jumps.
 const STUCK_CIRCLE = 16;
 const STUCK_SECONDS = 0.25;
+// A stuck bot whose box is free this far ahead in the level stands at a body: no trace sees a player (spec 02).
+const BODY_PROBE = 24;
+// The step aside from a body goes to the side where the box has more room, measured this far.
+const SIDE_ROOM = 32;
 // Held up this long by a teammate that stands, within BLOCKED_NEAR of its point, a bot stands too for BLOCKED_WAIT.
 const BLOCKED_SECONDS = 0.8;
 const BLOCKED_NEAR = 400;
@@ -183,8 +187,15 @@ export function walkTo(c, cmd, point, facing) {
   // reference bot's, on any stairs) slows the run for a second and can carry the bot off the stairs.
   const held = kind === null || slowFor(c, cmd) > HELD_UP;
   if (fresh && ((kind === JUMP && distance < 48) || (held && ledgeAhead(c, dx / distance, dy / distance)))) cmd.jump = true;
-  stuckCheck(c, cmd, fresh);
+  stuckCheck(c, cmd, fresh, dx / distance, dy / distance);
   return true;
+}
+
+/** Sets the move keys of a command for a walk along the level direction (x, y), with the view that the command has. */
+function keysAlong(cmd, x, y) {
+  const rel = atan2(y, x) - cmd.yaw * RAD;
+  cmd.forward = cos(rel);
+  cmd.side = -sin(rel);
 }
 
 /** The seconds that the bot has run at under half the speed that its keys ask for. */
@@ -394,9 +405,12 @@ function ledgeAhead(c, dx, dy) {
   return !at(STEP) && at(JUMP_CLEARS);
 }
 
-/** Counts the time a bot that wants to move does not, and jumps when it has stood too long. */
-function stuckCheck(c, cmd, fresh) {
-  const { me, s, time, frame, mates } = c;
+/**
+ * Counts the time a bot that wants to move along (dx, dy) does not, and steps aside from a body or jumps when it
+ * has stood too long.
+ */
+function stuckCheck(c, cmd, fresh, dx, dy) {
+  const { me, s, time, frame, mates, brain } = c;
   // Held by the freeze time, a bot is not stuck: no jump, no edge marked as failed.
   if (frame.round.phase === 'freeze') {
     s.stuckSince = null;
@@ -413,10 +427,19 @@ function stuckCheck(c, cmd, fresh) {
   }
   s.stuckFor = time - s.stuckSince;
   if (s.stuckFor <= STUCK_SECONDS) return;
-  // Held up by another player: a step aside, as players do, not a jump onto their head.
-  const blocker = mates.find((p) => p !== me && p.alive && hypot(p.origin[0] - o[0], p.origin[1] - o[1]) < 48 && abs(p.origin[2] - o[2]) < 60);
-  if (blocker) {
-    cmd.side = me.id < blocker.id ? 1 : -1;
+  // Held up by another player: a step aside, as players do, not a jump onto their head. A teammate holds the bot up
+  // when it stands ahead on the walk: one at the bot's back pushes too, and is no reason to stand. Any other body
+  // shows by the level alone, as a person feels it: the box is free ahead and does not move.
+  const blocker = mates.find((p) => p !== me && p.alive && hypot(p.origin[0] - o[0], p.origin[1] - o[1]) < 48 && abs(p.origin[2] - o[2]) < 60 && (p.origin[0] - o[0]) * dx + (p.origin[1] - o[1]) * dy > 0);
+  if (blocker || brain.ports.traceHull(o, [o[0] + dx * BODY_PROBE, o[1] + dy * BODY_PROBE, o[2]], me.ducked) >= 1) {
+    // Across the walk and on along it, round the body: to the side away from a teammate, else to the side with more
+    // room in the level, else to the right, so that two bots that meet head on pass each other.
+    const room = (k) => brain.ports.traceHull(o, [o[0] + dy * k * SIDE_ROOM, o[1] - dx * k * SIDE_ROOM, o[2]], me.ducked);
+    const [right, left] = [room(1), room(-1)];
+    const off = blocker ? (blocker.origin[0] - o[0]) * dy - (blocker.origin[1] - o[1]) * dx : 0;
+    const k = abs(right - left) > 0.25 ? (right > left ? 1 : -1) : off > 4 ? -1 : 1;
+    keysAlong(cmd, dx + dy * k, dy - dx * k);
+    if (!blocker) return;
     // A teammate that stands in the way hears "make way" (makeWay).
     if (s.stuckFor > WAY_ASK && hypot(blocker.velocity[0], blocker.velocity[1]) < 30 && !(c.team.way.get(blocker.id)?.until > time)) {
       c.team.way.set(blocker.id, { dir: [blocker.origin[0] - o[0], blocker.origin[1] - o[1]], until: time + WAY_SECONDS, to: null });

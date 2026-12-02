@@ -466,3 +466,52 @@ test('one command of a bot makes one path search at most: a second one waits a t
   assert.equal(most, 1);
   assert.ok(searches > 50, `the searches still happen (${searches})`);
 });
+
+// A T with the bomb walks east to the site; the frames hold it where it stands, as a body in its way does. The
+// long wall hides the enemy.
+const SITE = { mins: [200, -50, 0], maxs: [300, 50, 72] };
+const CARRIED = { state: 'carried', carrier: 1, origin: null, explodeAt: null, defuser: null, arming: null };
+const held = (at, mates = [], ports = flatPorts()) => {
+  const brain = createBrain({ map: flatMap({ sites: [SITE] }), ports, seed: 7 });
+  brain.join(1);
+  const players = () => [player(1, 'T', at, { own: true }), ...mates.map((m, i) => player(10 + i, 'T', m)), player(2, 'CT', [600, 0, 36])];
+  return { brain, commands: run(brain, 1, 300, players, () => ({ bomb: CARRIED })) };
+};
+// The level direction of the keys of a command: [east, north].
+const wish = (c) => {
+  const yaw = (c.yaw * Math.PI) / 180;
+  return [Math.cos(yaw) * c.forward + Math.sin(yaw) * c.side, Math.sin(yaw) * c.forward - Math.cos(yaw) * c.side];
+};
+
+test('a teammate at the back of a bot that is held up is no reason to stand: the bot does not wait for it', () => {
+  // The teammate stands 32 units behind the bot. The old rule took any teammate within 48 units for the one in the
+  // way, and the bot stood for 4 s again and again.
+  const { commands } = held([-100, 0, 36], [[-132, 0, 36]]);
+  assert.ok(commands.slice(40).every((c) => Math.hypot(c.forward, c.side) > 0.9), 'it keeps its feet on the way');
+});
+
+test('a bot that a body it does not know holds up steps aside and on, to the side with room, and does not jump', () => {
+  // Nobody of its team is near and the level is free ahead: what holds it is a body (no trace sees a player).
+  const open = held([-100, 0, 36]);
+  assert.ok(open.commands.every((c) => !c.jump), 'no jump onto a head');
+  // Each new way (one a second) starts with a moment straight on; the rest of the time the bot steps to its right.
+  const aside = (commands, right) => commands.slice(40).filter((c) => wish(c)[0] > 0.4 && wish(c)[1] * right < -0.4).length;
+  assert.ok(open.commands.slice(40).every((c) => wish(c)[0] > 0.4 && wish(c)[1] < 0.01), 'never to its left, never back');
+  assert.ok(aside(open.commands, 1) > 150, `to its right and on in ${aside(open.commands, 1)} of 260 ticks`);
+  // With a wall at its right hand (the plane x = 320, the bot walks south along it): to the left.
+  const wall = { mins: [250, -500, 0], maxs: [310, -400, 72] };
+  const brain = createBrain({ map: flatMap({ sites: [wall] }), ports: flatPorts({ half: 5000 }), seed: 7 });
+  brain.join(1);
+  const commands = run(brain, 1, 300, () => [player(1, 'T', [300, -100, 36], { own: true }), player(2, 'CT', [600, 0, 36])], () => ({ bomb: CARRIED }));
+  const west = commands.slice(40).filter((c) => wish(c)[0] < -0.4 && wish(c)[1] < -0.4).length;
+  assert.ok(commands.slice(40).every((c) => wish(c)[0] < 0.01 && wish(c)[1] < -0.4), 'never toward the wall');
+  assert.ok(west > 150, `away from the wall and on in ${west} of 260 ticks`);
+});
+
+test('a bot steps aside from a teammate ahead to the side away from it, and asks it for the way', () => {
+  // The teammate stands ahead and a little to the right: the step goes to the left.
+  const { brain, commands } = held([-100, 0, 36], [[-68, -12, 36]]);
+  const [east, north] = wish(commands[45]);
+  assert.ok(east > 0.5 && north > 0.5, `to its left and on (${east.toFixed(2)}, ${north.toFixed(2)})`);
+  assert.ok(brain.teams.T.way.get(10), 'the teammate hears the call');
+});
