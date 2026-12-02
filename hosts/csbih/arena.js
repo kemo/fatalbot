@@ -61,6 +61,18 @@ const blank = () => ({
   chained: 0,
   // The feet of a fight: the seconds with a step to a side, and the changes of that side.
   sideSeconds: 0, sideTurns: 0,
+  // The body in a fight (roadmap C3). Here a fight is the FIGHT_MEMORY seconds after an own shot of a gun: a
+  // recording has no hit taken. The seconds in a fight, on the floor, with a step to a side and ducked there, and the jumps
+  // that start in one; the fights, and those with STEP_FIGHT seconds of side steps; the rests between two own
+  // shots (GAP seconds), and those with a step; the seconds ducked of all the live time.
+  fightSeconds: 0, fightGround: 0, fightSide: 0, fightDuck: 0, fightJumps: 0, duck: 0, fights: 0, fightsStep: 0, gaps: 0, gapsStep: 0,
+  // A reload in a fight: its seconds, those over SIDE_SPEED, and the way that the feet went in them (units).
+  reloadFight: 0, reloadFightMoving: 0, reloadFightWay: 0,
+  // A hit taken out of a fight and at a stand: the count, and the way of the feet in the second after it (units).
+  coldHits: 0, coldHitWay: 0,
+  // The hand: the seconds with the knife out (no knife round), the deaths with it out, and of the runs out of a
+  // fight of a player that carries a sniper rifle, the seconds with that rifle in the hand.
+  handSeconds: 0, knife: 0, deathsKnife: 0, sniperRuns: 0, sniperRunsInHand: 0,
   // The kills with a gun, and those with a shot to the head: the share of the players has no knife and no grenade.
   gunKills: 0, gunHeads: 0,
   // The rounds that the kind played as the Ts, and those with a plant (summarize).
@@ -114,6 +126,14 @@ const TAP_SECONDS = 0.5;
 const CHAIN_SECONDS = 0.9;
 // A step to a side in a fight: this fast across the view (units a second).
 const SIDE_SPEED = 60;
+// A rest between two own shots lasts this long (s): shorter is the gun's own cycle, longer is another fight.
+const GAP = [0.25, 2];
+// A rest with this many seconds of side steps has a step; a fight with this many has steps.
+const STEP_GAP = 0.08;
+const STEP_FIGHT = 0.2;
+// A run: over this speed (units a second).
+const RUN_SPEED = 150;
+const SNIPERS = new Set(['awp', 'scout', 'g3sg1', 'sg550']);
 // The tracks of the aim measure: a sample this often (20 a second, as a good demo).
 const AIM_TICKS = 5;
 
@@ -146,6 +166,49 @@ export function gauge(core, world, kindOf, names, aimStats = null) {
     if (since === null || since === undefined || world.time - since < SPELL) return;
     spells.push({ kind: kindOf(p.id), type, seconds: world.time - since, at: p.body.origin.map(Math.round), goal, team: p.team });
   };
+  /** The body and the hand of one living player at one tick (the rows of roadmap C3 that a world can tell). */
+  const bodyTick = (m, w, p, live, fighting) => {
+    if (!live) {
+      w.cold = null;
+      return;
+    }
+    const dt = world.tickSeconds;
+    const speed = Math.hypot(p.body.velocity[0], p.body.velocity[1]);
+    if (p.body.ducked) m.duck += dt;
+    if (fighting) {
+      m.fightSeconds += dt;
+      if (p.body.onGround) {
+        m.fightGround += dt;
+        // A step across the view, as the steps of sideSeconds.
+        const yaw = (p.yaw * Math.PI) / 180;
+        if (Math.abs(p.body.velocity[0] * Math.sin(yaw) - p.body.velocity[1] * Math.cos(yaw)) > SIDE_SPEED) {
+          m.fightSide += dt;
+          w.fightSide += dt;
+          w.gapSide = (w.gapSide ?? 0) + dt;
+        }
+      }
+      if (p.body.ducked) m.fightDuck += dt;
+      const reloadEnd = p.guns?.get(p.weapon)?.reloadEnd;
+      if (reloadEnd !== null && reloadEnd !== undefined) {
+        m.reloadFight += dt;
+        m.reloadFightWay += speed * dt;
+        if (speed > SIDE_SPEED) m.reloadFightMoving += dt;
+      }
+    }
+    if (w.cold && world.time - w.cold.at >= 1) {
+      m.coldHits++;
+      m.coldHitWay += Math.hypot(p.body.origin[0] - w.cold.from[0], p.body.origin[1] - w.cold.from[1]);
+      w.cold = null;
+    }
+    if (world.knifeRound) return;
+    m.handSeconds += dt;
+    w.hand = p.weapon;
+    if (p.weapon === 'knife') m.knife += dt;
+    if (!fighting && speed > RUN_SPEED && p.guns && [...p.guns.keys()].some((k) => SNIPERS.has(k))) {
+      m.sniperRuns += dt;
+      if (SNIPERS.has(p.weapon)) m.sniperRunsInHand += dt;
+    }
+  };
   return {
     measure,
     spells,
@@ -165,9 +228,20 @@ export function gauge(core, world, kindOf, names, aimStats = null) {
     events(events) {
       for (const e of events) {
         if (e.type === 'shot') {
-          of(e.player).fightAt = world.time;
-          of(e.player).shotAt = world.time;
-          of(e.player).shotGroup = groupOf(e.weapon);
+          const ws = of(e.player);
+          // A shot of a gun: the knife cuts the air on a run too, and that is no fight.
+          if (!e.stab && e.weapon !== 'knife') {
+            const rest = world.time - (ws.gunAt ?? -Infinity);
+            if (measure[kindOf(e.player)] && rest >= GAP[0] && rest <= GAP[1]) {
+              measure[kindOf(e.player)].gaps++;
+              if ((ws.gapSide ?? 0) >= STEP_GAP) measure[kindOf(e.player)].gapsStep++;
+            }
+            ws.gapSide = 0;
+            ws.gunAt = world.time;
+          }
+          ws.fightAt = world.time;
+          ws.shotAt = world.time;
+          ws.shotGroup = groupOf(e.weapon);
           if (aimStats) shots.push([world.time, e.player]);
           const p = world.players.get(e.player);
           const m = measure[kindOf(e.player)];
@@ -196,8 +270,13 @@ export function gauge(core, world, kindOf, names, aimStats = null) {
             }
           }
         } else if (e.type === 'hurt') {
-          of(e.player).fightAt = world.time;
-          of(e.player).hurtAt = world.time;
+          const wh = of(e.player);
+          const p = world.players.get(e.player);
+          // Out of a fight and at a stand until this hit: where the feet are a second later says what the player did
+          // about it.
+          if (p?.alive && measure[kindOf(e.player)] && world.time - wh.fightAt >= FIGHT_MEMORY && Math.hypot(p.body.velocity[0], p.body.velocity[1]) < SIDE_SPEED) wh.cold = { at: world.time, from: [p.body.origin[0], p.body.origin[1]] };
+          wh.fightAt = world.time;
+          wh.hurtAt = world.time;
         }
         else if (e.type === 'throw') {
           if (measure[kindOf(e.player)]) measure[kindOf(e.player)].throws++;
@@ -211,7 +290,11 @@ export function gauge(core, world, kindOf, names, aimStats = null) {
           const victim = world.players.get(e.victim);
           const killer = world.players.get(e.killer);
           if (aimStats && killer && victim && killer.team !== victim.team) kills.push({ t: world.time, killer: killer.id, victim: victim.id, kind: kindOf(killer.id), weapon: e.weapon, head: Boolean(e.headshot) });
-          if (victim && measure[kindOf(victim.id)]) measure[kindOf(victim.id)].deaths++;
+          if (victim && measure[kindOf(victim.id)]) {
+            measure[kindOf(victim.id)].deaths++;
+            // The hand of the tick before: a dead player holds nothing.
+            if (of(victim.id).hand === 'knife' && !world.knifeRound) measure[kindOf(victim.id)].deathsKnife++;
+          }
           if (killer && victim && killer.team !== victim.team && measure[kindOf(killer.id)]) {
             const m = measure[kindOf(killer.id)];
             m.kills++;
@@ -262,8 +345,21 @@ export function gauge(core, world, kindOf, names, aimStats = null) {
       }
       for (const p of world.players.values()) {
         const m = measure[kindOf(p.id)];
-        if (!m || !p.alive) continue;
+        if (!m) continue;
         const w = of(p.id);
+        const fighting = live && p.alive && world.time - (w.gunAt ?? -Infinity) < FIGHT_MEMORY;
+        // A fight ends with its memory, with the round's live time, or with the death.
+        if (w.inFight && !fighting) {
+          m.fights++;
+          if (w.fightSide >= STEP_FIGHT) m.fightsStep++;
+        }
+        if (fighting && !w.inFight) w.fightSide = 0;
+        w.inFight = fighting;
+        if (!p.alive) {
+          w.cold = null;
+          continue;
+        }
+        bodyTick(m, w, p, live, fighting);
         if (live && world.time - liveAt < EARLY) m.aliveEarly += world.tickSeconds;
         // A jump right after a landing is a hop of a chain. A climb onto a ladder is no jump.
         // Off the floor: the lift of this time in the air says what it was (a jump, or a tap of the duck). The speed
@@ -271,7 +367,7 @@ export function gauge(core, world, kindOf, names, aimStats = null) {
         if (live && w.ground && !p.body.onGround && !p.body.onLadder) {
           const fight = world.time - w.fightAt < FIGHT_MEMORY;
           w.air = { z: w.z ?? p.body.origin[2], at: world.time, peak: 0, top: world.time, fight, run: Math.hypot(p.body.velocity[0], p.body.velocity[1]) >= SLOW, ducked: Boolean(w.ducked) };
-          w.air.jump = { hop: ticks - (w.landed ?? -Infinity) <= HOP_TICKS, z: w.air.z, fight: world.time - w.fightAt < FIGHT_MEMORY, hurt: world.time - (w.hurtAt ?? -Infinity) < 1, shot: world.time - (w.shotAt ?? -Infinity) < 1, gun: w.shotGroup, early: world.time - liveAt < EARLY, slow: Math.hypot(p.body.velocity[0], p.body.velocity[1]) < SLOW, seen: Boolean(w.seen), near: Boolean(w.near) };
+          w.air.jump = { hop: ticks - (w.landed ?? -Infinity) <= HOP_TICKS, z: w.air.z, fight: world.time - w.fightAt < FIGHT_MEMORY, shotFight: world.time - (w.gunAt ?? -Infinity) < FIGHT_MEMORY, hurt: world.time - (w.hurtAt ?? -Infinity) < 1, shot: world.time - (w.shotAt ?? -Infinity) < 1, gun: w.shotGroup, early: world.time - liveAt < EARLY, slow: Math.hypot(p.body.velocity[0], p.body.velocity[1]) < SLOW, seen: Boolean(w.seen), near: Boolean(w.near) };
         }
         if (w.air && !p.body.onGround) {
           const lift = p.body.origin[2] - w.air.z;
@@ -295,6 +391,7 @@ export function gauge(core, world, kindOf, names, aimStats = null) {
           w.jump = air && air.peak > TAP_LIFT[1] ? air.jump : null;
           if (w.jump) {
             m.jumps++;
+            if (w.jump.shotFight) m.fightJumps++;
             if (w.jump.hop) m.hops++;
             const rise = p.body.origin[2] - w.jump.z;
             const what = w.jump.fight ? 'jumpsFight' : rise > LEDGE ? 'jumpsUp' : rise < -LEDGE ? 'jumpsDown' : 'jumpsFlat';
@@ -550,6 +647,18 @@ export function styleLine(kind, m) {
   const rate = (n) => (n / minutes).toFixed(2);
   const beat = m.sideTurns ? `${(m.sideSeconds / m.sideTurns).toFixed(2)} s of side steps for each change of side (${m.sideTurns} changes)` : 'no change of side';
   return `${kind.padEnd(8)} G7 taps of the duck a minute: ${rate(m.taps)} (on a run ${rate(m.tapsRun)}, from a stand ${rate(m.tapsStand)}, in a fight ${rate(m.tapsFight)}); flat jumps in a chain: ${pct(m.chained, m.jumpsFlat)} of ${m.jumpsFlat}; in a fight: ${beat}`;
+}
+
+/**
+ * One line of the body of a kind in a fight and of its hand (roadmap C3): the steps of its fights and of the rests
+ * between its shots, its duck, its feet in a reload and after a hit at a stand out of a fight, the knife and the sniper rifle.
+ */
+export function bodyLine(kind, m) {
+  const minutes = Math.max(1, m.alive / 60);
+  const reload = m.reloadFight > 0 ? `${(m.reloadFightWay / m.reloadFight).toFixed(0)} units a second, ${pct(m.reloadFightMoving, m.reloadFight)} over ${SIDE_SPEED} (${m.reloadFight.toFixed(0)} s)` : 'none';
+  const cold = m.coldHits ? `${(m.coldHitWay / m.coldHits).toFixed(0)} units in the second after (${m.coldHits} hits)` : 'none';
+  const sniper = m.sniperRuns > 0 ? `${pct(m.sniperRunsInHand, m.sniperRuns)} of ${m.sniperRuns.toFixed(0)} s` : 'no sniper rifle';
+  return `${kind.padEnd(8)} G9 body (a fight: ${FIGHT_MEMORY} s after an own shot of a gun): fights with side steps ${pct(m.fightsStep, m.fights)} of ${m.fights}; rests between own shots with a step ${pct(m.gapsStep, m.gaps)} of ${m.gaps}; side steps ${pct(m.fightSide, m.fightGround)} of the fight time; jumps a minute of fight time ${m.fightSeconds > 0 ? (m.fightJumps / (m.fightSeconds / 60)).toFixed(2) : '-'} (${m.fightJumps} jumps; in a fight ${pct(m.fightSeconds, m.handSeconds)} of the time); ducked ${pct(m.fightDuck, m.fightSeconds)} of the fight time, ${pct(m.duck, m.handSeconds)} of all; a reload in a fight: ${reload}; a hit at a stand out of a fight: ${cold}  |  the knife out ${pct(m.knife, m.handSeconds)} of the time, ${(m.knife / minutes).toFixed(1)} s a minute, deaths with it out ${pct(m.deathsKnife, m.deaths)} of ${m.deaths}; a run with the sniper rifle in the hand: ${sniper}`;
 }
 
 const quantile = (list, p) => {

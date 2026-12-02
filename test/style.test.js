@@ -18,7 +18,7 @@ const SCRIPT = (tick) => ({
 });
 const TICKS = 1000;
 
-function worldOf(controller) {
+function worldOf(controller, guns = {}) {
   const world = new core.world.World(level.hulls, { nav: level.nav, rules: level.rules });
   const spawn = level.rules.spawns.find((s) => s.side === 'T');
   // The run of the script needs free floor: the way out of the spawn with the most of it.
@@ -30,7 +30,7 @@ function worldOf(controller) {
     return tr.fraction;
   };
   const yaw = [0, 45, 90, 135, 180, 225, 270, 315].sort((a, b) => free(b) - free(a))[0];
-  world.addPlayer({ id: 1, team: 'T', origin: spawn.origin, yaw, controller });
+  world.addPlayer({ id: 1, team: 'T', origin: spawn.origin, yaw, controller, ...guns });
   world.freezeUntil = 0;
   return { world, yaw };
 }
@@ -83,4 +83,24 @@ test('a tap of the duck is no jump and a stand out of a duck is no tap: in the g
     const r = measured(replay.world);
     assert.deepEqual({ taps: r.taps, run: r.tapsRun, stand: r.tapsStand, jumps: r.jumps, flat: r.jumpsFlat }, { taps: 2, run: 1, stand: 1, jumps: 2, flat: 2 }, `a frame each ${every} ticks`);
   }
+});
+
+test('the body in a fight: a step in a rest between two shots, the duck, the reload and the knife are counted', { skip }, () => {
+  // Three bursts with the rifle: a step to a side in the first rest and none in the second. Then a duck, a reload
+  // with a step back to the other side, and the knife out for 2 s.
+  const HANDS = (tick) => ({
+    attack: (tick >= 100 && tick < 110) || (tick >= 180 && tick < 190) || (tick >= 260 && tick < 270),
+    side: tick >= 115 && tick < 150 ? 1 : tick >= 400 && tick < 460 ? -1 : 0,
+    duck: tick >= 300 && tick < 380,
+    reload: tick === 400,
+    weapon: tick === 700 ? 'knife' : tick === 900 ? 'ak47' : undefined,
+  });
+  let tick = 0;
+  const { world } = worldOf({ command: (w, me) => ({ forward: 0, jump: false, ...HANDS(tick++), yaw: me.yaw, pitch: 0 }) }, { weapon: 'ak47', weapons: ['knife'] });
+  const m = measured(world);
+  assert.deepEqual({ gaps: m.gaps, step: m.gapsStep, fights: m.fights, withSteps: m.fightsStep }, { gaps: 2, step: 1, fights: 1, withSteps: 1 });
+  assert.ok(m.fightDuck > 0.3 && m.fightDuck < 0.9, `ducked in the fight for ${m.fightDuck.toFixed(2)} s`);
+  assert.ok(m.reloadFight > 0.5 && m.reloadFightMoving > 0.3 && m.reloadFightMoving < m.reloadFight, `a reload of ${m.reloadFight.toFixed(2)} s, ${m.reloadFightMoving.toFixed(2)} s of it on the move`);
+  assert.ok(Math.abs(m.knife - 2) < 0.05, `the knife out for ${m.knife.toFixed(2)} s`);
+  assert.ok(Math.abs(m.handSeconds - TICKS * world.tickSeconds) < 0.05);
 });
