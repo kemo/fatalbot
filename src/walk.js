@@ -36,9 +36,11 @@ const BACK_ROOM = 24;
 const BACK_SECONDS = [0.5, 1];
 const SHUT_SECONDS = 15;
 // Held up this long by a teammate that stands, within BLOCKED_NEAR of its point, a bot stands too for BLOCKED_WAIT.
+// It waits once: held up again on the way to the same point within BLOCKED_AGAIN of that wait, it is jammed.
 const BLOCKED_SECONDS = 0.8;
 const BLOCKED_NEAR = 400;
 const BLOCKED_WAIT = 4;
+const BLOCKED_AGAIN = 10;
 // Held up this long by a teammate that stands, a bot asks it for the way. The teammate steps WAY_STEP aside where
 // it has more than WAY_ROOM, and stays out of the way for WAY_SECONDS.
 const WAY_ASK = 0.4;
@@ -598,8 +600,10 @@ function stuckCheck(c, cmd, fresh, dx, dy) {
       c.team.way.set(blocker.id, { dir: [blocker.origin[0] - o[0], blocker.origin[1] - o[1]], until: time + WAY_SECONDS, to: null });
     }
     // A teammate that stands and does not make way (it holds its own place): the bot waits here a while, where
-    // its point is near (walkTo).
-    if (s.stuckFor > BLOCKED_SECONDS && hypot(blocker.velocity[0], blocker.velocity[1]) < 30) s.blocked = { key: s.walkFor, until: time + BLOCKED_WAIT };
+    // its point is near (walkTo). After one wait it does not wait again: the jam clock runs, and the bot steps
+    // back and takes another way.
+    const waited = s.blocked?.key === s.walkFor && time - s.blocked.until < BLOCKED_AGAIN;
+    if (!waited && s.stuckFor > BLOCKED_SECONDS && hypot(blocker.velocity[0], blocker.velocity[1]) < 30) s.blocked = { key: s.walkFor, until: time + BLOCKED_WAIT };
     return;
   }
   // A door in its swing: no jump at it.

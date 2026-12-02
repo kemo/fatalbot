@@ -621,3 +621,13 @@ test('a bot that is only slow (ducked, at the start of a walk) does not step asi
   const commands = run(brain, 1, 110, players, () => ({ bomb: CARRIED }));
   for (const c of commands.slice(5)) assert.ok(Math.abs(wish(c)[1]) < 0.2 && wish(c)[0] > 0.9, `straight on (${wish(c).map((v) => v.toFixed(2))})`);
 });
+
+test('a bot that a standing teammate holds up near its point waits once, then steps back and goes round', () => {
+  // The teammate stands 32 units ahead and does not make way (no brain drives it). The old rule let the bot stand
+  // 4 s, push 0.8 s and stand 4 s again, for as long as the teammate stood.
+  const { commands } = held([100, 0, 36], [[132, 0, 36]], 1000);
+  const still = commands.map((c) => Math.hypot(c.forward, c.side) < 0.1);
+  assert.ok(still.slice(100, 450).every(Boolean), 'the first time it waits 4 s');
+  assert.ok(still.slice(500, 1000).every((v) => !v), 'then it does not stand again');
+  assert.ok(commands.slice(500, 1000).some((c) => wish(c)[0] < -0.3), 'it steps back');
+});
