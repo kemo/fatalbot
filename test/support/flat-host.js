@@ -48,6 +48,24 @@ export function flatMap({ sites = [], size: SIZE = 24, spawns = [-300, 300], wal
   };
 }
 
+/** A flat map with a second floor `rise` units over the first: the same floors and ways again, with no way between the two. */
+export function twoFloors(map, rise) {
+  const { count, xyz, offsets, to, kinds } = map.nav;
+  const xyz2 = new Float32Array(count * 6);
+  xyz2.set(xyz);
+  for (let n = 0; n < count; n++) xyz2.set([xyz[n * 3], xyz[n * 3 + 1], xyz[n * 3 + 2] + rise], (count + n) * 3);
+  const offsets2 = new Int32Array(count * 2 + 1);
+  offsets2.set(offsets);
+  for (let n = 1; n <= count; n++) offsets2[count + n] = offsets[count] + offsets[n];
+  const to2 = new Int32Array(to.length * 2);
+  to2.set(to);
+  for (let e = 0; e < to.length; e++) to2[to.length + e] = to[e] + count;
+  const kinds2 = new Uint8Array(kinds.length * 2);
+  kinds2.set(kinds);
+  kinds2.set(kinds, kinds.length);
+  return { ...map, nav: { count: count * 2, xyz: xyz2, offsets: offsets2, to: to2, kinds: kinds2 } };
+}
+
 /**
  * The ports of the flat map: the wall stops a line and a box, and the floor stops a box that goes down. `half` is
  * half the wall's length; `floor(x, y)` says where the map has a floor (everywhere when absent).

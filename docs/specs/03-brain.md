@@ -29,6 +29,11 @@ Ported from `bot.js look` and `hear`, with these rules made strict:
   with an error of 15 degrees, at a guessed 600 units. A grenade's hit tells no side.
 - A sound gives the place of its maker at most each 0.3 s (the step of a run), each time with a new error of 8% of
   the distance. Between two the bot keeps the last place: it does not track a runner through a wall.
+- **New (2026-12-02):** the height of a heard place has an error of 15% of the distance, and the place takes the
+  height of the floor of the graph nearest to it: a sound from the floor above can seem to come from the bot's own
+  floor. After the last sound the place lies 30 units further off for each second (`senses.js ageNoise`). The view
+  goes to where the maker of the sound comes into sight (`watch.js noiseAim`). With no such place the bot keeps
+  its view: it never looks at the hidden place itself.
 - **New:** a CT learns where the planted bomb lies by a look at it, by the beep within 1000 units, or by standing in
   a site that has none. The reference bot reads the bomb's place from the world.
 - A T knows its team's bomb, as the radar shows it. Every player counts the bomb's seconds from the call.

@@ -47,8 +47,9 @@ export function approachPoint(c, eye, point) {
   if (cached && time < cached.until && hypot(cached.from[0] - me.origin[0], cached.from[1] - me.origin[1], cached.from[2] - me.origin[2]) < APPROACH_STEPPED) return cached.aim;
   const at = [point[0], point[1], point[2] + STANDING_EYE];
   const open = ports.traceLine(eye, at) >= 1;
-  // After another search of this command: the old answer or the point itself for a tick, and nothing kept.
-  if (!open && nav && !searchFree(c)) return cached?.aim ?? at;
+  // After another search of this command: the old answer for a tick, and nothing kept. With no old answer there is
+  // none: the caller keeps its view, and never turns it to the hidden point itself.
+  if (!open && nav && !searchFree(c)) return cached?.aim ?? null;
   if (answers.size >= APPROACH_KEPT) answers.clear();
   let aim = null;
   if (open) aim = at;
@@ -69,13 +70,19 @@ export function approachPoint(c, eye, point) {
   return aim;
 }
 
-/** The view toward an enemy heard and not seen, once the bot reacted, or null. */
+/**
+ * The view toward the place where an enemy heard and not seen comes into sight, once the bot reacted, or null.
+ * With no such place (the graph has no way to the sound) the bot keeps the view that this sound gave it before,
+ * else its own: it does not look at the hidden place through the wall.
+ */
 export function noiseAim(c) {
   const { me, s, time } = c;
   const n = s.noise;
   if (!n || !n.attends || time < n.reactAt || time - n.at > NOISE_KEEP) return null;
   const eye = eyeOf(me);
-  return toward(eye, approachPoint(c, eye, n.point) ?? [n.point[0], n.point[1], eye[2]]);
+  const aim = approachPoint(c, eye, n.point);
+  if (aim) n.view = toward(eye, aim);
+  return n.view ?? null;
 }
 
 /** True when the view (yaw, pitch) runs at least VIEW_OPEN units from the eye. */

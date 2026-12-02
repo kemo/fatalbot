@@ -42,6 +42,13 @@ const NOISE_ERROR = 0.08;
 // A run sounds a step each 0.3 s (pm_shared PM_UpdateStepSound): the bot learns a new place of a sound no more
 // often, each with its own error, and keeps the last place between two.
 const NOISE_EVERY = 0.3;
+// Two ears tell the height of a sound worse than its side: the error of the height, a part of the distance. The
+// heard place lies on the floor of the graph nearest to it, so a sound from the floor above can seem to come from
+// the bot's own floor.
+const NOISE_HEIGHT_ERROR = 0.15;
+// After the last sound its maker moves on unheard: the miss of the heard place grows by this much a second
+// (units), as the miss of a call does (team.js CALL_DRIFT).
+const NOISE_DRIFT = 30;
 // A shot further away than this is somebody else's fight: it brings the gun out, and no turn of the head.
 const NOISE_TURN_SHOT = 1200;
 // A hit whose shot the bot did not hear tells the side it came from, not the place (the HUD lights the sides of the
@@ -197,7 +204,8 @@ function noticeDelay(off, distance, drawn, random) {
 
 /** An enemy within earshot: the nearest one holds the bot's attention (`s.noise`). */
 function hear(c, other, sound, distance) {
-  const { s, skill, time, random } = c;
+  const { s, skill, time, random, brain } = c;
+  const { nav } = brain;
   s.alertAt = time;
   const n = s.noise;
   const live = n && time - n.at < NOISE_KEEP;
@@ -212,11 +220,33 @@ function hear(c, other, sound, distance) {
   const spread = distance * NOISE_ERROR;
   const off = [random.gauss() * spread, random.gauss() * spread];
   const o = other.origin;
+  const point = [o[0] + off[0], o[1] + off[1], o[2] + random.gauss() * distance * NOISE_HEIGHT_ERROR];
+  // The height of the heard place is that of a floor: the nearest one to the place with its errors. With no floor
+  // near (the place lies in a wall) the height keeps its error.
+  const floor = nav ? nearestNode(nav, point, 4) : -1;
+  if (floor >= 0) point[2] = nav.xyz[floor * 3 + 2];
+  const miss = hypot(off[0], off[1]);
   s.noise = {
-    id: other.id, at: time, heardAt: time, distance, point: [o[0] + off[0], o[1] + off[1], o[2]], kind: sound.kind,
+    id: other.id, at: time, heardAt: time, distance, point, kind: sound.kind,
+    // The place as it was heard, and the direction of its miss: the place of now grows from them (ageNoise).
+    heard: [...point], drift: miss > 0 ? [off[0] / miss, off[1] / miss] : [0, 0],
     reactAt: same ? n.reactAt : time + skill.reaction * random(0.7, 1.3),
     attends: same ? n.attends || attends : attends,
+    // The view that the sound turned the bot to (watch.js noiseAim).
+    view: same ? n.view ?? null : null,
   };
+}
+
+/** The place of a sound that is over lies further off with each second since the last sound (NOISE_DRIFT). */
+function ageNoise(c) {
+  const { s, time } = c;
+  const n = s.noise;
+  if (!n?.heard) return;
+  const grown = max(0, time - n.at) * NOISE_DRIFT;
+  if (grown === (n.grown ?? 0)) return;
+  n.grown = grown;
+  // A new array: a task that watches the place keeps the place of its start.
+  n.point = [n.heard[0] + n.drift[0] * grown, n.heard[1] + n.drift[1] * grown, n.heard[2]];
 }
 
 /**
@@ -228,7 +258,10 @@ export function look(c) {
   const { me, own, s, skill, time, frame, brain, team, random } = c;
   const { ports, nav, map } = brain;
   // A flashbang's white-out: a blind bot sees nobody.
-  if (own.blindUntil > time) return;
+  if (own.blindUntil > time) {
+    ageNoise(c);
+    return;
+  }
   const eye = eyeOf(me);
   const clear = (a, b) => ports.traceLine(a, b) >= 1;
   const reach = ENGAGE[bestGun(own)] ?? ENGAGE_DEFAULT;
@@ -269,6 +302,7 @@ export function look(c) {
     if (dir.distance < bestD) [best, bestD] = [other, dir.distance];
   }
   for (const id of exposed.keys()) if (!visible.has(id)) exposed.delete(id);
+  ageNoise(c);
   // Hit by an enemy it does not see or hear: the eyes go to the side of the hit at once.
   const hurt = own.hurt && time - own.hurt.at < 0.5 ? brain.census.byId.get(own.hurt.by) : null;
   if (hurt && hurt.team !== me.team && !visible.has(hurt.id) && (s.noise?.id !== hurt.id || time - s.noise.at > 0.5)) {

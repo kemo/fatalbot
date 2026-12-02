@@ -5,7 +5,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createBrain } from '../src/brain.js';
 import { flat } from '../src/geometry.js';
-import { WALL_X, flatMap, flatPorts, player, runAll } from './support/flat-host.js';
+import { noiseAim } from '../src/watch.js';
+import { checkMap } from '../src/contract.js';
+import { WALL_X, flatMap, flatPorts, player, run, runAll, twoFloors } from './support/flat-host.js';
 
 // The wall (x = 320, y from -200 to 200) with the graph cut at it. East of it bot 1 sees the enemy; west of it
 // bot 2 has the wall between itself and the enemy.
@@ -46,4 +48,69 @@ test('the bot that sees an enemy keeps its own exact sight, and its teammate beh
   assert.deepEqual(brain.bots.get(1).s.lastSeen, ENEMY);
   assert.equal(brain.bots.get(2).s.lastSeen, null);
   assert.equal(brain.bots.get(2).s.target, null);
+});
+
+// A runner behind a long wall, heard and never seen, at the height `z`: the places that bot 1 heard, one for each step.
+const heardPlaces = (brain, z, ticks = 200) => {
+  const places = new Map();
+  run(brain, 1, ticks, (tick) => {
+    const e = player(2, 'CT', [WALL_X + 200, -300 + tick * 2.5, z]);
+    e.velocity = [0, 250, 0];
+    const n = brain.bots.get(1).s.noise;
+    if (n?.heard) places.set(n.heard.join(), n.heard);
+    return [player(1, 'T', [-300, 0, 36], { own: true, yaw: 180 }), e];
+  });
+  return [...places.values()];
+};
+
+test('a heard place lies on a floor of the graph near it: the ears do not tell the height of a sound', () => {
+  const map = twoFloors(flatMap({ size: 56 }), 200);
+  assert.deepEqual(checkMap(map), []);
+  let upper = 0;
+  let lower = 0;
+  for (let seed = 1; seed <= 12; seed++) {
+    const brain = createBrain({ map, ports: flatPorts({ half: 5000 }), seed });
+    brain.join(1);
+    // The runner is on the upper floor (a floor's origin is 36 over it), 820 units off.
+    for (const p of heardPlaces(brain, 236)) {
+      assert.ok(p[2] === 36 || p[2] === 236, `the height ${p[2]} is a floor's`);
+      if (p[2] === 236) upper++;
+      else lower++;
+    }
+  }
+  assert.ok(upper > lower && lower > 0, `on its own floor most of the time, not always (${upper} and ${lower})`);
+});
+
+test('the place of a sound that is over lies further off with each second', () => {
+  const brain = createBrain({ map: flatMap({ size: 56 }), ports: flatPorts({ half: 5000 }), seed: 9 });
+  brain.join(1);
+  const off = [];
+  // The enemy runs for a second behind the wall, then stands: no sound.
+  run(brain, 1, 500, (tick) => {
+    const e = player(2, 'CT', [WALL_X + 300, -300 + Math.min(tick, 100) * 2.5, 36]);
+    e.velocity = [0, tick <= 100 ? 250 : 0, 0];
+    const n = brain.bots.get(1).s.noise;
+    if (n?.heard && tick > 150 && tick % 100 === 0) off.push(flat(n.point, n.heard));
+    return [player(1, 'T', [0, 0, 36], { own: true, yaw: 180 }), e];
+  });
+  assert.ok(off.length >= 3);
+  for (let i = 1; i < off.length; i++) assert.ok(off[i] > off[i - 1] + 20, `the miss grows (${off.map((m) => m.toFixed(0))})`);
+});
+
+test('a bot with no way to a heard enemy keeps its view: the sound does not turn it to the hidden place', () => {
+  // The wall cuts the graph in two: no way leads to the runner behind it.
+  const brain = createBrain({ map: flatMap({ size: 56, wall: 5000 }), ports: flatPorts({ half: 5000 }), seed: 9 });
+  brain.join(1);
+  let asked = 0;
+  run(brain, 1, 200, (tick) => {
+    const e = player(2, 'CT', [WALL_X + 150, -150 + tick * 2.5, 36]);
+    e.velocity = [0, 250, 0];
+    const { s, c } = brain.bots.get(1);
+    if (tick > 1 && s.noise?.attends && c.time >= s.noise.reactAt) {
+      asked++;
+      assert.equal(noiseAim(c), null);
+    }
+    return [player(1, 'T', [0, 0, 36], { own: true, yaw: 180 }), e];
+  });
+  assert.ok(asked > 50, `the bot heard the runner and reacted (${asked} ticks)`);
 });
