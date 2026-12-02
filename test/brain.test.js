@@ -670,3 +670,23 @@ test('a bot does not jump at a door in its way and does not strike the step from
   assert.ok(commands.every((c) => !c.jump), 'no jump at the door');
   assert.ok(commands.slice(125, 170).every((c) => wish(c)[0] < -0.3), 'after 1.2 s it steps back from the door');
 });
+
+test('a jam near the point of a bot does not let its goal go: after three jams the bot stands a while, then tries again', () => {
+  // The carrier is held 60 units from its floor of the site, on the way to it and not on its last floor.
+  const site = { mins: [240, -16, 0], maxs: [272, 16, 72] };
+  const brain = createBrain({ map: flatMap({ sites: [site] }), ports: flatPorts(), seed: 7 });
+  brain.join(1);
+  const gone = [];
+  const players = (tick) => {
+    if (tick > 1 && brain.debug(1).point === null) gone.push(tick);
+    return [player(1, 'T', [196, 0, 36], { own: true }), player(2, 'CT', [600, 0, 36])];
+  };
+  const commands = run(brain, 1, 1100, players, () => ({ bomb: CARRIED }));
+  assert.ok(commands.filter((c) => wish(c)[0] < -0.5).length > 100, 'it steps back from the jam, three times');
+  assert.deepEqual(gone, [], 'its goal keeps its point');
+  // After the third jam it stands for 4 s, then it tries again.
+  const still = commands.map((c) => Math.hypot(c.forward, c.side) < 0.1);
+  const first = still.indexOf(true);
+  assert.ok(first > 400 && still.slice(first, first + 390).every(Boolean), `it stands 4 s after the third jam (from tick ${first})`);
+  assert.ok(still.slice(first + 410).some((v) => !v), 'then it walks again');
+});

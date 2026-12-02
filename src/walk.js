@@ -626,20 +626,25 @@ export function giveUp(c, fighting) {
     s.jamGive = false;
     return false;
   }
-  // The third jam at one place (jam): the step back takes the bot out of the circle below, so the jams count.
+  const far = hypot(wants[0] - o[0], wants[1] - o[1]) > GIVE_UP_GAP || abs(wants[2] - o[2]) > GIVE_UP_CIRCLE;
+  // The third jam at one place (jam): the step back takes the bot out of the circle below, so the jams count. As
+  // below, a point that lies near is not let go: a bot that steps about its place keeps what it knows of the round.
   if (s.jamGive) {
     s.jamGive = false;
-    s.path = null;
-    s.pathKey = null;
-    s.goneFrom = null;
-    return true;
+    if (far) {
+      s.path = null;
+      s.pathKey = null;
+      s.goneFrom = null;
+      return true;
+    }
+    // Near its point it stands for a while, as behind a teammate that holds the way (walkTo), then tries again.
+    s.blocked = { key: s.walkFor, until: time + BLOCKED_WAIT };
   }
   // Level only, with a jump's height allowed for: the jumps of a stuck bot must not count as progress.
   if (!s.goneFrom || hypot(o[0] - s.goneFrom[0], o[1] - s.goneFrom[1]) > GIVE_UP_CIRCLE || abs(o[2] - s.goneFrom[2]) > GIVE_UP_RISE) {
     s.goneFrom = [...o];
     s.goneSince = time;
   }
-  const far = hypot(wants[0] - o[0], wants[1] - o[1]) > GIVE_UP_GAP || abs(wants[2] - o[2]) > GIVE_UP_CIRCLE;
   if (!far || time - s.goneSince < GIVE_UP_SECONDS) return false;
   // A ladder holds no stuck clock (climb), so a ladder that the bot cannot take shows only here.
   failedStep(c);
