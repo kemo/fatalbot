@@ -41,6 +41,8 @@ const STAND_SECONDS = 6;
 // What stops a player that holds a move key: its box is moved this far along the keys, with the other players in
 // the trace.
 const BLOCK_PROBE = 16;
+// The report gives the stuck time by place, in cells of this many units.
+const PLACE_CELL = 128;
 // A round that runs this long after its clock is a round that cannot end.
 const ROUND_LIMIT = 240;
 
@@ -647,6 +649,23 @@ export function standLines(matches, n = 20) {
       lines.push(`  ${cause.padEnd(13)} ${String(list.length).padStart(5)} spells ${sum(list).toFixed(0).padStart(6)} s ${pct(sum(list), alive[kind]).padStart(6)}  the longest ${Math.max(...list.map((x) => x.seconds)).toFixed(1).padStart(5)} s  by goal (s): ${by('goal')}  |  by walk (s): ${by('walk')}`);
     }
   }
+  // Where the bots are stuck: the spells with a move key (and those on a ladder) by map and place, in cells of
+  // PLACE_CELL units.
+  const places = new Map();
+  for (const x of all) {
+    if (!x.cause.startsWith('stuck') && x.cause !== 'ladder') continue;
+    const key = `${x.kind} ${x.map} about ${x.at.map((v) => Math.round(v / PLACE_CELL) * PLACE_CELL).join(',')}`;
+    const p = places.get(key) ?? { seconds: 0, count: 0, causes: new Map() };
+    p.seconds += x.seconds;
+    p.count++;
+    p.causes.set(x.cause, (p.causes.get(x.cause) ?? 0) + x.seconds);
+    places.set(key, p);
+  }
+  if (places.size) lines.push(`The places with the most stuck time (cells of ${PLACE_CELL} units):`);
+  for (const [key, p] of [...places].sort((a, b) => b[1].seconds - a[1].seconds).slice(0, n)) {
+    lines.push(`  ${key.padEnd(44)} ${String(p.count).padStart(3)} spells ${p.seconds.toFixed(0).padStart(5)} s  (${[...p.causes].sort((a, b) => b[1] - a[1]).map(([c, t]) => `${c} ${t.toFixed(0)}`).join(', ')})`);
+  }
+  lines.push('The longest spells:');
   for (const x of all.sort((p, q) => q.seconds - p.seconds).slice(0, n)) {
     const block = Object.entries(x.block).map(([k, v]) => `${k} ${v}`).join(' ');
     lines.push(`  ${x.kind.padEnd(6)} ${x.cause.padEnd(13)} ${x.seconds.toFixed(1).padStart(5)} s  ${x.map} seed ${x.seed} round ${x.round} from ${x.from.toFixed(0)} s  ${x.team.padEnd(2)} at ${x.at.join(',')}  goal ${x.goal}  walk ${x.walk ?? '-'}  keys ${x.wants}${block ? ` (${block})` : ''}  fight ${x.fight}  ends by ${x.end}`);
