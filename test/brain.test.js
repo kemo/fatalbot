@@ -472,10 +472,13 @@ test('one command of a bot makes one path search at most: a second one waits a t
 // long wall hides the enemy.
 const SITE = { mins: [200, -50, 0], maxs: [300, 50, 72] };
 const CARRIED = { state: 'carried', carrier: 1, origin: null, explodeAt: null, defuser: null, arming: null };
-const held = (at, mates = [], ticks = 110, seed = 7) => {
+const held = (at, mates = [], ticks = 110, seed = 7, each = null) => {
   const brain = createBrain({ map: flatMap({ sites: [SITE] }), ports: flatPorts(), seed });
   brain.join(1);
-  const players = () => [player(1, 'T', at, { own: true }), ...mates.map((m, i) => player(10 + i, 'T', m)), player(2, 'CT', [600, 0, 36])];
+  const players = (tick) => {
+    each?.(tick, brain);
+    return [player(1, 'T', at, { own: true }), ...mates.map((m, i) => player(10 + i, 'T', m)), player(2, 'CT', [600, 0, 36])];
+  };
   return { brain, commands: run(brain, 1, ticks, players, () => ({ bomb: CARRIED })) };
 };
 // The level direction of the keys of a command: [east, north].
@@ -543,7 +546,10 @@ test('a pit that a drop leads into and nothing leads out of is no place to go to
 
 test('a bot that stays jammed steps back for a moment and comes again; the second jam shuts the step, the third lets the goal go', () => {
   // The frames hold the bot for 6 s, as a body in a doorway or a door in its swing does.
-  const { brain, commands } = held([-96, 0, 36], [], 600);
+  let first = null;
+  const { brain, commands } = held([-96, 0, 36], [], 600, 7, (tick, b) => {
+    if (tick === 100) first = b.bots.get(1).s.siteSpot;
+  });
   const east = commands.map((c) => wish(c)[0]);
   // Back: the keys go against the walk, for half a second to a second, with no jump.
   const backs = [];
@@ -560,8 +566,9 @@ test('a bot that stays jammed steps back for a moment and comes again; the secon
   // The step of its way that it stood before is shut: the new way starts round it.
   const way = brain.debug(1).path;
   assert.ok(way && way[1] && way[1][1] !== 0, `the way leaves the straight step out (${way?.[1]})`);
-  // The third jam let the goal go: the carrier took another floor of the site.
-  assert.notDeepEqual(brain.debug(1).point, [256, 0, 36]);
+  // The third jam let the goal go: the carrier chose its floor of the site again. The draw can give the same floor.
+  assert.ok(first, 'the carrier had a floor of the site');
+  assert.notEqual(brain.bots.get(1).s.siteSpot, first);
 });
 
 test('a jammed bot steps back to where the level and its team leave room, and stays where there is none', () => {
