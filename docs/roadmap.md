@@ -1,7 +1,10 @@
 # Roadmap: bots that play and look like a team of players
 
 Date: 2026-11-13. State: a proposal for the owner. An item that was built since has the mark **Done** with its
-date; the rest is not built. Section 1a gives what changed on 2026-11-13 and 2026-11-14 after the reviews.
+date; the rest is not built. Section 1a gives what changed on 2026-11-13 and 2026-11-14 after the reviews, and
+sections 1d, 1e and 1f the three changes of 2026-12-02: the stuck bots, what a bot knows of a hidden enemy, and
+the feet of a fight. Section 1g has the measure of the three together, and section 1h the owner's rulings of
+2026-12-03 on it.
 
 The owner's aim (2026-11-13): the bots must play as real teams played CS 1.6 in 5 on 5 matches. They trade
 kills. They do not stand in the open in the middle of the map. They hear a call ("one died at A") and they
@@ -93,6 +96,112 @@ Two facts of csbih-player that change what the measures here mean: the profiles 
 sample (`profile.js keep`; the median `lookSpring` of the shipped profiles is 400, the top of its clamp), and G2
 has no run of 36 seeds since the fight changes.
 
+## 1d. The bots that stand (2026-12-02)
+
+The owner played against the bots: "they get 'stuck' in position now and then". The branch `stuck-2026-12-02`
+measured where a bot stands and fixed the causes of the true stuck. The record is
+`docs/measures/2026-12-02-stuck.md`; the numbers are of 1,536 rounds against the reference bots (16 seeds).
+
+| No | Cause | Stuck time before | After | State |
+|----|-------|-------------------|-------|-------|
+| S1 | The door of de_nuke: a bot in the swing of a door stops the door, and waits for it. | 903 s at the door | 26 s | Fixed (`526c029`): the jam. The door of the game core is item F of csbih-player. |
+| S2 | A teammate at the back of a bot counted as the player in its way; the bot waited 4 s again and again. | 877 s held by a teammate; 578 s of waits | 74 s; 355 s | Fixed (`c4ba587`, `7f9bf43`). |
+| S3 | The stand at the end of a way had no end: a carrier one floor short of its place did not plant. | 639 s (the longest 79 s); 9 rounds on the clock as the Ts | 123 s (20 s); 0 rounds | Fixed (`d361791`). |
+| S4 | A pit of de_inferno with no way back was a post of the CTs. | 277 s | 0 s | Fixed (`b2418e8`): `nav.js noWayBack`. |
+| S5 | A bot off the graph (a gap beside a wagon of de_train) started its way at a floor behind the wagon. | 79 s | 0 s | Fixed (`07b4312`). |
+| S6 | A carrier at the edge of its site walks out to hunt and back in to plant (`tactics.js:173-180`). | 404 s of pace | 31 s | Not fixed: the jam ends each spell. The fix belongs in `tactics.js`. |
+| S7 | A CT whose post touches a ladder hangs on its foot. | 33 s | 38 s | Not fixed (`walk.js leaveLadder`). |
+
+- The true stuck (a move key, and no way on, for 6 s or more) went from 0.86% of the time alive to 0.11%, the
+  longest spell from 89.6 s to 21.2 s, and G3 stuck from 0.93% to 0.35%.
+- G1 is not resolved: 70.8% before, 69.5% after, a difference of -1.3 points with an error of 1.4 seed by seed.
+  The lean is on the CT side (-2.6, error 2.1). The cause, if the lean is real, is open.
+- Items A4 and C4 below have their new state.
+
+## 1e. What changed on 2026-12-02: what a bot knows of an enemy that it does not see
+
+The owner played against the bots and reported: "it feels like they weren't trained on real players' behaviour
+but rather feel like bots that look through walls and lock on the point where the head will come out". The
+owner's rule: "when a bot's teammate dies, it's logical that they learn where they died and where the enemy that
+killed them was at that point in time". The branch `knowledge-2026-12-02` answers both. The measures and what
+they mean are in `docs/measures/2026-12-02-knowledge.md`.
+
+- **D2, in part.** A sighting reaches the team as a call: a rough place (a mean miss of 75 to 150 units), said
+  again at most once a second, further off with its age. Exact coordinates come only from a bot's own eyes. Not
+  built: the delay of a call, its count and its kind, and the pressure of a site.
+- **E4, in part.** A heard place has no exact height, and its miss grows after the last sound. No view goes to a
+  hidden place itself.
+- **E1 and E8, in part.** An enemy that comes back into sight within a second takes a short new reaction. The
+  view on a way (E1) is not changed. The crosshair that waits for a known enemy held near the place where it
+  comes into sight, not on it (`056541b`): the owner ruled this out on 2026-12-03, and the commit is reverted
+  (section 1h).
+- **D1, in part.** The death of a teammate gives the team the place of death and one call of where the killer
+  stood. The nearest free teammates go for the trade (two Ts, one CT), the others within reach turn and watch,
+  and a way keeps off the place of death for 10 s. `Team.deathsAt` has a reader. Not built: the pairs, the entry
+  order, the swing of a trade (E2), and G8.
+- The arena prints the aim at the first sight of each kind (`--aim`) and the view on a hidden enemy.
+- The gates: G1 71.6% to 70.6% of 768 rounds (the error of the difference is 2.1), G2 55.2% to 51.6% of 384 rounds
+  (error 3.7), G3 and G4 hold, seven new blindfold tests for G6. G7 does not show the lock that the owner felt, and
+  the crosshair error at the first sight moved away from the players (7.6 to 8.2 degrees in the middle; the
+  players 4.6). E1, the view on a way, is the item that brings the crosshair nearer.
+
+## 1f. What changed on 2026-12-02: the feet of a fight, the knife and the sniper rifle
+
+The owner played against the bots and reported that they do not strafe, jump or duck under fire or in a reload,
+and that they run with the AWP in the hand and never with the knife. The record is
+`docs/measures/2026-12-02-feet-and-knife.md`; the behaviour is in spec 03, sections 3 and 4.
+
+- **C3: a gauge of the body in a fight and of the hand** (`arena.js gauge`, the line "G9 body" of the arenas).
+- **E3, item 4, and E5:** the steps of a fight while the gun waits, the dodge of a hit, the feet of a reload, the
+  reflex of a hit by a shooter that the bot does not see, the knife on a run by the share of the run time, and
+  the knife or the pistol on the runs of a bot with a sniper rifle.
+
+## 1g. The three branches of 2026-12-02 together (2026-12-03)
+
+The branch `brain-2026-12-02` joins the three branches of sections 1d, 1e and 1f. The record is
+`docs/measures/2026-12-02-joined.md`: the joined brain against the brain of `f1e2b6a`, 16 seeds.
+
+- G1 holds: 70.8% > 70.9% of 1,536 rounds. As the Ts 74.9% > 79.4%, as the CTs 66.8% > 62.4% (-4.4, error 2.7:
+  not resolved). No rule alone brings the CT rounds back (the sniper rule, the pit rule, the jam, the death
+  reaction, each off in its own run). The gain as the Ts is not there without the pre-aim offset.
+- In one match the joined brain wins 47.2% of 1,536 rounds against the old brain (error 1.8). Alone, the stuck
+  branch wins 51.8%, the knowledge branch 47.5% and the feet branch 46.9%.
+- The true stuck is 0.86% > 0.12% of the time alive, the longest stuck spell 89.6 s > 21.3 s, and the clock ends
+  no round of the brain as the Ts (9 > 0).
+- The body: fights with side steps 47.9% > 64.7% (the players 78.3% to 83.4%), the knife out 5.6% > 18.9%
+  (17.1% to 20.6%).
+- G7 at the first sight moved away from the players: the middle of the crosshair error 7.4 > 8.5 degrees (4.6).
+  Without the pre-aim offset (`056541b`) the kills that start within 1 degree are 8.2%, with it 5.3% (the players
+  10.1%); the middle is the same. G1 without it is 69.0% (-1.9 against the joined brain, error 1.9).
+- The sniper rule goes past the players: the rifle is in the hand in 28.6% of the runs (36.5% to 56.5%). With the
+  knife rule alone it is 48.8%.
+- Two faults showed at the merges and are fixed: a bot waited again and again for a teammate after a give-up
+  (`55a609f`), and a hit did not turn the view when its guessed place had no way to it (`dccfe8f`).
+
+## 1h. The owner's rulings of 2026-12-03: the offset, the sniper rifle and its scope
+
+The owner read the record of section 1g and ruled: "2 remove", and "3 players level but snipers have to stop
+shooting so often in the distance without even zooming and aiming at the enemy - no scope kills should 90% be
+nearby kills". The record is `docs/measures/2026-12-03-rulings.md`.
+
+- **The pre-aim offset is gone** (the revert of `056541b`). G1 is 69.0% of 1,536 rounds: -1.9 against the joined
+  brain (error 1.9) and -1.8 against the old brain (error 1.6, lower in 11 of 16 seeds). Neither is resolved. As
+  the Ts 75.1% (79.4% with the offset), as the CTs 62.9%. The kills that start within 1 degree are 8.2% again
+  (the players 10.1%).
+- **The sniper rule of the hand is gone** (`0922a72`). The knife rule of every gun holds for the sniper rifle:
+  it is in the hand in 47.5% of the runs (the players 36.5% to 56.5%). In the first 15 s of a round 23% (the
+  players 32%), later 83% (54%). **Open:** the rifle late in a round.
+- **E5 and E8, the scope.** New gauge: the lines "G9 scope" of both arenas. Before, no bot fired a sniper rifle
+  without the scope past 600 units, but 56 of 100 shots through the scope left within 0.05 s of it (the players:
+  3 of 100 within 0.2 s), one in six with the crosshair off the body, and 29 of 100 kills without the scope were
+  over 300 units away. Now a shot without the scope goes only within 300 units, and a shot through the scope
+  waits for the eye (the profile's `reaction`) and for the hand (`handTime`). An automatic sniper rifle fires
+  single shots through the scope. With the bolt at work and an enemy near, the pistol comes out: the fast change
+  of weapon after an AWP shot, in part. In the demo arena all 16 kills without the scope are near, and the rounds
+  do not fall (697 > 718 of 1,118).
+- **Open:** a bot that holds an angle through the scope; an arena match with sniper rifles (`buy.js` buys
+  none); the copy of fatalbot in csbih-player is older than all of this.
+
 ## 2. The state today
 
 ### 2.1 What is good (docs)
@@ -116,7 +225,7 @@ has no run of 36 seeds since the fight changes.
 |----|-------|------|-------|
 | 1 | Two players that move toward each other pass through each other. | run | csbih-player `hull.js:270`, `world.js:91-94` |
 | 2 | In a demo match every recorded teammate is a ghost, and a recorded player goes through walls and bodies. The owner (2026-11-14): a recorded player stays so; a player is solid once it acts on its own (stage A). | read | csbih-player `hull.js:223`, `world.js:102` |
-| 3 | No trade. A bot with a post only watches when a teammate dies; half of the others ignore the call. | read | `tactics.js:594-606` |
+| 3 | No trade. A bot with a post only watches when a teammate dies; half of the others ignore the call. **Done in part** 2026-12-02: the nearest free teammates go for the trade, the others turn and watch (section 1e). No pairs yet. | read | `tactics.js deathToAnswer` |
 | 4 | The CTs rotate late and never go back. A teammate's death at a site is not an input. | read | `plan.js:16-23`, `plan.js:190-212` |
 | 5 | The CTs stand too near the enemy and do not move: under 500 units from an enemy 57% against 19%. | docs | night of 2026-11-12, section 1 |
 | 6 | The view on a way looks 480 units along the path, level. No corner is checked. | read | `walk.js:162-164` |
@@ -278,6 +387,18 @@ The text below is the proposal as it was, for the record.
 **Measure.** G3 with solid bodies, not over the value of today (0.28% stuck). A new count of the arena: the
 seconds that two boxes overlap, which must be 0.
 
+**State (2026-12-02).** Built: the recovery, not the queue (`docs/measures/2026-12-02-stuck.md`).
+
+- A bot looks for the player in its way ahead on its walk only. Any body that is no teammate shows by the level
+  alone (the bot stands, and its box is free ahead). The step aside goes to the side with room.
+- The jam: after 1.2 s within 24 units a bot steps back, the second time it takes another way, the third time
+  it lets a far goal go. A door in its swing counts as a jam, and the bot does not jump at it.
+- The arena counts the seconds that two boxes lie in each other: 0.0 s in 1,536 rounds before and after.
+- G3 stuck with solid bodies: 0.93% before, 0.35% after. The value of 0.28% above is older; this record did not
+  check why the base had more (the solid bodies of A1 are a guess).
+- Not built: items 1 to 4 above. A bot still learns of a body by touch, two bots still meet in a door, and a
+  post can lie on the only way of a teammate.
+
 ## 5. Stage B: an honest demo match
 
 ### B1. A recorded enemy sees and hurts the human
@@ -378,7 +499,10 @@ New rows of `tools/rounds.js`, for the recorded players and for the bots:
 | Time ducked on the move | the duck flag and the speed | the flag is the full duck only |
 | Duck taps a minute. **Done** 2026-11-13: `arena.js gauge` and csbih-player `profile.js feetOf` | a lift of 10 to 27 units from a stand that lands on its level within 0.5 s, with the floors of the level | held by a test at 17 samples a second; in demos under 12 a second the same players have 25% more taps, cause not found |
 | Seconds from a kill to the reload | reload animations | the clip is an estimate |
-| Knife or pistol in the hand on a run | loadouts | none |
+| Knife or pistol in the hand on a run. **Done** 2026-12-02: `arena.js gauge` (the knife out as a part of the live time, the deaths with it out, the runs out of a fight with a sniper rifle in the hand) | the weapon of each player in the world | none |
+| The feet in a fight. **Done** 2026-12-02: `arena.js gauge` (the fights with side steps, the rests between two own shots with a step, the time with a side step, in a jump and ducked) | the speed across the view in the 2.5 s after an own shot of a gun | a recording has no hit taken, so a fight is counted from the shots alone |
+| The feet in a reload in a fight, and after a hit at a stand out of a fight. **Done** 2026-12-02 for the bots: `arena.js gauge` | the reload of the gun in the hand, the hit events | a recording has neither: no number of the players |
+| The scope of a sniper rifle at a shot. **Done** 2026-12-03: `arena.js gauge`, the lines "G9 scope" (the shots and the kills with the scope and without it by the distance to the target, the crosshair on the body, the seconds in the scope before a shot) | the scope of each player in the world; for a recorded player the sound of the scope (csbih-player `zoom.js`) | a sound that the recording lacks reads as no scope: the players' shots without the scope are an upper limit |
 | The turn of the view before a flashbang bursts | grenades and samples | none |
 | The speed and the width of a peek at the first sight | samples | 20 samples a second and more |
 | Shots with no enemy in sight | csbih-player `tools/cheat/deep.js:357` | no impact points |
@@ -394,7 +518,10 @@ A demo has no key presses. A counter-strafe tap and a turn under 0.1 s cannot be
   old count took a tap of the duck and a stand out of a duck for a jump, and missed a jump that starts between two
   frames. The players jump 3.3 times a minute, not 5.6.
 - fatalbot writes its goals and its tasks into the bot log of the page (`brain.debug`, `brain.js:172-177`). Then
-  a play record of the page shows why a bot stood.
+  a play record of the page shows why a bot stood. **Partly done** 2026-12-02: the arena has the stand spells
+  (`tools/arena.js --stands`: each spell of 6 s or more within 48 units, with its cause, its place and the goal
+  of the bot), and the controller of the csbih adapter tells the state of the walk (`state.walk`: none, there,
+  wait, back, ladder, island, way, straight). The log of the page itself is to do in csbih-player.
 - A result under 7 points of 192 rounds says nothing (plans and feel, section 9). Use paired rounds or more seeds.
   One set of 384 rounds moved from 68.5% to 77.6% with the seeds alone (feet record, section 7): a difference of G1
   under 5 points needs 16 seeds or more for each side.
@@ -402,6 +529,9 @@ A demo has no key presses. A counter-strafe tap and a turn under 0.1 s cannot be
 ## 7. Stage D: the team brain
 
 ### D1. Pairs and trades
+
+**Done in part on 2026-12-02** (section 1e): the record of a death, the trade of the nearest free teammates, the
+watch of the others, the danger of the place of death. The lines of "Today" below describe the code before it.
 
 **Today (read).**
 
@@ -427,6 +557,9 @@ A demo has no key presses. A counter-strafe tap and a turn under 0.1 s cannot be
 **Risk.** A trade into a waiting AWP loses two players. The swing needs E2 for a known angle.
 
 ### D2. Calls: what a team knows, and when
+
+**Done in part on 2026-12-02** (section 1e): item 3 of "Do", and the rough place of item 1. The lines of "Today"
+below describe the code before it.
 
 **Today (read).** A sighting is exact, and all teammates have it at once (`team.js:52`). A bot takes a call as a
 contact within 1,500 units and 5 s (`tactics.js:54-56`). A death is put in `Team.deaths` and not used. A real
@@ -637,7 +770,10 @@ rolls of the wheel are one tap, and a tap has one more in 34% of the cases.
 2. **The duck at a post** only where the players ducked (the duck of a place, D4), behind cover that hides a
    ducked body. This is the probable reason of the lost rounds: a duck in the open is a slow target.
 3. **The duck on the move** under a window or behind a low wall, where an enemy's way in sees a standing head.
-4. **A jump away after a burst or a kill**: 0.0 to 0.3 a minute against 0.7 to 1.5.
+4. **A jump away after a burst or a kill**: 0.0 to 0.3 a minute against 0.7 to 1.5. **Done** 2026-12-02
+   (`moves.js dodge`, `jumpOut`, `flinch`): a jump away on a hit while the gun cannot fire, on the step out of
+   the line after the last shot, and on the hit of a shooter that the bot does not see. Also a short duck on a
+   hit. The numbers are in `docs/measures/2026-12-02-feet-and-knife.md`.
 
 **Measure.** G9: time ducked, time ducked on the move, taps a minute. G1 not under its value before.
 
@@ -663,6 +799,14 @@ knife in the hand: 5% of the time against 18% (docs). No scope before a peek. No
 **Do.** After a kill: one step out of the line, then the reload. No reload with an enemy heard near. The knife
 or the pistol on a long safe run. The fast change of weapon after an AWP shot. The habits of the freeze time for
 fatalbot: the duck taps, the change of weapon, a spray.
+
+**Done** 2026-12-02 (`docs/measures/2026-12-02-feet-and-knife.md`): the step out of the line after the last shot
+of a fight; the feet of a reload in a fight (to cover, else to a side and back); the knife on a calm run by the
+share of the run time (`knifeRun`), with the gun back before the point, at a sign of an enemy near and out of
+the bot's own part of the map; the knife or the pistol on each run of a bot with a sniper rifle (taken back on
+2026-12-03, section 1h). **Done in part** 2026-12-03: the pistol after an AWP shot at an enemy near.
+**Open:** the reload in a quiet moment still starts anywhere, also with an enemy heard near; the fast change of
+weapon after an AWP shot far away; the freeze time.
 
 **Measure.** G9: the reload after a kill, the knife share.
 
@@ -700,7 +844,10 @@ G1 with the grenades not under G1 without.
 - Sniper: 16 to 25% against 12.2%. The bot is too good.
 - Shots 9 to 12 of a burst: 13.5 to 21.6 units under the head against 33.8. The bot holds a long spray too well.
 - The view that follows an enemy behind a corner ("the aimbot is obvious", owner, 2026-11-13) is not changed and
-  has no measure.
+  has no measure. **Changed in part** on 2026-12-02: an enemy that comes back takes a short reaction, and the
+  arena measures the view on a hidden enemy (4.4% of the calm time within 3 degrees of its head before, 4.1%
+  after; the recorded players 3.7%). The hold near the place where the enemy comes out (`watch.js holdOf`) went
+  back on 2026-12-03 by the owner's ruling.
 
 ### E9. The spread of skill, and a difficulty
 
@@ -787,7 +934,7 @@ The measure of the two changes of the core is in `docs/measures/2026-11-13-death
 ## 12. Small faults that can go at any time
 
 - A blind bot is deaf (`senses.js:188`).
-- `Team.deaths` and `deathsAt` have no reader (`team.js:95`).
+- `Team.deaths` and `deathsAt` have no reader (`team.js:95`). **Done** 2026-12-02: `walk.js dangerOf` reads them.
 - `plan.rotate` never clears (`plan.js:193`).
 - The walk pitch is 0 on a ramp (`walk.js:164`).
 - `duckShare` of a profile has no reader.
@@ -802,7 +949,11 @@ The measure of the two changes of the core is in `docs/measures/2026-11-13-death
    stay on the owner's word, as the step between bursts did, or only with G9? Answered for the duck tap on
    2026-11-13: the owner asked for it and merged it, and G1 did not move over 32 seeds.
 3. **D2.** Calls with a delay and a place make the bots more fair and maybe weaker against the reference bots.
-   Is a lower G1 right for that?
+   Is a lower G1 right for that? Still open. The branch `knowledge-2026-12-02` gives a call a rough place, and
+   worked to this condition: a little lower G1 is right when G7 moves toward the players' range and G3 to G6
+   hold. The measure (`docs/measures/2026-12-02-knowledge.md`): G1 lost 1.0 point with an error of 2.1, G3 to G6
+   hold, the time to the first shot moved a little toward the players, and the crosshair error at the first sight
+   did not: it moved away from them. The owner decides. The delay of a call is not built.
 4. **D9.** Who writes the names of the places of each map?
 5. **B3.** The scoreboard's "BOT": does it stay? Answered on 2026-11-16: "BOT" for a bot, the ping for a
    person (section 1b).

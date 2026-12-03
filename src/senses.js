@@ -6,6 +6,7 @@
 import { RAD, abs, cos, eyeOf, hypot, max, min, sin, toward, turn } from './geometry.js';
 import { ENGAGE, ENGAGE_DEFAULT, bestGun, isGrenade } from './weapons.js';
 import { placeAt } from './places.js';
+import { nearestNode, nodePoint } from './nav.js';
 
 // What each sound carries (units). A step at a full run fades out at about 1250 (YaPB hears 1280); a shot carries
 // much further; a silencer and a reload do not.
@@ -41,6 +42,13 @@ const NOISE_ERROR = 0.08;
 // A run sounds a step each 0.3 s (pm_shared PM_UpdateStepSound): the bot learns a new place of a sound no more
 // often, each with its own error, and keeps the last place between two.
 const NOISE_EVERY = 0.3;
+// Two ears tell the height of a sound worse than its side: the error of the height, a part of the distance. The
+// heard place lies on the floor of the graph nearest to it, so a sound from the floor above can seem to come from
+// the bot's own floor.
+const NOISE_HEIGHT_ERROR = 0.15;
+// After the last sound its maker moves on unheard: the miss of the heard place grows by this much a second
+// (units), as the miss of a call does (team.js CALL_DRIFT).
+const NOISE_DRIFT = 30;
 // A shot further away than this is somebody else's fight: it brings the gun out, and no turn of the head.
 const NOISE_TURN_SHOT = 1200;
 // A hit whose shot the bot did not hear tells the side it came from, not the place (the HUD lights the sides of the
@@ -50,6 +58,19 @@ const HIT_SIDE_ERROR = 15;
 const HIT_GUESS = 600;
 // A line of sight passes a smoke cloud only while less than this part of its radius is in smoke.
 const SMOKE_SEE_THROUGH = 0.7;
+// The enemy of a fight that was out of sight for longer than this, and comes back before the fight is over, is seen
+// again: the trigger let go of it after this long (fight.js IN_SIGHT), and takes a short new reaction.
+const SEEN_AGAIN = 0.15;
+// A call tells a place, not a coordinate: "at the door", a dot on the radar. Its miss on each level axis has this
+// spread (units) for an enemy beside the caller, CALL_ERROR_FAR more for each unit between the two (a far enemy is
+// harder to place), and CALL_ERROR_MOST at most. The mean miss is 1.25 spreads: 75 units near, 150 far. A player's
+// box is 32 wide and a place of places.js 384.
+const CALL_ERROR = 60;
+const CALL_ERROR_FAR = 0.03;
+const CALL_ERROR_MOST = 120;
+// The rough place is the floor of the graph nearest to it, at most this far up or down from the enemy's height
+// (a call names the level: "upper", "lower").
+const CALL_RISE = 96;
 
 /** The players of a frame by id and by team: {byId, T: {players, alive}, CT: {players, alive}}. */
 export function census(frame) {
@@ -82,12 +103,19 @@ export function listen(brain, frame) {
       const own = teams[victim.team];
       const other = teams[victim.team === 'T' ? 'CT' : 'T'];
       for (const team of [own, other]) if (team) team.firstKill ??= time;
-      own?.died(placeAt(nav, map, victim.origin), time);
+      // The team learns where the teammate died (the radar showed it), and the victim says where its killer stood
+      // at that moment: one call, which does not follow the killer. A grenade tells no place of its thrower.
+      const death = { victim: e.victim, at: [...victim.origin], place: placeAt(nav, map, victim.origin), time, killer: null, point: null, drift: [0, 0], traders: null, avenged: false };
+      const killer = brain.census.byId.get(e.killer);
+      if (own && killer && killer.alive && killer.team !== victim.team && !isGrenade(e.weapon)) {
+        const call = callOut(brain, own, killer, victim.origin, time);
+        death.killer = killer.id;
+        death.point = [...call.point];
+        death.drift = [...call.drift];
+      }
+      own?.died(death.place, time, death);
       own?.free(e.victim);
       other?.lost(e.victim);
-      // The victim saw who killed it, and says so.
-      const killer = brain.census.byId.get(e.killer);
-      if (killer && killer.alive && killer.team !== victim.team) own?.saw(killer.id, killer.origin, placeAt(nav, map, killer.origin), time);
     } else if (e.type === 'planted') {
       teams.T.bomb = { state: 'planted', point: [...e.at], site: siteOf(map, e.at), time };
       // The CTs hear that it is planted, not where.
@@ -96,6 +124,37 @@ export function listen(brain, frame) {
     } else if (e.type === 'dropped') teams.T.bomb = { state: 'dropped', point: [...e.at], site: null, time };
     else if (e.type === 'picked') teams.T.bomb = { state: 'carried', point: null, site: null, time };
   }
+}
+
+/**
+ * A player at `from` calls the enemy `other` to its team: the place of the call is rough (CALL_ERROR), and it is a
+ * floor of the graph where one is near. The team keeps no exact place of an enemy. The miss comes from the team's
+ * own stream, so a call is the same whatever its caller drew for its own hand. Returns the call: {point, drift}.
+ */
+function callOut(brain, team, other, from, time) {
+  const { nav, map } = brain;
+  const random = team.random ?? brain.random;
+  const o = other.origin;
+  const spread = min(CALL_ERROR_MOST, CALL_ERROR + hypot(o[0] - from[0], o[1] - from[1]) * CALL_ERROR_FAR);
+  const off = [random.gauss() * spread, random.gauss() * spread];
+  const miss = hypot(off[0], off[1]);
+  let point = null;
+  // A miss that lands far from every floor (in a wall, off the map) is halved until a floor is near.
+  for (let k = 1; k >= 0.25 && !point; k /= 2) {
+    const rough = [o[0] + off[0] * k, o[1] + off[1] * k, o[2]];
+    const n = nav ? nearestNode(nav, rough, 2, CALL_RISE) : -1;
+    if (n >= 0) point = nodePoint(nav, n);
+    else if (k === 0.25 || !nav) point = rough;
+  }
+  const drift = miss > 0 ? [off[0] / miss, off[1] / miss] : [0, 0];
+  team.call(other.id, point, placeAt(nav, map, o), time, drift);
+  return { point, drift };
+}
+
+/** The player that carries the bomb, as the radar of the Ts shows it to them, or null. */
+export function carrierOf(brain) {
+  const bomb = brain.now?.bomb;
+  return bomb?.state === 'carried' ? bomb.carrier ?? null : null;
 }
 
 /** The index of the bomb site that holds a point, else of the nearest one; null on a map with none. */
@@ -163,7 +222,8 @@ function noticeDelay(off, distance, drawn, random) {
 
 /** An enemy within earshot: the nearest one holds the bot's attention (`s.noise`). */
 function hear(c, other, sound, distance) {
-  const { s, skill, time, random } = c;
+  const { s, skill, time, random, brain } = c;
+  const { nav } = brain;
   s.alertAt = time;
   const n = s.noise;
   const live = n && time - n.at < NOISE_KEEP;
@@ -178,23 +238,49 @@ function hear(c, other, sound, distance) {
   const spread = distance * NOISE_ERROR;
   const off = [random.gauss() * spread, random.gauss() * spread];
   const o = other.origin;
+  const point = [o[0] + off[0], o[1] + off[1], o[2] + random.gauss() * distance * NOISE_HEIGHT_ERROR];
+  // The height of the heard place is that of a floor: the nearest one to the place with its errors. With no floor
+  // near (the place lies in a wall) the height keeps its error.
+  const floor = nav ? nearestNode(nav, point, 4) : -1;
+  if (floor >= 0) point[2] = nav.xyz[floor * 3 + 2];
+  const miss = hypot(off[0], off[1]);
   s.noise = {
-    id: other.id, at: time, heardAt: time, distance, point: [o[0] + off[0], o[1] + off[1], o[2]], kind: sound.kind,
+    id: other.id, at: time, heardAt: time, distance, point, kind: sound.kind,
+    // The place as it was heard, and the direction of its miss: the place of now grows from them (ageNoise).
+    heard: [...point], drift: miss > 0 ? [off[0] / miss, off[1] / miss] : [0, 0],
     reactAt: same ? n.reactAt : time + skill.reaction * random(0.7, 1.3),
     attends: same ? n.attends || attends : attends,
+    // The view that the sound turned the bot to (watch.js noiseAim).
+    view: same ? n.view ?? null : null,
   };
+}
+
+/** The place of a sound that is over lies further off with each second since the last sound (NOISE_DRIFT). */
+function ageNoise(c) {
+  const { s, time } = c;
+  const n = s.noise;
+  if (!n?.heard) return;
+  const grown = max(0, time - n.at) * NOISE_DRIFT;
+  if (grown === (n.grown ?? 0)) return;
+  n.grown = grown;
+  // A new array: a task that watches the place keeps the place of its start.
+  n.point = [n.heard[0] + n.drift[0] * grown, n.heard[1] + n.drift[1] * grown, n.heard[2]];
 }
 
 /**
  * One look: the enemies in sight and in earshot, into the bot's state and the team's knowledge.
  * Leaves `s.target` (a copy of the nearest noticed enemy: {id, origin, velocity, eye, ducked}), `s.seenAt`,
- * `s.lastSeen`, `s.noise`, `s.alertAt`, and `s.fresh` when the target is new.
+ * `s.lastSeen`, `s.noise`, `s.alertAt`, `s.fresh` when the target is new, and `s.again` when the target of the
+ * fight comes back into sight.
  */
 export function look(c) {
   const { me, own, s, skill, time, frame, brain, team, random } = c;
   const { ports, nav, map } = brain;
   // A flashbang's white-out: a blind bot sees nobody.
-  if (own.blindUntil > time) return;
+  if (own.blindUntil > time) {
+    ageNoise(c);
+    return;
+  }
   const eye = eyeOf(me);
   const clear = (a, b) => ports.traceLine(a, b) >= 1;
   const reach = ENGAGE[bestGun(own)] ?? ENGAGE_DEFAULT;
@@ -229,11 +315,13 @@ export function look(c) {
       exposed.set(other.id, seen);
     }
     if (time - seen.since < seen.need) continue;
-    team.saw(other.id, other.origin, placeAt(nav, map, other.origin), time);
+    // The team gets a call, at most each CALL_EVERY seconds: the exact place stays with this bot (`s.target`).
+    if (!team.calledLately(other.id, time)) callOut(brain, team, other, me.origin, time);
     (s.firstSeen ??= new Map()).has(other.id) || s.firstSeen.set(other.id, time);
     if (dir.distance < bestD) [best, bestD] = [other, dir.distance];
   }
   for (const id of exposed.keys()) if (!visible.has(id)) exposed.delete(id);
+  ageNoise(c);
   // Hit by an enemy it does not see or hear: the eyes go to the side of the hit at once.
   const hurt = own.hurt && time - own.hurt.at < 0.5 ? brain.census.byId.get(own.hurt.by) : null;
   if (hurt && hurt.team !== me.team && !visible.has(hurt.id) && (s.noise?.id !== hurt.id || time - s.noise.at > 0.5)) {
@@ -251,6 +339,8 @@ export function look(c) {
     return;
   }
   s.fresh = s.target?.id !== best.id || time - s.seenAt > 1;
+  // The same enemy again within that second: no new fight, and a short new reaction (fight.js seeAgain).
+  if (!s.fresh && time - s.seenAt > SEEN_AGAIN) s.again = true;
   s.target = { id: best.id, origin: [...best.origin], velocity: [...best.velocity], eye: best.eye, ducked: best.ducked };
   s.seenAt = time;
   s.lastSeen = [...best.origin];

@@ -10,11 +10,16 @@ csbih-player's bot and what is new. The numbers are in the code, each with its s
    look saw it (`track`).
 2. Buy, once a round, a moment after the round's start (`buy.js`, section 6.2).
 3. Decide the goal (`tactics.js decide`): the bomb first, then a known enemy, then the team's plan.
-4. Give up a goal that the bot did not come nearer to in 5 s (`walk.js giveUp`).
+4. Give up a goal that the bot did not come nearer to in 5 s, or at the third jam at one place (`walk.js giveUp`).
 5. Fight an enemy seen in the last 2.5 s (`fight.js`), else look where the goal or a sound asks (`aim.js`, `watch.js`).
-6. Walk to the goal's point unless the fight holds the feet (`walk.js`, `moves.js`). A bot that holds a place
-   and stands jumps now and then (`moves.js idleJump`).
-7. The small rules of the hand: no knife in danger, a reload in a quiet moment, the plant and the defuse.
+6. The reflexes of the body, unless the fight holds the feet: off the line of a hit by a shooter that the bot does
+   not see (`moves.js flinch`), and out of the line of a fight after its last shot (`sideStep`). The bomb, a
+   ladder and a recorded route come before them.
+7. Walk to the goal's point unless the fight or a reflex holds the feet (`walk.js`, `moves.js`). The walk holds
+   the knife or the pistol on a run (`walk.js runHand`). A bot that holds a place and stands jumps now and then
+   (`moves.js idleJump`).
+8. The small rules of the hand: the knife only while the walk holds it, a reload in a quiet moment, the plant and
+   the defuse.
 
 ## 2. Senses (`senses.js`)
 
@@ -29,11 +34,25 @@ Ported from `bot.js look` and `hear`, with these rules made strict:
   with an error of 15 degrees, at a guessed 600 units. A grenade's hit tells no side.
 - A sound gives the place of its maker at most each 0.3 s (the step of a run), each time with a new error of 8% of
   the distance. Between two the bot keeps the last place: it does not track a runner through a wall.
+- **New (2026-12-02):** the height of a heard place has an error of 15% of the distance, and the place takes the
+  height of the floor of the graph nearest to it: a sound from the floor above can seem to come from the bot's own
+  floor. After the last sound the place lies 30 units further off for each second (`senses.js ageNoise`). The view
+  goes to where the maker of the sound comes into sight (`watch.js noiseAim`). With no such place the bot keeps
+  its view: it never looks at the hidden place itself. A hit is the exception, because it tells a side and no place:
+  with no such place for its guess, the view turns to the side of the hit.
 - **New:** a CT learns where the planted bomb lies by a look at it, by the beep within 1000 units, or by standing in
   a site that has none. The reference bot reads the bomb's place from the world.
 - A T knows its team's bomb, as the radar shows it. Every player counts the bomb's seconds from the call.
-- What a team's players see goes to the team at once (`team.js`): the sightings by place and time, the deaths,
-  the places found empty.
+- **New (2026-12-02):** an enemy that a player sees goes to its team as a call (`senses.js callOut`, `team.js`): a
+  rough place, as a voice or the radar gives it. The place is a floor of the graph, with a mean miss of 75 units
+  for an enemy beside the caller and 150 units for a far one. A player that still sees the enemy says the place
+  again at most once a second. The place that the team holds lies 30 units further off for each second of the
+  call's age (`team.js where`). The exact place of an enemy stays with the bot that sees it.
+- The deaths and the places found empty go to the team at once.
+- **New (2026-12-02):** a kill of the feed gives the victim's team one record (`team.js fallen`): the place of
+  death, and one call of the place where the killer stood at that moment. The call is rough and ages as every
+  call does, and it does not follow the killer. A kill by a grenade tells no place of the thrower. Section 6 says
+  what the teammates do with it.
 
 ## 3. The hand (`aim.js`, `fight.js`)
 
@@ -42,13 +61,49 @@ Ported from `bot.js aimAt`, `hand` and `fight`, where the numbers were fitted to
 - A flick of bell-shaped speed that lands a little short or long, a pause, a correcting move, then pursuit with a
   tremor. The time of a move follows Fitts' law.
 - The reaction time before the first shot; the first shot before the view settles; bursts by range; the recoil
-  pulled down by the profile's control; the scope of a sniper rifle; the knife.
+  pulled down by the profile's control; the knife. The scope of a sniper rifle has its own rule since 2026-12-03
+  (below).
 - **New:** the shots of a burst are counted from the clip, so the brain needs no weapon state of the host.
+- **New (2026-12-02):** the enemy of a fight that was out of sight for more than 0.15 s and comes back within a
+  second starts no new fight. It takes a short new reaction: 0.3 to 0.5 of the profile's `reaction`
+  (`fight.js seeAgain`). Before, the trigger went in the look that saw the enemy again.
 - **New:** past 400 units, no shot while the gun spreads wide from the run (`moves.js fightStep`): a stand is
   reached with the keys against the run (the counter-strafe), and a strafing bot walks while it fires a rifle.
   Nearer, the gun fires at once and the stop comes while the shots go.
 - **New:** one strafing fight in three is fought on the run (`fight.js RUN_GUN`). The players of the demos fire 7
   to 13% of their rifle shots on the run, the reference bot 22%.
+- **New (2026-12-02):** the fight knows how long its gun cannot fire (`gunWait`): the bolt of an AWP or a Scout,
+  the pump of an M3, the draw of the gun from the change of the hand, and a reload that runs. The times are in
+  `weapons.js` (`drawOf`, `reloadOf`, `cycleOf`). The feet and the dodge read it; the trigger does not.
+- **New (2026-12-02):** a pistol further than 700 units fires rows of 2 to 4 taps with a rest of 0.3 to 0.5 s, as a
+  rifle fires bursts. Nearer, it fires on.
+- **New (2026-12-02):** a bot with an empty clip and no pistol to take, or with a reload under way, leaves the
+  trigger alone and gives its feet to the reload (section 4), in the sight of the enemy and out of it.
+- **New (2026-12-02):** a sniper that meets an enemy within 600 units with the pistol in the hand (in the 2 s
+  after a fight with it) fights with the pistol (`s.keepPistol`). Further away it takes the rifle.
+- **New (2026-12-03): the scope of a sniper rifle** (the owner's ruling; `fight.js scopeReady`,
+  `weapons.js NO_SCOPE`). A shot without the scope goes only at an enemy within 300 units, from player to player.
+  Further away the shot goes through the scope, and it is aimed:
+  - The scope goes up with the first move of the hand, at an enemy in sight.
+  - The eye needs the scope up for 0.8 to 1.25 times the profile's `reaction` (0.22 to 0.35 s for the default
+    profile): the picture changes, and the eye finds the enemy again.
+  - The crosshair lies on the body (inside its half width and 0.5 degrees, with no wider room for a first shot)
+    for 0.08 to 0.16 s times the profile's `handTime`, without a break.
+  - The feet stand for the shot, at each distance.
+  - Each shot starts the eye and the hand again. After a shot of an AWP or a Scout the game brings the scope back
+    with the bolt; the bot presses for it only when it is still off 0.05 s after the bolt.
+  - An automatic sniper rifle (G3SG1, SG550) fires one shot through the scope, then rests 1 s and 0.7 s (times 1
+    to 1.25): the time in which the game gives its accuracy back. Near, without the scope, the trigger stays
+    down as before.
+  - With the bolt at work, an enemy within 600 units that a look after the shot still sees, and a pistol with a
+    round: the pistol comes out when its draw ends 0.2 s or more before the bolt does, and it stays for that
+    fight.
+
+  Before, the limit was 400 units to the point of the aim, the trigger went in the tick after the scope came up
+  (56 of 100 shots through the scope left within 0.05 s of it; the recorded players: 3 of 100 within 0.2 s), and
+  near, a scope that was up went off through its second level. The game core has no delay of the accuracy after
+  the scope goes up: the spread reads only whether the scope is up (csbih-player `weapons.js`, `combat.js`).
+  The measures are in docs/measures/2026-12-03-rulings.md.
 - **Measured against the players of 520 demos** (`tools/players.js`, docs/measures/2026-11-10-players-aim.md):
   the share of the kills with a shot to the head (41 to 44%, the players 42.1%), the crosshair error at the first
   sight and at the first shot, the time to the first shot and the turn before it lie inside the spread of the
@@ -74,6 +129,47 @@ round a teammate, the jump of a stuck bot, the island of the graph.
   units and they fall back; the run keeps its speed. Never near a sign of an enemy, in a hop or on a walk.
 - **New:** `jumpRate` is the real jumps a minute of the live play, and `strafeBeat` sets how long a step of a fight
   lasts.
+- **New (2026-12-02): the feet of a fight** (`moves.js fightStep`, `sideStep`). While the gun waits, a bot steps
+  to a side: in the rest between two bursts, in the bolt, the pump, the draw and the reload, and in a turn of
+  the view of more than 25 degrees. It ends the step early enough to stand for the next shot (`stopSeconds`: the
+  counter-strafe, then the friction), so each shot leaves from a stand as before. With an enemy within 400 units
+  the step lasts the whole wait, and the stop comes while the first shots go: the gun fires at once there in any
+  case. This holds for each gun. The
+  side holds over the steps and changes after `strafeBeat` seconds of steps (0.7 to 1.3 times), or at once where
+  a wall, a ledge (no floor within 36 units under the end of the step) or the loss of the enemy ends it.
+  `moveInFight` keeps its meaning: the part of the fights whose shots leave on the move, at a walk for a rifle. No
+  gun counts as steady in the air: past 400 units a bot does not fire there.
+- **New (2026-12-02): the step out.** After its last shot at an enemy that fell or left its sight, a bot steps on
+  to a side for 0.4 to 0.9 s (`brain.js`, `fight.js STEP_OUT`). In one fight of ten, a bot that was hit in the
+  last 3 s or hears shots jumps on that step (`moves.js jumpOut`).
+- **New (2026-12-02): the dodge** (`moves.js dodge`). A hit, or the shots of the enemy in sight (these count
+  half, each 0.6 s), draw a short duck of 0.35 to 0.8 s with a chance of three times `duckInFight` (0.6 at most),
+  or a jump away with a chance of 0.5. The jump comes only while the gun cannot fire for 0.7 s (a jump is 0.67 s in the air), from a
+  step of 100 units a second or more, with room over the head and no stamina of a jump before.
+- **New (2026-12-02): the feet of a reload** (`moves.js reloadStep`). The bot goes to the nearest place that one
+  straight walk reaches and that the enemy's place does not see: 64, 128 or 192 units to a side, back to a side
+  or straight back, with a floor under it. There it stands. With no such place it goes to a side and back for the
+  whole reload. The place is looked for once for a reload (up to 60 traces).
+- **New (2026-12-02): the hit of a shooter that the bot does not see** (`moves.js flinch`). For 0.5 to 0.9 s the
+  bot goes behind the nearest cover from the side that the hit gave, else across the line of the shot, in three hits
+  of ten with a jump. `tactics.js` does not take that hit for an enemy about to come: a bot that waits does not
+  plant its feet for it.
+- **New (2026-12-02): the knife on a run** (`walk.js runHand`). `knifeRun` is the part of the run time with the
+  knife out, as csbih-player measures it. A bot counts its run time and its knife time over the rounds of a match
+  (`bot.hand`, with 15 s of run to start), and takes the knife for a run once the profile owes it 2 s, the run
+  ahead counted in. The gun is back before the bot can meet an enemy: at its draw time and 0.3 s of a run, and
+  150 units, before the point of the run (412 units for a rifle); for 8 s after a sign of an enemy near (a sight,
+  a hit, a sound within 1,200 units, a call of the team about a place that near: `brain.js s.threatAt`); and out
+  of the bot's own part of the map: where the run from the enemy's spawn is not longer than the run from its own
+  by 600 units and two draws of the gun at a run (975 units for a rifle; `sites.js runsOf`). Both teams leave
+  their spawns at the same time, so nearer to the middle an enemy can come into sight before the gun is out. A shot further away does not take the knife back. A clip under half is filled first.
+- **A sniper rifle** (AWP, Scout, G3SG1, SG550) has no rule of its own for the hand on a run (the owner's ruling of
+  2026-12-03: "players level"). The knife rule above holds for it as for every gun, by the profile's `knifeRun`,
+  and its long draw brings it back sooner: 587 units before the point for an AWP, with its draw of 1.45 s. From
+  2026-12-02 to 2026-12-03 a bot with a sniper rifle took the knife on each calm run and the pistol where an
+  enemy may be near (`0922a72`); that put the rifle in the hand in a quarter of the runs, under the players
+  (docs/measures/2026-12-03-rulings.md). After a shot a sniper steps to a side for the bolt and stands again for
+  the next shot. On the route of a recorded player a bot holds what that player held.
 - **New:** the bot counts its own jumps of the round, and the hop comes more often while the count is under the
   profile's `jumpRate` and less often over it.
 - **New:** where a bot comes no nearer to its point for 0.5 s, within 64 units of it, it stands. The point can lie
@@ -82,7 +178,40 @@ round a teammate, the jump of a stuck bot, the island of the graph.
   The teammate steps 72 units aside where it has room and a floor under the step, else on ahead, and stays out of
   the way for 2.5 s (`makeWay`). Only a bot that waits makes way: a T at its place of the formation, a CT at its
   post with no enemy in sight. At a post of a fight (after the plant, an ambush, a cover) a bot keeps its cover:
-  the step out of it cost the Ts rounds. Near its own point the held-up bot waits 4 s instead of pushing.
+  the step out of it cost the Ts rounds. Near its own point the held-up bot waits 4 s instead of pushing. It
+  waits once: held up again within 10 s, on the way to the same point or within 96 units of the place of that
+  wait, it is jammed (below).
+- **New (2026-12-02):** the player in the way of a stuck bot is a teammate that stands ahead on its walk, within
+  48 units. A teammate at its back is none. Any other body shows by the level alone, as a person feels it: the
+  bot has stood for 0.25 s (under 30 units a second, and not on a ladder) and its box is free 24 units ahead in
+  the level. No trace sees a player (spec 02), and only the senses read an enemy. A bot that is only slow (ducked,
+  at a turn, at the start of a walk) is at no body. The bot steps across its walk and on along it: to the side with
+  more room in the level, else away from the teammate, else to the right, so that two bots that meet head on
+  pass each other. It does not jump at a body.
+- **New (2026-12-02):** the jam. A bot that wants to move and stays within 24 units for 1.2 s is jammed: a
+  body or a door holds it, and the step aside and the jump did not free it. The jam has its own clock, because a
+  new way starts the stuck clock again each second. Its circle has a height, and a ladder stops the clock: at the
+  top of a ladder the game counts the feet and the ladder both, and a bot that goes down stays in one place of
+  the level. The bot steps back for 0.5 to 1 s, up to 96 units: straight
+  back, else back to a side, else to a side, where the level leaves the most room, with a floor under the end
+  of the step and no teammate in it. Then it comes again. The second jam within 96 units of the first shuts the
+  step of its way for 15 s, so the next way goes round it. The third lets the goal go when its point lies further
+  than 64 units, as the give-up of 5 s does; nearer, the bot stands for 4 s and tries again, and keeps what it
+  knows of the round. A step that a body or a door held up is not marked as failed for the round.
+- **New (2026-12-02):** a door. The graph was built with every way free, so a walk step on the flat that the
+  level stops now is a door in its swing or its slide. A bot does not jump at it, and the jam takes the bot
+  back out of the door's way. On de_nuke a door that opens toward a bot waits for the bot to leave its swing.
+- **New (2026-12-02):** the stand at the end of a way (the rule above: no nearer for 0.5 s, within 64 units) has
+  an end. After 3 s the bot walks at its point again for a moment, where the level leaves the straight walk to
+  the point free. A bot that stands comes no nearer, so the stand lasted for the round: a bomb carrier one floor
+  short of its place stood outside the site and did not plant.
+- **New (2026-12-02):** a stuck bot with no floor near it, or with a nearest floor that no straight walk of its
+  box reaches, stands off the graph (a gap beside a wagon of de_train). Its way starts at the nearest floor with
+  a way to its point that a straight walk reaches. A ducked bot is measured with its ducked box.
+- **New (2026-12-02):** a pit. A floor that a drop leads into and that no walk, jump or ladder leaves has no way
+  back (`nav.js noWayBack`: no way to the core of the level, the largest set of floors that all have ways to
+  each other). `nav.js reaches` says no for such a floor, so no post, no place in a site, no cover and no place
+  to check lies in one. On de_inferno a pit of 20 floors beside bomb site A was a post of the CTs.
 - **New:** at the foot of a ladder on its way down, a bot that hangs there jumps off, also when its point lies
   higher than the foot. The ported rule let it hang there.
 - **New:** at the top of a ladder with its floor on the open side of the ladder's face (a ladder beside its
@@ -103,8 +232,19 @@ round a teammate, the jump of a stuck bot, the island of the graph.
   flat start from a stand. A rule that lets the bot catch up with its count puts the jumps of a team into the
   seconds when the enemies arrive, and loses the first fight.
 - Gate G7, the jumps (docs/measures/2026-11-11-night.md, section 5): fatalbot jumps 2.9 to 6.3 times a minute
-  with the players' profiles, the players 4.3 to 7.9. It does not jump in a fight (the players: about once a
-  minute), and it fires fewer rifle shots on the run at a distance.
+  with the players' profiles, the players 4.3 to 7.9. It fires fewer rifle shots on the run at a distance.
+- The body in a fight and the hand, by the gauge of 2026-12-02 (`arena.js gauge`, the line "G9 body";
+  docs/measures/2026-12-02-feet-and-knife.md). Inside the numbers of the recorded players of four maps: the rests
+  between two own shots with a step (52%; the players 49% to 68%), the jumps in a minute of fight time (3.1; 2.9
+  to 3.5), the seconds of side steps for each change of side. Nearer than before and still outside: the fights
+  with side steps (63%; 78% to 83%), the fight time with a side step (31%; 37% to 44%) and the fight time ducked
+  (7%; 8% to 19%). The knife is out 19% of the live time (17% to 21%). A bot with a sniper rifle has it in the
+  hand in 47.5% of its runs since 2026-12-03 (the players 36.5% to 56.5%; 24% with the sniper rule of
+  2026-12-02). G1 did not move by more than its noise (72.7% against 70.8% of 1,536 rounds).
+- The scope, by the gauge of 2026-12-03 (the lines "G9 scope"; docs/measures/2026-12-03-rulings.md): in the demo
+  arena no shot of a sniper rifle past 300 units leaves without the scope (the players: 10 of 100), all 16 kills
+  without the scope are within 300 units, and no shot leaves within 0.2 s of the scope going up (the players: 3
+  of 100).
 - To come: the peek at a corner, the jiggle at an angle, the jump onto a box with the legs up as a habit, the
   duck into a hatch.
 
@@ -132,13 +272,27 @@ New. The reference bots have no team plan.
   units, that see the site or a way in. On two sites of the measured maps (A of de_aztec, the upper site of
   de_nuke) the Ts are at the way in before the CTs are at their posts. A longer lead or a longer reach takes the
   forward posts of other sites away and gives the Ts more rounds (docs/measures/2026-11-11-night.md, section 4).
-- A CT with a post holds it on a contact, and watches where the enemy comes into sight.
+- A CT with a post holds it on a contact, and watches where the enemy comes into sight. The one CT that trades
+  the death of a teammate leaves its post for the time of the trade.
 - The CTs rotate to a site when the team saw 60% of the living Ts near it within 6 s.
 - Before that, a part of the team goes: the first T that the team sees at a site (or the killer of a teammate
   there) brings the defenders of the other site over, the nearest first and one a second, and one of them stays.
   They go back when no T was seen at that site for 20 s, or when the team sees an attack at another site
   (`plan.js lean`). The recorded CTs travel after the first death of a round; the bots held their posts
   (docs/measures/2026-11-12-night.md).
+- **New (2026-12-02): the death of a teammate** (`tactics.js deathToAnswer`, `tradersOf`). Each living teammate
+  within 1,200 units of the place of death answers it after its reaction time, over the task that it has. The
+  nearest free teammates within reach go for the trade: two Ts within 1,000 units, one CT within 700. Free is: a
+  bot of this brain, not the bomb carrier, not under 35 of health, with no enemy in its own sight. They are chosen
+  once, at the death. A trader runs for the killer's place, and holds its angle once it has a line to that place.
+  Every other teammate within reach turns to where the killer comes into sight and watches for 3 to 6 s: a CT
+  with a post from its post. A bot under 35 of health takes cover from the killer's place. A death that the
+  killer's own death avenged asks for nothing. Until a bot has taken the death in, the call of the killer starts
+  no task for it. A bot that plays the route of a recorded player keeps its route.
+- **New (2026-12-02):** the place where a teammate died is dangerous for 10 s (`walk.js dangerOf`, by
+  `team.js deathsAt`): each of its floors costs a way 40 units more, so a way round it that is up to 480 units
+  longer is taken. A teammate within reach finds its way again at once, and has its gun out. A run that the round
+  waits for (the defuse, the escape, the fetch), the run of a trade and a route pay no such price.
 - After a plant the CTs give the retake up by the count of players, as a call of the team: with a chance of 8%
   with the Ts one ahead and 22% with two or more ahead, drawn once for each count of the round. A CT within 500
   units of the bomb plays on, and a teammate at the bomb ends the call. A CT that saves leaves the blast and

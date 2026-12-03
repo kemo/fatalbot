@@ -73,7 +73,8 @@ After spec 12 of csbih-player (the official CS bot's states, a commander as in K
 | Motor | each tick | the walk, the aim, the trigger | `walk.js`, `moves.js`, `watch.js`, `aim.js`, `fight.js` |
 
 - The senses are the only reader of the raw state of an enemy (AGENTS.md, "Fair play").
-- The team layer holds one copy of what its bots saw and heard, as a radio that every call reaches.
+- The team layer holds one copy of what its bots called, as a radio that every call reaches. A call of an enemy
+  is a rough place, not the place that the caller sees (spec 03, section 2).
 - A task holds until it ends or an event ends it. A bot does not change its mind each tick.
 
 ## 4. Gates: what a change must show
@@ -88,7 +89,7 @@ same maps, side orders and seeds before and after a change.
 | G3 No wall, no stuck | Share of the time a bot faces a wall within 40 units for 1.5 s out of a fight; share of the time it wants to move and stays within 16 units | not over the reference bots |
 | G4 Rounds end as rounds | Share of the rounds with a plant; rounds that end on the clock with nobody dead | near the human matches; none of the second kind |
 | G5 Cost | Milliseconds of the brain for one tick of ten bots | under 1 ms in Node |
-| G6 Fair | The blindfold test: an enemy that a bot cannot see or hear changes no command | holds always |
+| G6 Fair | The blindfold tests: an enemy that a bot cannot see or hear changes no command, and a bot holds no exact place of an enemy that it does not see itself (`test/brain.test.js`, `test/blindfold.test.js`) | holds always |
 
 | G7 Human feel | Jumps a minute, told by their lift; taps of the duck a minute; part of the flat jumps in a chain; share of the shots fired on the run (over 140 units a second); share of the kills with a shot to the head; crosshair error at the first sight and at the first shot; time to the first shot; peak turn; the crosshair under the head at each shot of a burst | inside the spread of the players of the demos, p10 to p90 (`tools/players.js`), measured with the hit boxes of the player model |
 
@@ -115,6 +116,39 @@ head share of the bots counted their knife and grenade kills, which the players'
 On 2026-11-13 the fight at a corner and the duck of a ducked fight moved G1 from 68.2% to 74.9% of 768 rounds
 (four maps, seeds 1 to 8; docs/measures/2026-11-13-fight.md). A bot that fights from a stand now steps to a side
 between bursts, at the owner's word: no gate measures the feet in a fight.
+
+On 2026-12-02 the arena got a second measure beside G3: the stand spells (`tools/arena.js --stands`). A stand
+spell is a living bot that stays within 48 units for 6 s or more, with or without a move key: what a person who
+plays against the bots sees as a bot that stands. G3 counts only a bot with a move key within 16 units. Each
+spell has its cause as a person sees it (a hold, a fight, a ladder, a move key against the level, a door, a
+teammate or an enemy, or a pace about one place), its place, and how long the feet were planted. The record
+docs/measures/2026-12-02-stuck.md has the table before and after the fixes of that day.
+
+On 2026-12-02 the bots know less of an enemy that they do not see (docs/measures/2026-12-02-knowledge.md): a team
+holds rough calls, a heard place has no exact height, a second sight takes a short reaction, and the death of a
+teammate gives one record that the teammates act on. That day the crosshair that waits for an enemy also held
+near the place where it comes out, not on it; the owner ruled this out on 2026-12-03 and the change went back
+(docs/measures/2026-12-03-rulings.md). G1 went from 71.6% to 70.6% of 768 rounds (the error of the difference is 2.1), and G2 from
+55.2% to 51.6% of 384 rounds (error 3.7). Seven new blindfold tests hold G6. In G7 the crosshair error at the
+first sight moved away from the players: 7.6 to 8.2 degrees in the middle, the players 4.6. `tools/arena.js --aim`
+prints these measures of the bots, and each run prints the share of the calm time in which the view of a kind lies
+on an enemy that it has no line to.
+
+On 2026-12-03 the three branches of 2026-12-02 were measured together against the brain before them
+(docs/measures/2026-12-02-joined.md, 16 seeds). G1 holds at 70.9% of 1,536 rounds (the old brain 70.8%), with more
+rounds as the Ts and fewer as the CTs (-4.4 points, error 2.7). G2 is 49.2% of 768 rounds. G3 is 0.26% at a wall
+and 0.35% stuck (the reference bots 0.43% and 1.51%), and the stand spells with no way on are 0.12% of the time
+alive. In G7 the crosshair error at the first sight is 8.5 degrees in the middle (the old brain 7.4, the players
+4.6). `tools/arena.js` prints the body of a fight and the hand in a line "G9 body". In one match the joined brain
+wins 47.2% of 1,536 rounds against the old brain (error 1.8): `tools/arena.js --b old@<folder>` plays two brains.
+
+On 2026-12-03 the owner ruled on three points of that record (docs/measures/2026-12-03-rulings.md). The pre-aim
+offset went back: G1 is 69.0% of 1,536 rounds (-1.9 against the joined brain, error 1.9), and the kills that start
+with the crosshair within 1 degree are 8.2% again (5.3% with the offset, the players 10.1%). The sniper rule of
+the hand went: the rifle is in the hand in 47.5% of the runs (the players 36.5% to 56.5%). A sniper rifle fires
+without the scope only at an enemy within 300 units, and each shot through the scope waits for the eye and for
+the hand: both arenas print the scope of each shot and kill in the lines "G9 scope". In the demo arena all kills
+without the scope are near, and no shot leaves within 0.2 s of the scope going up (69 of 100 before).
 
 To come for G7, with the demo data (section 6): the likeness to the players as `tools/compare-fights.js` and
 `tools/aim-stats.js` of csbih-player measure it.

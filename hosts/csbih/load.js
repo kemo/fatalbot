@@ -30,9 +30,10 @@ function levelDir(root, map, v16 = true) {
   return dirs.map((d) => join(root, d)).find((d) => ['hull.bin', 'nav.bin', 'play.json'].every((f) => existsSync(join(d, `${map}.${f}`)))) ?? null;
 }
 
-const CORE = { world: 'world', match: 'match', hull: 'hull', nav: 'nav', bot: 'bot', economy: 'economy', bomb: 'bomb', round: 'round', demoRound: 'demo-round', demoMatch: 'demo-match', rails: 'rails' };
+// `zoom` is no module of the game: it reads the scope of the players of a recording (src/shared/zoom.js).
+const CORE = { world: 'world', match: 'match', hull: 'hull', nav: 'nav', bot: 'bot', economy: 'economy', bomb: 'bomb', round: 'round', demoRound: 'demo-round', demoMatch: 'demo-match', rails: 'rails', zoom: '../zoom' };
 
-/** The modules of the game core: {world, match, hull, nav, bot, economy, bomb, round, demoRound, demoMatch, rails}. */
+/** The modules of the game core: {world, match, hull, nav, bot, economy, bomb, round, demoRound, demoMatch, rails, zoom}. */
 export async function loadCore() {
   const dir = join(csbihRoot(), 'src', 'shared', 'game');
   const core = {};

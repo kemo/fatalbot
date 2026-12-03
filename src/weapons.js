@@ -60,6 +60,39 @@ export const maxSpeedOf = (name) => SPEED[name] ?? 250;
 const STILL = { rifle: 140, mg: 140 };
 export const stillSpeedOf = (name) => SNIPER_STILL[name] ?? STILL[kindOf(name)] ?? Infinity;
 
+// The seconds from the draw of a weapon to its first shot (the game's DefaultDeploy: 0.75; the AWP and the Scout
+// take their cycle), and the seconds of a reload (the Reload of each wpn_*.cpp). A shotgun loads shell by shell:
+// its figure is the first shell.
+const DRAW = { awp: 1.45, scout: 1.25 };
+const RELOAD = {
+  ak47: 2.45, m4a1: 3.05, galil: 2.45, famas: 3.3, aug: 3.3, sg552: 3, m249: 4.7, mp5: 2.63, p90: 3.4, ump45: 3.5,
+  mac10: 3.15, tmp: 2.12, deagle: 2.2, usp: 2.7, glock18: 2.2, p228: 2.7, fiveseven: 2.7, elite: 4.5, awp: 2.5,
+  scout: 2, g3sg1: 3.5, sg550: 3.35, m3: 0.55, xm1014: 0.55,
+};
+export const drawOf = (name) => DRAW[name] ?? 0.75;
+export const reloadOf = (name) => RELOAD[name] ?? 2.5;
+/** The seconds from one shot to the next of a gun that works a bolt or a pump; 0 for the rest. */
+const CYCLE = { awp: 1.45, scout: 1.25, m3: 0.875 };
+export const cycleOf = (name) => CYCLE[name] ?? 0;
+
+/**
+ * Nearer than this (units, from player to player) a shot of a sniper rifle goes without the scope; further away
+ * it goes through it (the owner's rule of 2026-12-03; fight.js). The recorded players of 48 demos fire 15 of 25
+ * sniper shots under 300 units without the scope, 16 of 63 at 300 to 600 units, and 25 of 349 further away,
+ * where a sound of the scope that a recording lacks reads as no scope (docs/measures/2026-12-03-rulings.md).
+ */
+export const NO_SCOPE = 300;
+
+// The seconds after a shot in which an automatic sniper rifle has its accuracy back to 0.85 or more (the game's
+// weapon code: the accuracy of the G3SG1 is 0.55 + 0.3 a second, of the SG550 0.65 + 0.35 a second). A held
+// trigger fires each 0.25 s, with a cone many times wider.
+const AIMED_REST = { g3sg1: 1, sg550: 0.7 };
+/** The rest between two aimed shots of an automatic sniper rifle; 0 for a rifle with a bolt, whose cycle is the rest. */
+export const aimedRestOf = (name) => AIMED_REST[name] ?? 0;
+
+/** A pistol of `own` with a round in its clip, or null. */
+export const loadedPistol = (own) => Object.keys(own.weapons).find((name) => isPistol(name) && own.weapons[name].clip > 0) ?? null;
+
 /** The weapons that a player carries (`own.weapons`), as the fight ranks them. */
 export function bestGun(own) {
   let best = 'knife';
