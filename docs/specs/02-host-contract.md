@@ -95,6 +95,7 @@ Players are never in a trace: the level and its solid brush models only.
 | `smokes[]` | The clouds that stand: origin and radius | the burst smoke grenades, radius 115 | the smoke grenade entities after their burst |
 | `events[]` | Since the frame before: `shot`, `hurt`, `kill`, `reload`, `planted`, `dropped`, `picked`, `defusing`, `defused`, `exploded` | `world.events` | the hook of `PlaybackEvent` (shots); the `DeathMsg` and bomb messages; the game log lines |
 | `hurt.weapon` | The weapon of a hit (`hegrenade` for a grenade's blast) | the event's `weapon` | the damage bits of the `Damage` message to the fake client (`DMG_BLAST`) |
+| `kill.killer`, `.victim`, `.weapon` | The kill feed: who killed whom, and with what (`hegrenade` for a grenade: the victim's team then learns no place of the thrower) | the event's `killer`, `victim` and `weapon` | the `DeathMsg` message: the killer, the victim and the weapon's name (`grenade` for an HE grenade) |
 
 What stays in the csbih adapter, because a real server has no such thing: the routes of a demo, the rails, the
 story of a demo round, the bot log, and the throw of a grenade with a recorded velocity.

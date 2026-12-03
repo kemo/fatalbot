@@ -23,7 +23,7 @@ if (!files.length) {
 const runs = files.map((f) => JSON.parse(readFileSync(f, 'utf8')));
 const matches = runs.flatMap((r) => r.matches);
 const two = runs.some((r) => r.args.a !== r.args.b);
-console.log(report(matches, { two, spells: opts.spells, stands: opts.stands }).join('\n'));
+console.log(report(matches, { two, spells: opts.spells, stands: opts.stands, aim: matches.some((m) => m.aim) }).join('\n'));
 if (opts.bySeed) {
   const seeds = new Map();
   for (const m of matches) {

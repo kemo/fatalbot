@@ -1,16 +1,16 @@
 // The report of a set of arena matches: the gates of spec 01, section 4, and the spells. tools/arena.js prints it
 // for its own matches, tools/sum.js for the matches of several runs.
 
-import { feetLine, measureLine, standLines, styleLine, summarize } from '../hosts/csbih/arena.js';
+import { aimLine, feetLine, hiddenLine, measureLine, sightLine, standLines, styleLine, summarize, turnLines } from '../hosts/csbih/arena.js';
 
 const pct = (n, of) => (of ? `${((n / of) * 100).toFixed(1)}%` : '-');
 
 /**
  * The lines of the report. `two` is true when two different kinds played (G1 has a meaning). `spells` lists that
  * many of the longest spells at a wall or stuck; `stands` gives the table of the stand spells with that many of
- * the longest.
+ * the longest; `aim` adds the aim at the first sight of each kind, from the engagements of the matches (`m.aim`).
  */
-export function report(matches, { two = true, spells = 0, stands = 0 } = {}) {
+export function report(matches, { two = true, spells = 0, stands = 0, aim = false } = {}) {
   const s = summarize(matches);
   const lines = [];
   lines.push(`${s.matches} matches, ${s.rounds} rounds, ${(s.seconds / s.rounds).toFixed(0)} s a round, ${(s.stepMs / s.ticks).toFixed(3)} ms a tick`);
@@ -20,6 +20,12 @@ export function report(matches, { two = true, spells = 0, stands = 0 } = {}) {
   for (const [kind, m] of Object.entries(s.measure)) lines.push(measureLine(kind, m));
   for (const [kind, m] of Object.entries(s.measure)) lines.push(feetLine(kind, m));
   for (const [kind, m] of Object.entries(s.measure)) lines.push(styleLine(kind, m));
+  for (const [kind, m] of Object.entries(s.measure)) lines.push(hiddenLine(kind, m));
+  if (aim) {
+    const byKind = {};
+    for (const m of matches) for (const [kind, list] of Object.entries(m.aim ?? {})) (byKind[kind] ??= []).push(...list);
+    for (const [kind, list] of Object.entries(byKind)) lines.push(aimLine(kind, list), sightLine(kind, list), turnLines(kind, list));
+  }
   if (spells) {
     const all = matches.flatMap((m) => m.spells.map((x) => ({ ...x, map: m.map, seed: m.seed })));
     const byGoal = {};
@@ -29,4 +35,9 @@ export function report(matches, { two = true, spells = 0, stands = 0 } = {}) {
   }
   if (stands) lines.push('', ...standLines(matches, stands));
   return lines;
+}
+
+/** Leaves in the engagements of each match only the numbers that the report reads: a `--json` file stays small. */
+export function trimAim(matches) {
+  for (const m of matches) m.aim = Object.fromEntries(Object.entries(m.aim ?? {}).map(([kind, list]) => [kind, list.map((e) => ({ e0: e.e0, toShot: e.toShot, peak: e.peak, shotErr: e.shotErr }))]));
 }

@@ -4,7 +4,7 @@
 // where the bomb lies looks for it.
 
 import { abs, clamp, distance, exp, eyeOf, flat, hypot, toward } from './geometry.js';
-import { bombFor, nearestMate } from './senses.js';
+import { bombFor, carrierOf, nearestMate } from './senses.js';
 import { findPath, nearestNode, nodePoint, reaches } from './nav.js';
 import { approachPoint } from './watch.js';
 import { placeAt, placesOf } from './places.js';
@@ -65,6 +65,17 @@ const SNEAK = 700;
 const COVER_REACH = 800;
 const COVER_NEAR = 96;
 const COVER_TRIES = 60;
+// The death of a teammate (team.js fallen). A teammate this near the place of death turns to where the killer
+// stood, after its reaction time, and watches for DEATH_WATCH seconds. The nearest free teammates within
+// TRADE_REACH go for the trade: two Ts; one CT, from nearer, so that a site keeps its other posts. The recorded
+// teams trade a death within about 800 units of way (roadmap D1). A trade is given up after TRADE_SECONDS.
+const DEATH_REACH = 1200;
+const DEATH_WATCH = [3, 6];
+const TRADE_REACH = { T: 1000, CT: 700 };
+const TRADERS = { T: 2, CT: 1 };
+const TRADE_SECONDS = [5, 9];
+// A bot that could not answer a death at once (it carried the bomb, it was on a route) does not answer it later.
+const DEATH_FRESH = 2;
 // With nothing known a bot waits at its place this long before it goes to look; a place is sought for at most SEEK_SECONDS.
 // The carrier plants once no enemy was seen or heard within PLANT_RANGE of it for PLANT_QUIET seconds, and at
 // once with less than PLANT_CLOCK seconds of the round left.
@@ -541,8 +552,11 @@ export function siteSpot(c, k) {
   return at;
 }
 
-/** The freshest enemy that the bot knows of and does not see: {point, at, kind}, or null. */
-function contactOf(c) {
+/**
+ * The freshest enemy that the bot knows of and does not see: {point, at, kind}, or null. `calls: false` leaves the
+ * calls of the team out: the bot has not taken in yet what its team said (deathToAnswer).
+ */
+function contactOf(c, calls = true) {
   const { me, s, time, team } = c;
   let best = null;
   const n = s.noise;
@@ -550,7 +564,7 @@ function contactOf(c) {
   // In sight now it is a fight, no task.
   if (time - s.seenAt < IN_SIGHT) return null;
   if (s.lastSeen && time - s.seenAt < CONTACT_SECONDS && (!best || s.seenAt >= best.at)) best = { point: s.lastSeen, at: s.seenAt, kind: 'seen' };
-  if (!best) {
+  if (!best && calls) {
     for (const g of team.enemiesSeen(time, CALL_SECONDS)) {
       if (flat(g.point, me.origin) < CALL_RANGE) {
         best = { point: g.point, at: g.time, kind: 'call' };
@@ -559,6 +573,66 @@ function contactOf(c) {
     }
   }
   return best;
+}
+
+/**
+ * The teammates that go for the trade of a death, the nearest to it first: living bots of this brain within
+ * TRADE_REACH of the place of death, not the bomb carrier, not hurt, and not in a fight of their own. Chosen once,
+ * at the death: a choice made again each tick would change as the bots move.
+ */
+export function tradersOf(brain, side, death) {
+  if (!death.point) return [];
+  const carrier = side === 'T' ? carrierOf(brain) : null;
+  const near = [];
+  for (const p of brain.census[side].players) {
+    if (!p.alive || !p.own || p.id === death.victim || p.id === carrier || p.health < HURT) continue;
+    const s = brain.bots.get(p.id)?.s;
+    if (!s || (s.target && death.time - s.seenAt < IN_SIGHT)) continue;
+    const d = flat(p.origin, death.at);
+    if (d <= TRADE_REACH[side]) near.push([d, p.id]);
+  }
+  near.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  return near.slice(0, TRADERS[side]).map((x) => x[1]);
+}
+
+/**
+ * The death of a teammate that this bot answers now, or null. A bot learns of a death at once, and answers it
+ * after its reaction time: once for each death, within DEATH_REACH of it, while the killer lives. From the moment
+ * that it learns of the death the bot is on its guard, and it finds its way again (walk.js dangerOf).
+ */
+function deathToAnswer(c) {
+  const { me, s, skill, team, time, random } = c;
+  const last = team.fallen[team.fallen.length - 1];
+  if (last && last.id !== s.death?.id) {
+    const near = time - last.time <= DEATH_FRESH && flat(me.origin, last.at) <= DEATH_REACH;
+    s.death = { id: last.id, reactAt: near && last.point ? time + skill.reaction * random(0.8, 1.25) : Infinity };
+    if (near) {
+      s.alertAt = time;
+      s.pathAt = -Infinity;
+    }
+  }
+  if (!s.death || time < s.death.reactAt) return null;
+  s.death.reactAt = Infinity;
+  const death = team.fallen[s.death.id - 1];
+  // Avenged in the meantime, or the bot fights an enemy that it sees: nothing to answer.
+  if (death.avenged || time - s.seenAt < IN_SIGHT) return null;
+  return death;
+}
+
+/**
+ * The task that answers the death of a teammate. A hurt bot takes cover from the killer's place. A trader goes for
+ * that place when the graph has a way to it. Every other bot turns to it and watches: a CT with a post from its post.
+ */
+function deathTask(c, death) {
+  const { me, team, time, random } = c;
+  const point = team.where(death, time);
+  if (me.health < HURT) {
+    const spot = coverFrom(c, point);
+    if (spot) return { kind: 'cover', point: spot, watch: point, until: time + random(3, 8), knownAt: death.time };
+  }
+  // A trader with no way to the killer's place watches for it, as the others do.
+  if (death.traders?.includes(me.id) && reaches(c.brain.nav, me.origin, point)) return { kind: 'trade', point, watch: point, until: time + random(TRADE_SECONDS[0], TRADE_SECONDS[1]), knownAt: death.time };
+  return { kind: 'ambush', point: null, anchor: Boolean(c.post?.point), watch: point, until: time + random(DEATH_WATCH[0], DEATH_WATCH[1]), knownAt: death.time };
 }
 
 /** A floor near the bot that the enemy at `threat` does not see, nearer to the bot than to the enemy; or null. */
@@ -608,27 +682,36 @@ function chooseTask(c, contact) {
 
 /**
  * A contact (an enemy seen, heard or called) starts a task that holds until it ends: hunt it, wait for it at an
- * angle, or fall back to cover. A goal, or null when no contact asks for anything.
+ * angle, or fall back to cover. The death of a teammate starts one over the task that runs: the trade, or a watch
+ * of the killer's place. A goal, or null when no contact asks for anything.
  */
 function contactTask(c) {
   const { me, s, time } = c;
   const o = me.origin;
   let task = s.task;
-  if (task?.kind === 'hunt' && flat(task.point, o) < NEAR_POINT) {
+  if ((task?.kind === 'hunt' || task?.kind === 'trade') && flat(task.point, o) < NEAR_POINT) {
     // Nobody there: this contact is spent.
     s.lastSeen = null;
     s.noise = null;
     task = null;
   }
   if (task && time >= task.until) task = null;
+  // The death of a teammate stands over the task that runs: a bot does not finish its wait first.
+  const death = deathToAnswer(c);
+  if (death) task = deathTask(c, death);
   if (!task) {
-    const contact = contactOf(c);
-    if (contact) task = chooseTask(c, contact);
+    // Until the bot has taken the death in (its reaction time), the call of the killer starts no task either.
+    const contact = contactOf(c, !Number.isFinite(s.death?.reactAt ?? Infinity));
+    if (contact) {
+      task = chooseTask(c, contact);
+      // When the bot learned of this enemy: an older sign gives a wider hold (watch.js holdOf).
+      task.knownAt = contact.at;
+    }
   }
   s.task = task ?? null;
   if (!task || task.kind === 'pass') return null;
   const eye = eyeOf(me);
-  const aim = approachPoint(c, eye, task.watch);
+  const aim = approachPoint(c, eye, task.watch, time - task.knownAt);
   const look = aim ? toward(eye, aim) : null;
   // A player that waits for an enemy does not stand on one floor: it steps between the floors about its place,
   // with its view where the enemy comes into sight. With the enemy about to come, it plants its feet.
@@ -653,6 +736,11 @@ function contactTask(c) {
     }
     if (flat(task.point, o) < 200 && task.spots.length) return steppingHold(c, 'cover', task.point, task.spots, look, { steady });
     return { kind: 'hold', task: 'cover', point: task.point, look: flat(task.point, o) < 32 ? look : null };
+  }
+  if (task.kind === 'trade') {
+    // With a line to the killer's place the bot has its angle on it, and holds it. Else it runs for the place.
+    if (c.brain.ports.traceLine(eye, eyeAt(task.watch)) >= 1) return { kind: 'hold', task: 'trade', point: null, look };
+    return { kind: 'goto', task: 'trade', point: task.point, look: look && flat(aim, o) > 96 ? look : null };
   }
   return { kind: 'goto', task: 'hunt', point: task.point, look: look && flat(aim, o) > 96 ? look : null, walk: task.walk };
 }

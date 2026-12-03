@@ -116,6 +116,32 @@ measured where a bot stands and fixed the causes of the true stuck. The record i
   The lean is on the CT side (-2.6, error 2.1). The cause, if the lean is real, is open.
 - Items A4 and C4 below have their new state.
 
+## 1e. What changed on 2026-12-02: what a bot knows of an enemy that it does not see
+
+The owner played against the bots and reported: "it feels like they weren't trained on real players' behaviour
+but rather feel like bots that look through walls and lock on the point where the head will come out". The
+owner's rule: "when a bot's teammate dies, it's logical that they learn where they died and where the enemy that
+killed them was at that point in time". The branch `knowledge-2026-12-02` answers both. The measures and what
+they mean are in `docs/measures/2026-12-02-knowledge.md`.
+
+- **D2, in part.** A sighting reaches the team as a call: a rough place (a mean miss of 75 to 150 units), said
+  again at most once a second, further off with its age. Exact coordinates come only from a bot's own eyes. Not
+  built: the delay of a call, its count and its kind, and the pressure of a site.
+- **E4, in part.** A heard place has no exact height, and its miss grows after the last sound. No view goes to a
+  hidden place itself.
+- **E1 and E8, in part.** The crosshair that waits for a known enemy holds near the place where it comes into
+  sight, not on it. An enemy that comes back into sight within a second takes a short new reaction. The view on a
+  way (E1) is not changed.
+- **D1, in part.** The death of a teammate gives the team the place of death and one call of where the killer
+  stood. The nearest free teammates go for the trade (two Ts, one CT), the others within reach turn and watch,
+  and a way keeps off the place of death for 10 s. `Team.deathsAt` has a reader. Not built: the pairs, the entry
+  order, the swing of a trade (E2), and G8.
+- The arena prints the aim at the first sight of each kind (`--aim`) and the view on a hidden enemy.
+- The gates: G1 71.6% to 70.6% of 768 rounds (the error of the difference is 2.1), G2 55.2% to 51.6% of 384 rounds
+  (error 3.7), G3 and G4 hold, seven new blindfold tests for G6. G7 does not show the lock that the owner felt, and
+  the crosshair error at the first sight moved away from the players (7.6 to 8.2 degrees in the middle; the
+  players 4.6). E1, the view on a way, is the item that brings the crosshair nearer.
+
 ## 2. The state today
 
 ### 2.1 What is good (docs)
@@ -139,7 +165,7 @@ measured where a bot stands and fixed the causes of the true stuck. The record i
 |----|-------|------|-------|
 | 1 | Two players that move toward each other pass through each other. | run | csbih-player `hull.js:270`, `world.js:91-94` |
 | 2 | In a demo match every recorded teammate is a ghost, and a recorded player goes through walls and bodies. The owner (2026-11-14): a recorded player stays so; a player is solid once it acts on its own (stage A). | read | csbih-player `hull.js:223`, `world.js:102` |
-| 3 | No trade. A bot with a post only watches when a teammate dies; half of the others ignore the call. | read | `tactics.js:594-606` |
+| 3 | No trade. A bot with a post only watches when a teammate dies; half of the others ignore the call. **Done in part** 2026-12-02: the nearest free teammates go for the trade, the others turn and watch (section 1e). No pairs yet. | read | `tactics.js deathToAnswer` |
 | 4 | The CTs rotate late and never go back. A teammate's death at a site is not an input. | read | `plan.js:16-23`, `plan.js:190-212` |
 | 5 | The CTs stand too near the enemy and do not move: under 500 units from an enemy 57% against 19%. | docs | night of 2026-11-12, section 1 |
 | 6 | The view on a way looks 480 units along the path, level. No corner is checked. | read | `walk.js:162-164` |
@@ -441,6 +467,9 @@ A demo has no key presses. A counter-strafe tap and a turn under 0.1 s cannot be
 
 ### D1. Pairs and trades
 
+**Done in part on 2026-12-02** (section 1e): the record of a death, the trade of the nearest free teammates, the
+watch of the others, the danger of the place of death. The lines of "Today" below describe the code before it.
+
 **Today (read).**
 
 - A kill gives the victim's team the exact place of the killer, at once, at any distance (`senses.js:78-80`).
@@ -465,6 +494,9 @@ A demo has no key presses. A counter-strafe tap and a turn under 0.1 s cannot be
 **Risk.** A trade into a waiting AWP loses two players. The swing needs E2 for a known angle.
 
 ### D2. Calls: what a team knows, and when
+
+**Done in part on 2026-12-02** (section 1e): item 3 of "Do", and the rough place of item 1. The lines of "Today"
+below describe the code before it.
 
 **Today (read).** A sighting is exact, and all teammates have it at once (`team.js:52`). A bot takes a call as a
 contact within 1,500 units and 5 s (`tactics.js:54-56`). A death is put in `Team.deaths` and not used. A real
@@ -738,7 +770,9 @@ G1 with the grenades not under G1 without.
 - Sniper: 16 to 25% against 12.2%. The bot is too good.
 - Shots 9 to 12 of a burst: 13.5 to 21.6 units under the head against 33.8. The bot holds a long spray too well.
 - The view that follows an enemy behind a corner ("the aimbot is obvious", owner, 2026-11-13) is not changed and
-  has no measure.
+  has no measure. **Changed in part** on 2026-12-02: that view holds near the place where the enemy comes out, not
+  on it (`watch.js holdOf`), an enemy that comes back takes a short reaction, and the arena measures the view on a
+  hidden enemy (4.4% of the calm time within 3 degrees of its head before, 4.1% after; the recorded players 3.7%).
 
 ### E9. The spread of skill, and a difficulty
 
@@ -825,7 +859,7 @@ The measure of the two changes of the core is in `docs/measures/2026-11-13-death
 ## 12. Small faults that can go at any time
 
 - A blind bot is deaf (`senses.js:188`).
-- `Team.deaths` and `deathsAt` have no reader (`team.js:95`).
+- `Team.deaths` and `deathsAt` have no reader (`team.js:95`). **Done** 2026-12-02: `walk.js dangerOf` reads them.
 - `plan.rotate` never clears (`plan.js:193`).
 - The walk pitch is 0 on a ramp (`walk.js:164`).
 - `duckShare` of a profile has no reader.
@@ -840,7 +874,11 @@ The measure of the two changes of the core is in `docs/measures/2026-11-13-death
    stay on the owner's word, as the step between bursts did, or only with G9? Answered for the duck tap on
    2026-11-13: the owner asked for it and merged it, and G1 did not move over 32 seeds.
 3. **D2.** Calls with a delay and a place make the bots more fair and maybe weaker against the reference bots.
-   Is a lower G1 right for that?
+   Is a lower G1 right for that? Still open. The branch `knowledge-2026-12-02` gives a call a rough place, and
+   worked to this condition: a little lower G1 is right when G7 moves toward the players' range and G3 to G6
+   hold. The measure (`docs/measures/2026-12-02-knowledge.md`): G1 lost 1.0 point with an error of 2.1, G3 to G6
+   hold, the time to the first shot moved a little toward the players, and the crosshair error at the first sight
+   did not: it moved away from them. The owner decides. The delay of a call is not built.
 4. **D9.** Who writes the names of the places of each map?
 5. **B3.** The scoreboard's "BOT": does it stay? Answered on 2026-11-16: "BOT" for a bot, the ping for a
    person (section 1b).

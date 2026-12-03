@@ -73,7 +73,8 @@ After spec 12 of csbih-player (the official CS bot's states, a commander as in K
 | Motor | each tick | the walk, the aim, the trigger | `walk.js`, `moves.js`, `watch.js`, `aim.js`, `fight.js` |
 
 - The senses are the only reader of the raw state of an enemy (AGENTS.md, "Fair play").
-- The team layer holds one copy of what its bots saw and heard, as a radio that every call reaches.
+- The team layer holds one copy of what its bots called, as a radio that every call reaches. A call of an enemy
+  is a rough place, not the place that the caller sees (spec 03, section 2).
 - A task holds until it ends or an event ends it. A bot does not change its mind each tick.
 
 ## 4. Gates: what a change must show
@@ -88,7 +89,7 @@ same maps, side orders and seeds before and after a change.
 | G3 No wall, no stuck | Share of the time a bot faces a wall within 40 units for 1.5 s out of a fight; share of the time it wants to move and stays within 16 units | not over the reference bots |
 | G4 Rounds end as rounds | Share of the rounds with a plant; rounds that end on the clock with nobody dead | near the human matches; none of the second kind |
 | G5 Cost | Milliseconds of the brain for one tick of ten bots | under 1 ms in Node |
-| G6 Fair | The blindfold test: an enemy that a bot cannot see or hear changes no command | holds always |
+| G6 Fair | The blindfold tests: an enemy that a bot cannot see or hear changes no command, and a bot holds no exact place of an enemy that it does not see itself (`test/brain.test.js`, `test/blindfold.test.js`) | holds always |
 
 | G7 Human feel | Jumps a minute, told by their lift; taps of the duck a minute; part of the flat jumps in a chain; share of the shots fired on the run (over 140 units a second); share of the kills with a shot to the head; crosshair error at the first sight and at the first shot; time to the first shot; peak turn; the crosshair under the head at each shot of a burst | inside the spread of the players of the demos, p10 to p90 (`tools/players.js`), measured with the hit boxes of the player model |
 
@@ -122,6 +123,15 @@ plays against the bots sees as a bot that stands. G3 counts only a bot with a mo
 spell has its cause as a person sees it (a hold, a fight, a ladder, a move key against the level, a door, a
 teammate or an enemy, or a pace about one place), its place, and how long the feet were planted. The record
 docs/measures/2026-12-02-stuck.md has the table before and after the fixes of that day.
+
+On 2026-12-02 the bots know less of an enemy that they do not see (docs/measures/2026-12-02-knowledge.md): a team
+holds rough calls, a heard place has no exact height, the crosshair that waits for an enemy holds near the place
+where it comes out, a second sight takes a short reaction, and the death of a teammate gives one record that the
+teammates act on. G1 went from 71.6% to 70.6% of 768 rounds (the error of the difference is 2.1), and G2 from
+55.2% to 51.6% of 384 rounds (error 3.7). Seven new blindfold tests hold G6. In G7 the crosshair error at the
+first sight moved away from the players: 7.6 to 8.2 degrees in the middle, the players 4.6. `tools/arena.js --aim`
+prints these measures of the bots, and each run prints the share of the calm time in which the view of a kind lies
+on an enemy that it has no line to.
 
 To come for G7, with the demo data (section 6): the likeness to the players as `tools/compare-fights.js` and
 `tools/aim-stats.js` of csbih-player measure it.

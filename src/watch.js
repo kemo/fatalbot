@@ -18,6 +18,18 @@ const APPROACH_NODES = 60;
 // A point nearer than this is the wall at the bot's own shoulder, no place to watch.
 const APPROACH_NEAR = 96;
 const STANDING_EYE = 17;
+// A player that waits for an enemy holds the crosshair near the place where it comes out, not on it: the first shot
+// needs a correction. The point of a hold lies off that place by a part of its distance from the eye, drawn once
+// for each hold: HOLD_SIDE to a side (a spread of 1.1 degrees) and HOLD_UP in height (0.7 degrees). At the first
+// sight of a victim the crosshair of the recorded players is 1.0 degrees off at p10 and 2.0 at p25
+// (docs/measures/2026-11-10-players-aim.md). What the bot knows of the enemy is HOLD_STALE seconds old: the spread
+// is double, and it grows to HOLD_MOST times at most. A place this far from the last one is a new hold.
+const HOLD_SIDE = 0.02;
+const HOLD_UP = 0.012;
+const HOLD_STALE = 4;
+const HOLD_MOST = 3;
+const HOLD_MOVED = 64;
+const HOLDS_KEPT = 4;
 // A view ray shorter than this looks at a wall or the floor at the bot's feet.
 const VIEW_OPEN = 100;
 // The directions that the open lines try and how far each looks.
@@ -33,10 +45,41 @@ const KEPT = 3;
 const APART = 25;
 
 /**
- * Where an enemy at `point`, out of sight, comes into the bot's view: the furthest point of the way between them
- * that the bot's eye sees. The eye sees the point itself: that point. Null when the graph gives no way.
+ * The hold of a place where an enemy comes into sight: {aim, side, up}, the place and the draws of its miss in
+ * spreads. The hold of a place near `aim` is kept; a new one is drawn `stale` seconds after the bot learned of the
+ * enemy.
  */
-export function approachPoint(c, eye, point) {
+function holdOf(c, aim, stale) {
+  const { s, random } = c;
+  const holds = (s.holds ??= []);
+  let hold = holds.find((h) => hypot(h.aim[0] - aim[0], h.aim[1] - aim[1], h.aim[2] - aim[2]) < HOLD_MOVED);
+  if (!hold) {
+    const wide = Math.min(HOLD_MOST, 1 + Math.max(0, stale) / HOLD_STALE);
+    hold = { aim, side: random.gauss() * wide, up: random.gauss() * wide };
+    holds.unshift(hold);
+    if (holds.length > HOLDS_KEPT) holds.pop();
+  }
+  return hold;
+}
+
+/** The point that the crosshair holds for an answer of approachPoint: its place, off by the miss of its hold. */
+function heldPoint(eye, answer) {
+  const { aim, hold } = answer;
+  if (!aim || !hold) return aim;
+  const dx = aim[0] - eye[0];
+  const dy = aim[1] - eye[1];
+  const flatD = hypot(dx, dy) || 1;
+  const d = hypot(dx, dy, aim[2] - eye[2]);
+  const side = hold.side * d * HOLD_SIDE;
+  return [aim[0] - (dy / flatD) * side, aim[1] + (dx / flatD) * side, aim[2] + hold.up * d * HOLD_UP];
+}
+
+/**
+ * Where the crosshair waits for an enemy at `point`, out of sight: near the furthest point of the way between them
+ * that the bot's eye sees, off by the miss of the hold (holdOf). The eye sees the point itself: near that point.
+ * Null when the graph gives no way. `stale`: the seconds since the bot learned of the enemy there.
+ */
+export function approachPoint(c, eye, point, stale = 0) {
   const { s, time, me, brain } = c;
   const { nav, ports } = brain;
   // The answer holds while neither end moved: a bot that waits at an angle does not search its way again. One
@@ -44,11 +87,12 @@ export function approachPoint(c, eye, point) {
   const key = (Math.round(point[0] / APPROACH_MOVED) * 73856093) ^ (Math.round(point[1] / APPROACH_MOVED) * 19349663) ^ (Math.round(point[2] / APPROACH_MOVED) * 83492791);
   const answers = (s.approach ??= new Map());
   const cached = answers.get(key);
-  if (cached && time < cached.until && hypot(cached.from[0] - me.origin[0], cached.from[1] - me.origin[1], cached.from[2] - me.origin[2]) < APPROACH_STEPPED) return cached.aim;
+  if (cached && time < cached.until && hypot(cached.from[0] - me.origin[0], cached.from[1] - me.origin[1], cached.from[2] - me.origin[2]) < APPROACH_STEPPED) return heldPoint(eye, cached);
   const at = [point[0], point[1], point[2] + STANDING_EYE];
   const open = ports.traceLine(eye, at) >= 1;
-  // After another search of this command: the old answer or the point itself for a tick, and nothing kept.
-  if (!open && nav && !searchFree(c)) return cached?.aim ?? at;
+  // After another search of this command: the old answer for a tick, and nothing kept. With no old answer there is
+  // none: the caller keeps its view, and never turns it to the hidden point itself.
+  if (!open && nav && !searchFree(c)) return cached ? heldPoint(eye, cached) : null;
   if (answers.size >= APPROACH_KEPT) answers.clear();
   let aim = null;
   if (open) aim = at;
@@ -65,17 +109,24 @@ export function approachPoint(c, eye, point) {
       }
     }
   }
-  answers.set(key, { from: [...me.origin], until: time + APPROACH_EVERY, aim });
-  return aim;
+  const answer = { from: [...me.origin], until: time + APPROACH_EVERY, aim, hold: aim ? holdOf(c, aim, stale) : null };
+  answers.set(key, answer);
+  return heldPoint(eye, answer);
 }
 
-/** The view toward an enemy heard and not seen, once the bot reacted, or null. */
+/**
+ * The view toward the place where an enemy heard and not seen comes into sight, once the bot reacted, or null.
+ * With no such place (the graph has no way to the sound) the bot keeps the view that this sound gave it before,
+ * else its own: it does not look at the hidden place through the wall.
+ */
 export function noiseAim(c) {
   const { me, s, time } = c;
   const n = s.noise;
   if (!n || !n.attends || time < n.reactAt || time - n.at > NOISE_KEEP) return null;
   const eye = eyeOf(me);
-  return toward(eye, approachPoint(c, eye, n.point) ?? [n.point[0], n.point[1], eye[2]]);
+  const aim = approachPoint(c, eye, n.point, time - (n.heardAt ?? n.at));
+  if (aim) n.view = toward(eye, aim);
+  return n.view ?? null;
 }
 
 /** True when the view (yaw, pitch) runs at least VIEW_OPEN units from the eye. */
@@ -110,9 +161,9 @@ function openLines(c, eye) {
 export function threatPoint(c) {
   const { team, time, brain, me } = c;
   const seen = team.enemiesSeen(time, SIGHTING_SECONDS)[0];
-  if (seen) return seen.point;
-  if (team.bomb?.state === 'planted' && team.bomb.point && me.team === 'CT') return team.bomb.point;
-  return brain.spawnMid[me.team === 'T' ? 'CT' : 'T'];
+  if (seen) return { point: seen.point, stale: time - seen.time };
+  if (team.bomb?.state === 'planted' && team.bomb.point && me.team === 'CT') return { point: team.bomb.point, stale: 0 };
+  return { point: brain.spawnMid[me.team === 'T' ? 'CT' : 'T'], stale: 0 };
 }
 
 /**
@@ -127,8 +178,8 @@ export function restLook(c, base = null) {
     const eye = eyeOf(me);
     const list = [];
     if (base && viewOpen(c, eye, base.yaw, base.pitch)) list.push({ yaw: base.yaw, pitch: base.pitch, w: 0, main: true });
-    const threat = threatPoint(c);
-    const aim = threat ? approachPoint(c, eye, threat) : null;
+    const from = threatPoint(c);
+    const aim = from.point ? approachPoint(c, eye, from.point, from.stale) : null;
     if (aim) {
       const v = toward(eye, aim);
       if (!list.some((a) => Math.abs(turn(a.yaw - v.yaw)) < APART)) list.push({ yaw: v.yaw, pitch: v.pitch, w: 0, main: !list.length });

@@ -41,6 +41,11 @@ const WIDE_STEP = 32;
 const WIDE_SECONDS = 0.4;
 // A wall this near the aim point stands behind the enemy, not in front of it.
 const WALL_MARGIN = 16;
+// An enemy that comes back into sight within a second: the reaction to it, as parts of the profile's `reaction`.
+// The crosshair waits where the enemy went, so the eye needs less than at a first sight, and more than nothing:
+// 0.08 to 0.14 s for the default profile. The first shot of the recorded players at an enemy within 10 degrees of
+// the crosshair comes 0.10 s after the first sight at p10 (tools/players.js).
+const AGAIN = [0.3, 0.5];
 
 /** A new enemy in sight: the reaction time starts, and this fight draws how it goes. */
 export function startFight(c) {
@@ -62,6 +67,15 @@ export function startFight(c) {
   s.strafeTurn = 0;
   s.aimFix = null;
   s.widen = null;
+}
+
+/**
+ * The enemy of the fight is in sight again after a moment behind cover: the eye must find it again before the
+ * trigger goes. The new reaction is a part of the profile's, and it never ends an earlier one sooner.
+ */
+export function seeAgain(c) {
+  const { s, skill, time, random } = c;
+  s.reactAt = max(s.reactAt, time + skill.reaction * random(AGAIN[0], AGAIN[1]));
 }
 
 /** The shots of the gun in the hand since the last tick, read off its clip. */
@@ -116,7 +130,7 @@ export function fight(c, cmd) {
   const lead = lost ? min(LOST_LEAD, time - s.seenAt) : 0;
   const o = lost ? [s.lastSeen[0] + (s.lastSeenVel?.[0] ?? 0) * lead, s.lastSeen[1] + (s.lastSeenVel?.[1] ?? 0) * lead, s.lastSeen[2]] : target.origin;
   // Behind a wall now: the view holds the place where the enemy comes into sight, not the enemy through the wall.
-  const peek = lost ? approachPoint(c, eye, o) : null;
+  const peek = lost ? approachPoint(c, eye, o, time - s.seenAt) : null;
   const headZ = o[2] + (lost ? s.lastSeenEye ?? target.eye : target.eye) + 4;
   const side = atan2(o[1] - eye[1], o[0] - eye[0]) + PI / 2;
   const drawn = [o[0] + cos(side) * s.aimSide, o[1] + sin(side) * s.aimSide, headZ - s.aimLow];

@@ -281,7 +281,8 @@ test('a bot taps the duck on its wait and on its run at the rate of its profile,
   const map = () => flatMap({ sites: [{ mins: [450, 350, 0], maxs: [550, 450, 72] }], size: 56, spawns: [-800, 600] });
   const wait = (seed, enemyAt, phase = 'live', duckTaps = 12, ports = { half: 5000 }) => {
     const brain = createBrain({ map: map(), ports: flatPorts(ports), seed });
-    brain.join(1, { profile: { duckTaps, jumpRate: 0 } });
+    // No ducked fight (fight.js startFight draws one by `duckInFight`): a duck key here is a tap.
+    brain.join(1, { profile: { duckTaps, jumpRate: 0, duckInFight: 0 } });
     brain.frame(frameAt(1, [player(1, 'CT', [600, 0, 36], { own: true }), player(2, 'T', [-800, 0, 36])]));
     brain.think(1);
     const { point: post, watch } = brain.teams.CT.plan.posts.get(1);

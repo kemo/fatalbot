@@ -11,9 +11,9 @@ import { census, listen, look, track } from './senses.js';
 import { lookAt } from './aim.js';
 import { noiseAim, restLook, viewOpen } from './watch.js';
 import { giveUp, leaveLadder, makeWay, restStuck, walkTo } from './walk.js';
-import { fight, startFight } from './fight.js';
+import { fight, seeAgain, startFight } from './fight.js';
 import { duckTap, idleJump } from './moves.js';
-import { decide, forgetGoal } from './tactics.js';
+import { decide, forgetGoal, tradersOf } from './tactics.js';
 import { buyList } from './buy.js';
 import { flashToAvoid, lineupThrow } from './grenades.js';
 import { planRound, updatePlan } from './plan.js';
@@ -152,6 +152,8 @@ export function createBrain({ map, ports, seed = 1 }) {
       }
         for (const side of ['T', 'CT']) if (brain.census[side === 'T' ? 'CT' : 'T'].alive > 0) brain.teams[side].enemiesLived = true;
       listen(brain, frame);
+      // The teammates that go for the trade of a new death are chosen once (tactics.js tradersOf).
+      for (const side of ['T', 'CT']) for (const death of brain.teams[side].fallen) death.traders ??= tradersOf(brain, side, death);
   if (brain.tick % Math.max(1, Math.round(PLAN_EVERY / frame.dt)) === 0) updatePlan(brain, frame.time);
     },
 
@@ -209,6 +211,10 @@ function command(c) {
     s.fresh = false;
     if (s.target) startFight(c);
   }
+  if (s.again) {
+    s.again = false;
+    if (s.target) seeAgain(c);
+  }
   // The bot's own jumps of the round, from the round's live start: the hop keeps its count to the profile's.
   if (frame.round.phase !== 'freeze') s.liveAt ??= time;
   if (s.onGround && !me.onGround && !me.onLadder && me.velocity[2] > 200) s.jumps = (s.jumps ?? 0) + 1;
@@ -258,6 +264,9 @@ function command(c) {
   c.free = goal.task === 'free';
   // No hop on a run that the round waits for (moves.js hop).
   c.hurry = !c.free && (HURRY.has(goal.task) || goal.kind === 'defuse' || c.team.bomb?.state === 'planted' || frame.round.timeLeft < HURRY_CLOCK);
+  // A way keeps off the places where a teammate just died (walk.js dangerOf), but not a run that the round waits
+  // for, the run of a trade, or the route of a recorded player.
+  c.wary = !c.hurry && goal.task !== 'trade' && goal.task !== 'route';
   if (!feet && goal.point) {
     walkTo(c, cmd, goal.point, !fighting && !goal.look && !heard);
     if (goal.walk && !fighting) cmd.walk = true;
