@@ -72,6 +72,9 @@ every round, nobody replaced):
   0.5 jumps a minute of play. The "once a minute" of the records of 2026-11-11 came from the old count of a jump.
 - A player with a sniper rifle has it in the hand in 36% to 57% of its runs out of a fight.
 
+`knifeRun` over the 5,824 profiles of csbih-player (`out/profiles`, read on 2026-12-03, no player named): p10 0.18,
+p50 0.32, p90 0.43. The default of the brain is now that middle. `moveInFight` has p10 0.17, p50 0.25, p90 0.35.
+
 ## 4. The changes
 
 | Commit | Change |
@@ -81,9 +84,12 @@ every round, nobody replaced):
 | `e83095d` | Step 2. A hit, or the shots of the enemy in sight: a short duck, or a jump away while the gun cannot fire. A jump on the step out of the line, for a bot under fire. |
 | `6e02148` | Step 3. The feet of a reload in a fight: to the nearest cover that one straight walk reaches, else to a side and back. |
 | `21d6110` | Step 4. The hit of a shooter that the bot does not see: off the line of the shot for 0.5 to 0.9 s. `tactics.js` does not set `steady` for that hit. |
-| `91db451` | Step 5. `knifeRun` as the part of the run time. The gun back before the point, at a sign of an enemy near, and on the enemy's half. The default `knifeRun` is 0.32 (it was 0.2). |
+| `91db451` | Step 5. `knifeRun` as the part of the run time. The gun back before the point, at a sign of an enemy near, and on the enemy's half of the map (a first rule: see `1114663`). The default `knifeRun` is 0.32 (it was 0.2). |
 | `0922a72` | Step 6. A bot with a sniper rifle runs with the knife, or with the pistol where an enemy may be near. |
 | `495bd03` | After the first measure: the step lasts the whole wait within 400 units, a longer step out, fewer jumps on it, more ducks on a hit. |
+| `797d367` | After the second measure: still fewer jumps (on the step out, and in the reflex of an unseen hit), still more ducks on a hit. Not measured alone. |
+| `1114663` | The knife only in the bot's own part of the map: where the run from the enemy's spawn is longer than the run from its own by 600 units and two draws of the gun. The final commit of the measures. |
+| `26b91cc` | A fault found after the measures: the count of the run time took the sum of the speeds along the two axes for the speed, and the range of a team call was a square. Both use the length now. |
 
 The behaviour is in spec 03, sections 3 and 4.
 
@@ -147,6 +153,47 @@ The same measures of the body when fatalbot plays fatalbot (384 rounds):
 - The final column was run at the tree of `20f78d2`. The commit `1114663` differs from it in one comment of
   `walk.js`.
 
+### 5.1 G1 over 16 seeds, the control with no knife, and the last commit
+
+The same command against the reference bots with the seeds 9 to 16 (`--seeds 9,10`, `11,12`, `13,14`, `15,16`).
+The control is the tree of the final commit with one edit, `DEFAULT_PROFILE.knifeRun` 0 in `brain.js`: that bot
+never takes the knife for a run. The last commit `26b91cc` came after the measures of section 5 (a fault of the
+count of the run time, section 4), so it has its own runs here.
+
+| Run | G1, seeds 1 to 8 (768 rounds) | G1, seeds 9 to 16 (768 rounds) | G1, 16 seeds (1,536 rounds) | By seed against the base: mean, error, seeds lower | The knife out |
+|-----|------|------|------|------|------|
+| Base `4aff5ba` | 71.6% | 70.1% | 70.8% | | 5.6% |
+| Final `1114663` | 71.0% | 70.1% | 70.5% | -0.3, 1.6, 8 of 16 | 21.1% |
+| The control: final with `knifeRun` 0 | 72.0% | 70.4% | 71.2% | +0.4, 1.1, 4 of 16 | 7.2% |
+| The last commit `26b91cc` | 75.3% | 70.1% | 72.7% | +1.8, 1.1, 5 of 16 | 19.2% |
+
+The final commit against the control, by seed over the 16 seeds: 0.7 points lower, with an error of 1.4, and lower
+in 8 seeds. The knife of the control (7.2%) is the knife of the free time and of a bot with no round left.
+
+The body over the 16 seeds (1,536 rounds each, against the reference bots):
+
+| Measure | Base `4aff5ba` | Final `1114663` | The last commit `26b91cc` | The players, four maps |
+|---------|------|------|------|------|
+| G1 by map: de_dust2, de_inferno, de_nuke, de_train | 60.7 81.8 70.3 70.6 | 64.3 73.7 74.0 70.1 | 65.6 78.6 70.8 75.5 | |
+| Rounds won as the Ts, as the CTs | 74.9% 66.8% | 73.0% 68.0% | 75.9% 69.4% | |
+| G3 wall, stuck | 0.5% 0.9% | 0.6% 0.9% | 0.6% 1.0% | |
+| Kills with a shot to the head | 44.3% | 43.0% | 42.3% | |
+| Fights with side steps | 47.9% | 63.2% | 64.3% | 78.3% to 83.4% |
+| Rests with a step | 45.0% | 51.8% | 51.7% | 48.7% to 67.7% |
+| Side steps, part of the fight time | 20.2% | 31.1% | 31.5% | 37.4% to 43.9% |
+| Jumps a minute of fight time | 1.40 | 3.17 | 3.23 | 2.89 to 3.53 |
+| Ducked, part of the fight time | 4.8% | 6.8% | 6.6% | 8.0% to 19.0% |
+| Ducked, part of all the live time | 1.4% | 1.7% | 1.6% | 7.6% to 15.5% |
+| Seconds of side steps for each change of side | 0.94 | 0.89 | 0.90 | 0.79 to 0.91 |
+| Jumps a minute, all | 2.7 | 2.9 | 2.9 | 2.5 to 3.4 |
+| Rifle shots on the run | 6.0% | 6.0% | 5.7% | 7.7% to 12.3% |
+| A reload in a fight: units a second; part over 60 | 62; 34.4% | 94; 53.7% | 93; 52.4% | no number |
+| A hit at a stand out of a fight: units in the second after | 57 (613 hits) | 78 (650 hits) | 74 (644 hits) | no number |
+| The knife out, part of the live time | 5.6% | 21.1% | 19.2% | 17.1% to 20.6% |
+| Deaths with the knife out | 0.0% of 4,151 | 0.0% of 4,180 | 0.1% of 4,022 | 2.8% to 4.2% |
+
+G2 and the demo arena were not run for the last commit.
+
 ## 6. The sniper rifle
 
 The rule of step 6 has two measures.
@@ -206,23 +253,33 @@ against the reference bots, and from 72 to 64 units when fatalbot plays fatalbot
 change. The tests of `test/feet.test.js` hold it: the feet go across the line of the shot from the tick of the
 hit on, and a bot that waits takes a step in the second after the reflex (none did before).
 
-**The knife.** It is out 21.1% of the live time (5.7% before; the players 17.1% to 20.6%). In a check of 96 rounds,
-nine tenths of that time lay in the first 15 s of a round. A bot dies with it out in 0.0% of its deaths (the
-players 2.8% to 4.2%). With the players' own profiles in the demo arena the bots have 24.2%. Both are a little
-over the players: the knife stays out for a whole run once it is out, and the count of the profile holds only
-the run time.
+**The knife.** It was out 5.7% of the live time, and the players have 17.1% to 20.6%. In the final commit it is
+out 21.1%, and 19.2% in the last commit, whose count of the run time is right. In a check of 96 rounds, nine
+tenths of that time lay in the first 15 s of a round. A bot dies with the knife out in 0.0% to 0.1% of its deaths
+(the players 2.8% to 4.2%). With the players' own profiles in the demo arena the bots of the final commit have
+24.2%: over the players. The knife stays out for a whole run once it is out, and the count of the profile holds
+only the run time.
 
-**G1 is not lower than the base by more than the noise of 8 seeds:** 71.0% against 71.6%, 0.7 points lower by seed
-with an error of 2.5. But the way there is not flat. After the steps 1 to 4 (the feet) G1 was 75.3%, 3.6 points
-over the base (error 1.3, lower in 1 seed of 8). After the steps 5 and 6 it was 69.3%, and 70.6% and 71.0% in the
-two commits after. The arena has no sniper rifle, so the step that these runs see is the knife. A check of two
-maps (96 rounds, de_dust2 and de_nuke, seeds 1 and 2) found 4 deaths within 2 s after the knife went away, of
-about 260, with the first rule of the knife and with the stricter one: the bots are not shot at the draw. The
-cause of the difference is not found. It can be the noise of 8 seeds (section 8), and it can be the knife: a bot
-with the knife runs at 250 units a second and a bot with an AK-47 at 221, so the knife changes when the bots of a
-team arrive.
+**G1 is not lower.** Over 16 seeds (section 5.1) the last commit wins 72.7% of 1,536 rounds and the base 70.8%:
+1.8 points higher by seed, with an error of 1.1, and lower in 5 seeds of 16. The final commit of section 5, which
+differs from it only in the count of the run time, wins 70.5%: 0.3 points lower than the base, with an error of
+1.6. So the two ends of one behaviour lie 2.2 points apart, and neither is a clear change of G1.
 
-**G2** is 55.2% before and after (the target is 39% to 54%). **G3** did not move. **G5** is no higher.
+**The noise is larger than the error by seed tells.** On the seeds 1 to 8 the states of this branch won 75.3%,
+69.3%, 70.6%, 71.0%, 72.0% (the control) and 75.3% (the last commit), and the base 71.6%. The last commit and the
+final commit have the same rules, and they are 4.3 points apart on these seeds and equal (70.1%) on the seeds 9 to
+16. A small change of the code plays other rounds from the same seeds. So no step of this branch shows a gain or
+a loss of G1 that these runs can hold: not the 3.6 points over the base after the steps 1 to 4, and not the 6
+points under that after the steps 5 and 6.
+
+**What the knife costs.** The arena has no sniper rifle, so of the steps 5 and 6 these runs see the knife only.
+With `knifeRun` 0 the final commit wins 71.2% of the 16 seeds, and with the knife 70.5%: 0.7 points lower by seed,
+with an error of 1.4. That is inside the noise. A check of two maps (96 rounds, de_dust2 and de_nuke, seeds 1 and
+2) found 4 deaths within 2 s after the knife went away, of about 260, with the first rule of the knife and with
+the stricter one: the bots are not shot at the draw.
+
+**G2** is 55.2% before and after (the target is 39% to 54%; the final commit). **G3** did not move. **G5** is no
+higher.
 
 ## 8. Not measured, and open
 
@@ -230,8 +287,9 @@ team arrive.
   themselves (p10 to p90) needs these counts in `profile.js feetOf` of csbih-player, for each player.
 - **No number of the players** for the feet in a reload and for the hit of a shooter that the player does not
   see: a recording has no reload and no hit taken.
-- **G1 has 8 seeds.** The record of 2026-11-13 says that a difference under 5 points needs 16 seeds or more for
-  each side.
+- **The commits between the base and the final one have 8 seeds each.** The record of 2026-11-13 says that a
+  difference under 5 points needs 16 seeds or more for each side. Only the base, the final commit, the control
+  with no knife and the last commit have 16. The last commit has no run of G2 and none in the demo arena.
 - **Shot at.** A bot reads "shot at" from the sound of a shot of the enemy in its sight. A bullet that passes it
   from an enemy that it does not see gives no sign: the frame has no such event. That needs a field of the frame
   (spec 02) and a rule in `senses.js`.
