@@ -125,9 +125,10 @@ teammate or an enemy, or a pace about one place), its place, and how long the fe
 docs/measures/2026-12-02-stuck.md has the table before and after the fixes of that day.
 
 On 2026-12-02 the bots know less of an enemy that they do not see (docs/measures/2026-12-02-knowledge.md): a team
-holds rough calls, a heard place has no exact height, the crosshair that waits for an enemy holds near the place
-where it comes out, a second sight takes a short reaction, and the death of a teammate gives one record that the
-teammates act on. G1 went from 71.6% to 70.6% of 768 rounds (the error of the difference is 2.1), and G2 from
+holds rough calls, a heard place has no exact height, a second sight takes a short reaction, and the death of a
+teammate gives one record that the teammates act on. That day the crosshair that waits for an enemy also held
+near the place where it comes out, not on it; the owner ruled this out on 2026-12-03 and the change went back
+(docs/measures/2026-12-03-rulings.md). G1 went from 71.6% to 70.6% of 768 rounds (the error of the difference is 2.1), and G2 from
 55.2% to 51.6% of 384 rounds (error 3.7). Seven new blindfold tests hold G6. In G7 the crosshair error at the
 first sight moved away from the players: 7.6 to 8.2 degrees in the middle, the players 4.6. `tools/arena.js --aim`
 prints these measures of the bots, and each run prints the share of the calm time in which the view of a kind lies

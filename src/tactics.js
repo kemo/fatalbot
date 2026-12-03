@@ -628,11 +628,11 @@ function deathTask(c, death) {
   const point = team.where(death, time);
   if (me.health < HURT) {
     const spot = coverFrom(c, point);
-    if (spot) return { kind: 'cover', point: spot, watch: point, until: time + random(3, 8), knownAt: death.time };
+    if (spot) return { kind: 'cover', point: spot, watch: point, until: time + random(3, 8) };
   }
   // A trader with no way to the killer's place watches for it, as the others do.
-  if (death.traders?.includes(me.id) && reaches(c.brain.nav, me.origin, point)) return { kind: 'trade', point, watch: point, until: time + random(TRADE_SECONDS[0], TRADE_SECONDS[1]), knownAt: death.time };
-  return { kind: 'ambush', point: null, anchor: Boolean(c.post?.point), watch: point, until: time + random(DEATH_WATCH[0], DEATH_WATCH[1]), knownAt: death.time };
+  if (death.traders?.includes(me.id) && reaches(c.brain.nav, me.origin, point)) return { kind: 'trade', point, watch: point, until: time + random(TRADE_SECONDS[0], TRADE_SECONDS[1]) };
+  return { kind: 'ambush', point: null, anchor: Boolean(c.post?.point), watch: point, until: time + random(DEATH_WATCH[0], DEATH_WATCH[1]) };
 }
 
 /** A floor near the bot that the enemy at `threat` does not see, nearer to the bot than to the enemy; or null. */
@@ -702,16 +702,12 @@ function contactTask(c) {
   if (!task) {
     // Until the bot has taken the death in (its reaction time), the call of the killer starts no task either.
     const contact = contactOf(c, !Number.isFinite(s.death?.reactAt ?? Infinity));
-    if (contact) {
-      task = chooseTask(c, contact);
-      // When the bot learned of this enemy: an older sign gives a wider hold (watch.js holdOf).
-      task.knownAt = contact.at;
-    }
+    if (contact) task = chooseTask(c, contact);
   }
   s.task = task ?? null;
   if (!task || task.kind === 'pass') return null;
   const eye = eyeOf(me);
-  const aim = approachPoint(c, eye, task.watch, time - task.knownAt);
+  const aim = approachPoint(c, eye, task.watch);
   const look = aim ? toward(eye, aim) : null;
   // A player that waits for an enemy does not stand on one floor: it steps between the floors about its place,
   // with its view where the enemy comes into sight. With the enemy about to come, it plants its feet.

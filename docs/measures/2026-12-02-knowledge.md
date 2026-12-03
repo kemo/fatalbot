@@ -1,5 +1,9 @@
 # 2026-12-02: what a bot knows of an enemy that it does not see
 
+**Note of 2026-12-03.** The owner ruled the pre-aim offset out ("2 remove"). The commit `056541b` is reverted on
+the branch `brain-2026-12-02`. The numbers of this record are as they were measured, with the offset. The record
+docs/measures/2026-12-03-rulings.md has the tree without it.
+
 Date: 2026-12-02 (the runs ended in the night to 2026-12-03). Branch `knowledge-2026-12-02`, base `f1e2b6a`.
 The game core is csbih-player at `efa50be`.
 

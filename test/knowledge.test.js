@@ -4,8 +4,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createBrain } from '../src/brain.js';
-import { eyeOf, flat, hypot, toward, turn, yawTo } from '../src/geometry.js';
-import { approachPoint, noiseAim } from '../src/watch.js';
+import { flat, turn, yawTo } from '../src/geometry.js';
+import { noiseAim } from '../src/watch.js';
 import { dangerOf } from '../src/walk.js';
 import { findPath, nearestNode } from '../src/nav.js';
 import { placesOf } from '../src/places.js';
@@ -131,31 +131,6 @@ test('a hit by a shooter behind a wall, with no way to it, turns the view to the
     assert.ok(Math.abs(commands[199].yaw) < 60, `seed ${seed}: the view came round to the side of the hit (yaw ${commands[199].yaw.toFixed(0)})`);
     assert.ok(commands.every((c) => !c.attack), `seed ${seed}: no shot at the wall`);
   }
-});
-
-test('the crosshair that waits for an enemy holds near the place where it comes out, not on it, and wider for an older sign', () => {
-  // The enemy's place lies behind the wall: the way to it goes round the wall's end, and the eye sees a part of it.
-  const point = [WALL_X + 200, 0, 36];
-  const off = (seed, stale) => {
-    const brain = walled(seed, [1]);
-    run(brain, 1, 2, () => [player(1, 'T', [100, 0, 36], { own: true }), player(9, 'CT', [-800, 800, 36])]);
-    const { c, s } = brain.bots.get(1);
-    const eye = eyeOf(c.me);
-    const held = approachPoint(c, eye, point, stale);
-    const exact = [...s.approach.values()][0].aim;
-    assert.ok(held && exact, 'the graph gives a place where the enemy comes into sight');
-    assert.deepEqual(approachPoint(c, eye, point, stale + 5), held, 'one hold has one point');
-    const [a, b] = [toward(eye, held), toward(eye, exact)];
-    return hypot(turn(a.yaw - b.yaw), a.pitch - b.pitch);
-  };
-  const seeds = Array.from({ length: 40 }, (_, i) => i + 1);
-  const fresh = seeds.map((seed) => off(seed, 0));
-  const old = seeds.map((seed) => off(seed, 8));
-  const mean = (list) => list.reduce((n, v) => n + v, 0) / list.length;
-  assert.ok(fresh.every((d) => d > 0.01), 'never the exact place');
-  assert.ok(fresh.every((d) => d < 6), `near it (${Math.max(...fresh).toFixed(1)} degrees at most)`);
-  assert.ok(mean(fresh) > 0.6 && mean(fresh) < 2.5, `about a degree off (${mean(fresh).toFixed(2)})`);
-  assert.ok(mean(old) > mean(fresh) * 1.8, `wider for a sign of 8 s (${mean(old).toFixed(2)} against ${mean(fresh).toFixed(2)})`);
 });
 
 test('an enemy that comes back into sight within a second gets a short new reaction: a part of the first one, never none', () => {

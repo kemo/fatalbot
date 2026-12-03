@@ -130,9 +130,10 @@ they mean are in `docs/measures/2026-12-02-knowledge.md`.
   built: the delay of a call, its count and its kind, and the pressure of a site.
 - **E4, in part.** A heard place has no exact height, and its miss grows after the last sound. No view goes to a
   hidden place itself.
-- **E1 and E8, in part.** The crosshair that waits for a known enemy holds near the place where it comes into
-  sight, not on it. An enemy that comes back into sight within a second takes a short new reaction. The view on a
-  way (E1) is not changed.
+- **E1 and E8, in part.** An enemy that comes back into sight within a second takes a short new reaction. The
+  view on a way (E1) is not changed. The crosshair that waits for a known enemy held near the place where it
+  comes into sight, not on it (`056541b`): the owner ruled this out on 2026-12-03, and the commit is reverted
+  (section 1h).
 - **D1, in part.** The death of a teammate gives the team the place of death and one call of where the killer
   stood. The nearest free teammates go for the trade (two Ts, one CT), the others within reach turn and watch,
   and a way keeps off the place of death for 10 s. `Team.deathsAt` has a reader. Not built: the pairs, the entry
@@ -816,9 +817,10 @@ G1 with the grenades not under G1 without.
 - Sniper: 16 to 25% against 12.2%. The bot is too good.
 - Shots 9 to 12 of a burst: 13.5 to 21.6 units under the head against 33.8. The bot holds a long spray too well.
 - The view that follows an enemy behind a corner ("the aimbot is obvious", owner, 2026-11-13) is not changed and
-  has no measure. **Changed in part** on 2026-12-02: that view holds near the place where the enemy comes out, not
-  on it (`watch.js holdOf`), an enemy that comes back takes a short reaction, and the arena measures the view on a
-  hidden enemy (4.4% of the calm time within 3 degrees of its head before, 4.1% after; the recorded players 3.7%).
+  has no measure. **Changed in part** on 2026-12-02: an enemy that comes back takes a short reaction, and the
+  arena measures the view on a hidden enemy (4.4% of the calm time within 3 degrees of its head before, 4.1%
+  after; the recorded players 3.7%). The hold near the place where the enemy comes out (`watch.js holdOf`) went
+  back on 2026-12-03 by the owner's ruling.
 
 ### E9. The spread of skill, and a difficulty
 
