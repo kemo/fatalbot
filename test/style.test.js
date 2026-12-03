@@ -2,7 +2,7 @@
 // a stand out of a duck, for a body that the game moves and for the same body played back from a recording.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { gauge } from '../hosts/csbih/arena.js';
+import { body, gauge, scopeLines } from '../hosts/csbih/arena.js';
 import { csbihMissing, loadCore, loadLevel } from '../hosts/csbih/load.js';
 
 const skip = csbihMissing('de_dust2') ?? false;
@@ -103,4 +103,35 @@ test('the body in a fight: a step in a rest between two shots, the duck, the rel
   assert.ok(m.reloadFight > 0.5 && m.reloadFightMoving > 0.3 && m.reloadFightMoving < m.reloadFight, `a reload of ${m.reloadFight.toFixed(2)} s, ${m.reloadFightMoving.toFixed(2)} s of it on the move`);
   assert.ok(Math.abs(m.knife - 2) < 0.05, `the knife out for ${m.knife.toFixed(2)} s`);
   assert.ok(Math.abs(m.handSeconds - TICKS * world.tickSeconds) < 0.05);
+});
+
+test('the scope of a sniper rifle at a shot: the game takes the scope off at the shot, and the gauge still counts it', { skip }, () => {
+  // An AWP and an enemy 450 units ahead. A shot 0.5 s after the scope goes up kills the enemy. A second shot comes
+  // with the trigger held, in the tick in which the bolt brings the scope back. Then the scope goes off (two
+  // presses), and a third shot leaves without it.
+  const HANDS = (tick) => ({ attack2: tick === 100 || tick === 500 || tick === 540, attack: tick === 150 || (tick >= 280 && tick < 300) || tick === 700 });
+  let tick = 0;
+  // The view goes to the middle of the enemy's body: the floor is not level.
+  const pitchTo = (w, me) => {
+    const [a, b] = [me.body.origin, w.players.get(2)?.body.origin ?? me.body.origin];
+    return (-Math.atan2(b[2] - a[2] - me.body.eye, Math.hypot(b[0] - a[0], b[1] - a[1]) || 1) * 180) / Math.PI;
+  };
+  const { world, yaw } = worldOf({ command: (w, me) => ({ forward: 0, side: 0, jump: false, duck: false, ...HANDS(tick++), yaw: me.yaw, pitch: pitchTo(w, me) }) }, { weapon: 'awp', weapons: ['knife'] });
+  world.bodyOf = body;
+  const me = world.players.get(1);
+  const ahead = [me.body.origin[0] + Math.cos((yaw * Math.PI) / 180) * 450, me.body.origin[1] + Math.sin((yaw * Math.PI) / 180) * 450, me.body.origin[2]];
+  world.addPlayer({ id: 2, team: 'CT', origin: ahead, yaw: 0, controller: { command: (w, p) => ({ forward: 0, side: 0, yaw: p.yaw, pitch: 0 }) } });
+  const levels = [];
+  const m = measured(world, (w, p, t) => {
+    if (t === 149 || t === 150 || t === 699) levels.push(p.zoom);
+  });
+  assert.deepEqual(levels, [1, 0, 0], 'the scope is up before the first shot, and the world shows none after it');
+  assert.deepEqual(m.scopedShots, [0, 1, 0, 0], 'the first shot left through the scope, at an enemy 450 units away');
+  assert.deepEqual(m.scopedOn, [0, 1, 0, 0], 'with the crosshair on its body');
+  assert.deepEqual(m.scopedKills, [0, 1, 0, 0]);
+  assert.deepEqual(m.blindShots, [1, 1], 'the second shot through the scope and the third without it, with no enemy left');
+  // 0.5 s in the scope before the first shot. The second shot has no target, so its time is not counted.
+  assert.deepEqual(m.scopeTimes, [0, 0, 0, 0, 1]);
+  assert.equal(m.sniperKillsNoShot, 0);
+  assert.match(scopeLines('x', m).join(' '), /with the scope 0 \/ 1 \/ 0 \/ 0; without it 0 \/ 0 \/ 0 \/ 0; with no enemy in a clear line 1 with the scope and 1 without/);
 });

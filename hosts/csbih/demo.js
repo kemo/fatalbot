@@ -9,6 +9,14 @@ import { body, gauge } from './arena.js';
 
 // A round goes on this long past its clock (a planted bomb), then counts as not ended.
 const PAST_CLOCK = 60;
+// The scope of a recorded player at a shot is read this long before it (s): the recording takes the scope of a
+// bolt-action rifle off at the time of the shot itself. A scope that was up within ZOOM_KEPT seconds before the
+// shot counts as up: a recording can show the weapon that a player takes after a shot a moment before the shot,
+// and that row takes the scope off (14 of 872 sniper shots in 16 demos, docs/measures/2026-12-03-rulings.md).
+const ZOOM_BEFORE = 0.03;
+const ZOOM_KEPT = 0.4;
+// The scope of the players of a recording (zoom.js zoomTimeline: from the sound of the scope), made once.
+const zoomsOf = new WeakMap();
 
 /**
  * Plays `round` (one of demoRounds(timeline)) with fatalbot as `side`. `profiles` are the demo's players by entity
@@ -76,7 +84,28 @@ export function playDemoRound({ core, level, timeline, round, side, seed = 1, pr
   // The other side counts apart while it is its recording ('rails': the players themselves) and once it plays on
   // as the reference bot ('standin').
   const kindNow = (id) => (kind.get(id) === 'fatal' ? 'fatal' : world.players.get(id)?.controller?.rails ? 'rails' : 'standin');
-  const g = gauge(core, world, kindNow, ['fatal', 'rails', 'standin'], aimStats);
+  // The world holds no scope for a player on its recording. The recording does.
+  if (core.zoom && !zoomsOf.has(timeline)) zoomsOf.set(timeline, core.zoom.zoomTimeline(timeline));
+  const zooms = zoomsOf.get(timeline) ?? null;
+  const zoomOf = (p) => {
+    if (!zooms || !p.controller?.rails) return null;
+    const t = round.t0 + world.time - rails.offset - ZOOM_BEFORE;
+    let level = 0;
+    let since = t;
+    // The last level over 0, and when the scope went off after it.
+    let kept = 0;
+    let off = -Infinity;
+    for (const [at, value] of zooms.get(p.id) ?? []) {
+      if (at > t) break;
+      if (value > 0 && level === 0) since = at;
+      if (value > 0) kept = value;
+      else if (level > 0) off = at;
+      level = value;
+    }
+    if (level === 0 && kept > 0 && t - off <= ZOOM_KEPT) level = kept;
+    return { level, since: since - round.t0 + rails.offset };
+  };
+  const g = gauge(core, world, kindNow, ['fatal', 'rails', 'standin'], aimStats, { zoomOf });
   for (const p of world.players.values()) g.time(p);
   const timed = new Set([...world.players.values()].map((p) => p.controller));
   let result = null;

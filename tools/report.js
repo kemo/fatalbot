@@ -1,7 +1,7 @@
 // The report of a set of arena matches: the gates of spec 01, section 4, and the spells. tools/arena.js prints it
 // for its own matches, tools/sum.js for the matches of several runs.
 
-import { aimLine, bodyLine, feetLine, hiddenLine, measureLine, sightLine, standLines, styleLine, summarize, turnLines } from '../hosts/csbih/arena.js';
+import { aimLine, bodyLine, feetLine, hiddenLine, measureLine, scopeLines, sightLine, standLines, styleLine, summarize, turnLines } from '../hosts/csbih/arena.js';
 
 const pct = (n, of) => (of ? `${((n / of) * 100).toFixed(1)}%` : '-');
 
@@ -22,6 +22,7 @@ export function report(matches, { two = true, spells = 0, stands = 0, aim = fals
   for (const [kind, m] of Object.entries(s.measure)) lines.push(styleLine(kind, m));
   for (const [kind, m] of Object.entries(s.measure)) lines.push(hiddenLine(kind, m));
   for (const [kind, m] of Object.entries(s.measure)) lines.push(bodyLine(kind, m));
+  for (const [kind, m] of Object.entries(s.measure)) lines.push(...scopeLines(kind, m));
   if (aim) {
     const byKind = {};
     for (const m of matches) for (const [kind, list] of Object.entries(m.aim ?? {})) (byKind[kind] ??= []).push(...list);

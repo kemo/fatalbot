@@ -87,6 +87,15 @@ const blank = () => ({
   // The hand: the seconds with the knife out (no knife round), the deaths with it out, and of the runs out of a
   // fight of a player that carries a sniper rifle, the seconds with that rifle in the hand.
   handSeconds: 0, knife: 0, deathsKnife: 0, sniperRuns: 0, sniperRunsInHand: 0,
+  // The same runs in the first EARLY seconds of a round.
+  sniperRunsEarly: 0, sniperRunsInHandEarly: 0,
+  // The scope of a sniper rifle (scopeLine), by the distance to the target of the shot (the bands of SCOPE_BANDS):
+  // the shots with the scope and without it, those of them with the crosshair on the body, the kills, and the
+  // shots that follow the shot before of the same rifle within ROW seconds.
+  scopedShots: [0, 0, 0, 0], bareShots: [0, 0, 0, 0], scopedOn: [0, 0, 0, 0], bareOn: [0, 0, 0, 0], scopedKills: [0, 0, 0, 0], bareKills: [0, 0, 0, 0], rowShots: [0, 0, 0, 0],
+  // The shots with no enemy in a clear line (with the scope, without it), the seconds in the scope before a shot
+  // past the near band (the bins of SCOPE_TIMES), and the kills with a sniper rifle that no shot was found for.
+  blindShots: [0, 0], scopeTimes: [0, 0, 0, 0, 0], sniperKillsNoShot: 0,
   // The kills with a gun, and those with a shot to the head: the share of the players has no knife and no grenade.
   gunKills: 0, gunHeads: 0,
   // The rounds that the kind played as the Ts, and those with a plant (summarize).
@@ -155,14 +164,30 @@ const STEP_FIGHT = 0.2;
 // A run: over this speed (units a second).
 const RUN_SPEED = 150;
 const SNIPERS = new Set(['awp', 'scout', 'g3sg1', 'sg550']);
+// The scope (scopeLine). The distance from a shooter to the target of its shot is near under the first of these
+// limits and far over the second (units).
+export const SCOPE_BANDS = [300, 600, 1200];
+// The seconds in the scope before a shot: under each of these, and longer.
+const SCOPE_TIMES = [0.05, 0.1, 0.2, 0.4];
+// The crosshair is on the enemy when the view passes this near the middle line of its body (units: half a body).
+const ON_BODY = 16;
+// A side of a body for a line of sight to it: this far from its middle line (units).
+const BODY_SIDE = 12;
+// A kill with a sniper rifle belongs to the last shot of its killer with one, when that shot is this fresh (s): a
+// recording gives the shot and the kill their own times.
+const KILL_AFTER = 0.3;
+// A shot this soon after the shot before of the same rifle is one of a row, not an aimed shot (s).
+const ROW = 0.6;
 // The tracks of the aim measure: a sample this often (20 a second, as a good demo).
 const AIM_TICKS = 5;
 
 /**
  * The measures of a world by kind of bot. `kindOf(id)` names the kind of a player. Call `events(list)` with the
  * events of each step, `sample(live)` after each step, and `time(player)` once a controller is set.
+ * `zoomOf(player)` gives the scope of a player whose `zoom` the world does not hold (a recording): {level, since},
+ * or null for the world's own.
  */
-export function gauge(core, world, kindOf, names, aimStats = null) {
+export function gauge(core, world, kindOf, names, aimStats = null, { zoomOf = null } = {}) {
   const { HULL_POINT, newTrace, traceBox } = core.hull;
   const tr = newTrace();
   const measure = Object.fromEntries(names.map((n) => [n, blank()]));
@@ -286,6 +311,105 @@ export function gauge(core, world, kindOf, names, aimStats = null) {
       }
     }
   };
+  /**
+   * The view of a shooter against the body of `q`: the distance between the two players, and how near the view
+   * passes the middle line of the body, from the feet to the top of the head (units; Infinity behind the shooter).
+   */
+  const aimAt = (eye, forward, from, q) => {
+    const o = q.body.origin;
+    const [low, high] = q.body.ducked ? [-18, 18] : [-36, 30];
+    let miss = Infinity;
+    for (let k = 0; k <= 8; k++) {
+      const d = [o[0] - eye[0], o[1] - eye[1], o[2] + low + ((high - low) * k) / 8 - eye[2]];
+      const along = d[0] * forward[0] + d[1] * forward[1] + d[2] * forward[2];
+      if (along > 0) miss = Math.min(miss, Math.hypot(d[0] - forward[0] * along, d[1] - forward[1] * along, d[2] - forward[2] * along));
+    }
+    return { distance: Math.hypot(o[0] - from[0], o[1] - from[1], o[2] - from[2]), miss };
+  };
+  /** The band of SCOPE_BANDS of a distance. */
+  const bandOf = (distance) => SCOPE_BANDS.filter((limit) => distance >= limit).length;
+  /** Counts a shot of a sniper rifle into the measures of its kind, or takes it out again (`sign` -1). */
+  const scopeCount = (shot, sign) => {
+    const m = shot.m;
+    if (shot.band === null) {
+      m.blindShots[shot.scoped ? 0 : 1] += sign;
+      return;
+    }
+    const k = shot.scoped ? 'scoped' : 'bare';
+    m[`${k}Shots`][shot.band] += sign;
+    if (shot.on) m[`${k}On`][shot.band] += sign;
+    if (shot.row) m.rowShots[shot.band] += sign;
+    if (shot.scoped && shot.band > 0) m.scopeTimes[SCOPE_TIMES.filter((limit) => shot.inScope >= limit).length] += sign;
+  };
+  /** Sets the target of a shot: its band and whether the crosshair was on the body. */
+  const aimShot = (shot, q) => {
+    const a = aimAt(shot.eye, shot.forward, shot.from, q);
+    shot.band = bandOf(a.distance);
+    shot.on = a.miss <= ON_BODY;
+  };
+  /** A kill of a shot: the victim is the target of the shot, and the kill counts in the band of its distance. */
+  const killOf = (shot, victim) => {
+    if (!shot.killed) {
+      scopeCount(shot, -1);
+      aimShot(shot, victim);
+      scopeCount(shot, 1);
+      shot.killed = true;
+    }
+    const o = victim.body.origin;
+    shot.m[shot.scoped ? 'scopedKills' : 'bareKills'][bandOf(Math.hypot(o[0] - shot.from[0], o[1] - shot.from[1], o[2] - shot.from[2]))]++;
+  };
+  /** The kills with a sniper rifle that wait for their shot (sniperKill): those too old have none. */
+  const staleKills = (w) => {
+    for (const k of w.sniperKills ?? []) if (world.time - k.at > KILL_AFTER) k.m.sniperKillsNoShot++;
+    w.sniperKills = (w.sniperKills ?? []).filter((k) => world.time - k.at <= KILL_AFTER);
+  };
+  /**
+   * A shot of a sniper rifle. Its target is the victim of its kill, else the enemy in a clear line that the view
+   * passes nearest. The game tells the kill of a shot before the shot itself; a recording gives each its own time.
+   */
+  const sniperShot = (m, w, p, weapon) => {
+    const o = p.body.origin;
+    const eye = [o[0], o[1], o[2] + p.body.eye];
+    const yaw = (p.yaw * Math.PI) / 180;
+    const pitch = (p.pitch * Math.PI) / 180;
+    const forward = [Math.cos(pitch) * Math.cos(yaw), Math.cos(pitch) * Math.sin(yaw), -Math.sin(pitch)];
+    // The game takes the scope of a bolt-action rifle off at the shot and keeps its level for the bolt
+    // (combat.js fire): the level after the step says nothing. A scope that came back in the tick of the shot
+    // was up for no time.
+    const own = zoomOf?.(p) ?? null;
+    const resumed = (p.guns?.get(weapon)?.resumeZoom ?? 0) > 0;
+    const scoped = own ? own.level > 0 : (p.zoom ?? 0) > 0 || resumed;
+    const since = own ? own.since : (w.zoom ?? 0) > 0 ? w.zoomAt : world.time;
+    const last = w.sniperShot;
+    const shot = { m, at: world.time, eye, forward, from: [...o], scoped, inScope: scoped ? Math.max(0, world.time - since) : 0, row: Boolean(last && last.weapon === weapon && world.time - last.at < ROW), weapon, band: null, on: false, killed: false };
+    let best = null;
+    let least = Infinity;
+    for (const q of world.players.values()) {
+      if (!q.alive || q.team === p.team || (q.team !== 'T' && q.team !== 'CT')) continue;
+      const qo = q.body.origin;
+      // A clear line to the head, to the middle of the body, or to one of its two sides.
+      const flat = Math.hypot(qo[0] - eye[0], qo[1] - eye[1]) || 1;
+      const side = [(-(qo[1] - eye[1]) / flat) * BODY_SIDE, ((qo[0] - eye[0]) / flat) * BODY_SIDE];
+      const points = [[qo[0], qo[1], qo[2] + q.body.eye], qo, [qo[0] + side[0], qo[1] + side[1], qo[2]], [qo[0] - side[0], qo[1] - side[1], qo[2]]];
+      if (!points.some((point) => (traceBox(world.level, HULL_POINT, eye, point, tr), tr.fraction >= 1))) continue;
+      const { miss } = aimAt(eye, forward, o, q);
+      if (miss < least) [best, least] = [q, miss];
+    }
+    if (best) aimShot(shot, best);
+    scopeCount(shot, 1);
+    w.sniperShot = shot;
+    staleKills(w);
+    for (const k of w.sniperKills) killOf(shot, k.victim);
+    w.sniperKills = [];
+  };
+  /** A kill with a sniper rifle: it belongs to the fresh last shot of the killer, or it waits for the shot. */
+  const sniperKill = (killer, victim) => {
+    const w = of(killer.id);
+    const shot = w.sniperShot;
+    const m = measure[kindOf(killer.id)];
+    if (shot && world.time - shot.at <= KILL_AFTER) killOf(shot, victim);
+    else if (m) (w.sniperKills ??= []).push({ victim, at: world.time, m });
+  };
   /** The body and the hand of one living player at one tick (the rows of roadmap C3 that a world can tell). */
   const bodyTick = (m, w, p, live, fighting) => {
     if (!live) {
@@ -327,6 +451,10 @@ export function gauge(core, world, kindOf, names, aimStats = null) {
     if (!fighting && speed > RUN_SPEED && p.guns && [...p.guns.keys()].some((k) => SNIPERS.has(k))) {
       m.sniperRuns += dt;
       if (SNIPERS.has(p.weapon)) m.sniperRunsInHand += dt;
+      if (world.time - liveAt < EARLY) {
+        m.sniperRunsEarly += dt;
+        if (SNIPERS.has(p.weapon)) m.sniperRunsInHandEarly += dt;
+      }
     }
   };
   return {
@@ -339,6 +467,8 @@ export function gauge(core, world, kindOf, names, aimStats = null) {
         const m = measure[kindOf(p.id)];
         if (m) standOf(p, m, of(p.id), false, 0);
       }
+      // A kill with a sniper rifle that still waits for its shot has none.
+      for (const w of watch.values()) for (const k of w.sniperKills ?? []) k.m.sniperKillsNoShot++;
     },
     time(player) {
       const c = player.controller;
@@ -381,6 +511,7 @@ export function gauge(core, world, kindOf, names, aimStats = null) {
             else if (g === 'rifle') m.shotsRifle++;
             else if (g === 'pistol') m.shotsPistol++;
             if (moving) m.shotsMoving++;
+            if (SNIPERS.has(e.weapon)) sniperShot(m, ws, p, e.weapon);
             if (RIFLES.has(e.weapon)) {
               m.rifleShots++;
               if (moving) m.rifleShotsMoving++;
@@ -397,6 +528,11 @@ export function gauge(core, world, kindOf, names, aimStats = null) {
               }
             }
           }
+        } else if (e.type === 'zoom') {
+          // A press of the scope: a shot of the same step comes after it in the events.
+          const wz = of(e.player);
+          if (e.zoom > 0 && !((wz.zoom ?? 0) > 0)) wz.zoomAt = world.time;
+          wz.zoom = e.zoom;
         } else if (e.type === 'hurt') {
           const wh = of(e.player);
           const p = world.players.get(e.player);
@@ -431,6 +567,7 @@ export function gauge(core, world, kindOf, names, aimStats = null) {
               m.gunKills++;
               if (e.headshot) m.gunHeads++;
             }
+            if (SNIPERS.has(e.weapon) && victim.body) sniperKill(killer, victim);
           }
         }
       }
@@ -479,6 +616,10 @@ export function gauge(core, world, kindOf, names, aimStats = null) {
         if (!m) continue;
         const w = of(p.id);
         const fighting = live && p.alive && world.time - (w.gunAt ?? -Infinity) < FIGHT_MEMORY;
+        // The scope as the world holds it after this step, and since when it is up.
+        const zoom = p.zoom ?? 0;
+        if (zoom > 0 && !((w.zoom ?? 0) > 0)) w.zoomAt = world.time;
+        w.zoom = zoom;
         // A fight ends with its memory, with the round's live time, or with the death.
         if (w.inFight && !fighting) {
           m.fights++;
@@ -866,8 +1007,32 @@ export function bodyLine(kind, m) {
   const minutes = Math.max(1, m.alive / 60);
   const reload = m.reloadFight > 0 ? `${(m.reloadFightWay / m.reloadFight).toFixed(0)} units a second, ${pct(m.reloadFightMoving, m.reloadFight)} over ${SIDE_SPEED} (${m.reloadFight.toFixed(0)} s)` : 'none';
   const cold = m.coldHits ? `${(m.coldHitWay / m.coldHits).toFixed(0)} units in the second after (${m.coldHits} hits)` : 'none';
-  const sniper = m.sniperRuns > 0 ? `${pct(m.sniperRunsInHand, m.sniperRuns)} of ${m.sniperRuns.toFixed(0)} s` : 'no sniper rifle';
+  const late = m.sniperRuns - m.sniperRunsEarly;
+  const sniper = m.sniperRuns > 0 ? `${pct(m.sniperRunsInHand, m.sniperRuns)} of ${m.sniperRuns.toFixed(0)} s (in the first ${EARLY} s of a round ${pct(m.sniperRunsInHandEarly, m.sniperRunsEarly)} of ${m.sniperRunsEarly.toFixed(0)} s, later ${pct(m.sniperRunsInHand - m.sniperRunsInHandEarly, late)} of ${late.toFixed(0)} s)` : 'no sniper rifle';
   return `${kind.padEnd(8)} G9 body (a fight: ${FIGHT_MEMORY} s after an own shot of a gun): fights with side steps ${pct(m.fightsStep, m.fights)} of ${m.fights}; rests between own shots with a step ${pct(m.gapsStep, m.gaps)} of ${m.gaps}; side steps ${pct(m.fightSide, m.fightGround)} of the fight time; jumps a minute of fight time ${m.fightSeconds > 0 ? (m.fightJumps / (m.fightSeconds / 60)).toFixed(2) : '-'} (${m.fightJumps} jumps; in a fight ${pct(m.fightSeconds, m.handSeconds)} of the time); ducked ${pct(m.fightDuck, m.fightSeconds)} of the fight time, ${pct(m.duck, m.handSeconds)} of all; a reload in a fight: ${reload}; a hit at a stand out of a fight: ${cold}  |  the knife out ${pct(m.knife, m.handSeconds)} of the time, ${(m.knife / minutes).toFixed(1)} s a minute, deaths with it out ${pct(m.deathsKnife, m.deaths)} of ${m.deaths}; a run with the sniper rifle in the hand: ${sniper}`;
+}
+
+/**
+ * The lines of the scope of a kind: its shots and kills with a sniper rifle, with the scope and without it, by the
+ * distance to the target. Empty for a kind that fired no sniper rifle.
+ */
+export function scopeLines(kind, m) {
+  const sum = (list) => list.reduce((t, n) => t + n, 0);
+  const shots = sum(m.scopedShots) + sum(m.bareShots);
+  if (!shots && !sum(m.blindShots)) return [];
+  const row = (list) => list.join(' / ');
+  const far = (list) => list[2] + list[3];
+  const past = (list) => list[1] + list[2] + list[3];
+  const bareKills = sum(m.bareKills);
+  const times = m.scopeTimes.map((n, i) => `${i < SCOPE_TIMES.length ? `under ${SCOPE_TIMES[i]} s` : 'longer'} ${n}`).join(', ');
+  const pad = ''.padEnd(10);
+  return [
+    `${kind.padEnd(8)} G10 scope, the shots of a sniper rifle by the distance to their target (under ${SCOPE_BANDS[0]} / to ${SCOPE_BANDS[1]} / to ${SCOPE_BANDS[2]} / further, units): with the scope ${row(m.scopedShots)}; without it ${row(m.bareShots)}; with no enemy in a clear line ${m.blindShots[0]} with the scope and ${m.blindShots[1]} without`,
+    `${pad}kills with the scope ${row(m.scopedKills)}; without it ${row(m.bareKills)} (near ${pct(m.bareKills[0], bareKills)} of ${bareKills}); kills that no shot was found for ${m.sniperKillsNoShot}`,
+    `${pad}shots over ${SCOPE_BANDS[1]} units without the scope: ${pct(far(m.bareShots), far(m.bareShots) + far(m.scopedShots))} of ${far(m.bareShots) + far(m.scopedShots)}; over ${SCOPE_BANDS[0]} units: ${pct(past(m.bareShots), past(m.bareShots) + past(m.scopedShots))} of ${past(m.bareShots) + past(m.scopedShots)}`,
+    `${pad}the crosshair on the body at a shot over ${SCOPE_BANDS[1]} units: with the scope ${pct(far(m.scopedOn), far(m.scopedShots))}, without it ${pct(far(m.bareOn), far(m.bareShots))}; under ${SCOPE_BANDS[0]} units: ${pct(m.scopedOn[0], m.scopedShots[0])} and ${pct(m.bareOn[0], m.bareShots[0])}`,
+    `${pad}the seconds in the scope before a shot over ${SCOPE_BANDS[0]} units: ${times}; shots over ${SCOPE_BANDS[1]} units within ${ROW} s of the shot before: ${far(m.rowShots)}`,
+  ];
 }
 
 const quantile = (list, p) => {
