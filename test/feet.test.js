@@ -190,17 +190,17 @@ const SNIPER = { awp: { clip: 10, reserve: 30 }, usp: { clip: 12, reserve: 24 } 
 // bot that sees an enemy is not calm.
 const BEHIND = () => ({ enemy: player(2, 'CT', [-1250, 1200, 36]) });
 
-test('a bot with a sniper rifle runs with the knife, or with the pistol where an enemy may be near, and has the rifle back before its point', () => {
+test('a bot with a sniper rifle takes the knife as its profile has it, as with every gun, and has the rifle back before its point', () => {
   for (const seed of [1, 2, 3]) {
-    // Whatever its profile: the knife on a calm run from its spawn.
-    const calm = hands(brainOf(seed, { knifeRun: 0 }, LONG), [-1100, 0, 36], 200, BEHIND, 'awp', SNIPER);
-    assert.ok(calm.slice(5).every((w) => w === 'knife'), `seed ${seed}: the knife on a calm run`);
-    // Out of its own part of the map, 1000 units from its point: the pistol.
+    // No rule of its own for the rifle: a player of no knife runs with it from its spawn.
+    const none = hands(brainOf(seed, { knifeRun: 0 }, LONG), [-1100, 0, 36], 200, BEHIND, 'awp', SNIPER);
+    assert.ok(none.every((w) => w === 'awp'), `seed ${seed}: a player of no knife runs with the rifle`);
+    // The middle player takes the knife on a long calm run.
+    const calm = hands(brainOf(seed, {}, LONG), [-1100, 0, 36], 200, BEHIND, 'awp', SNIPER);
+    assert.ok(calm.slice(10).every((w) => w === 'knife'), `seed ${seed}: the knife on a calm run, by the profile`);
+    // Out of its own part of the map the rifle stays in the hand: no knife there, and no pistol.
     const there = hands(brainOf(seed, {}, LONG), [500, 900, 36], 200, BEHIND, 'awp', SNIPER);
-    assert.ok(there.slice(5).every((w) => w === 'usp'), `seed ${seed}: the pistol out of its own part of the map (${there[100]})`);
-    // With no pistol there, the rifle stays.
-    const bare = hands(brainOf(seed, {}, LONG), [500, 900, 36], 200, BEHIND, 'awp', { awp: SNIPER.awp });
-    assert.ok(bare.every((w) => w === 'awp'), `seed ${seed}: the rifle with no pistol to take`);
+    assert.ok(there.every((w) => w === 'awp'), `seed ${seed}: the rifle out of its own part of the map (${there[100]})`);
     // 350 units before its point with the knife in the hand: the rifle, whose draw takes 1.45 s.
     const close = hands(brainOf(seed, {}, LONG), [600, 0, 36], 100, BEHIND, 'knife', SNIPER);
     assert.ok(close.slice(5).every((w) => w === 'awp'), `seed ${seed}: the rifle is back before the point`);
@@ -209,7 +209,7 @@ test('a bot with a sniper rifle runs with the knife, or with the pistol where an
 
 test('a sniper that meets an enemy near with the pistol in its hand fights with the pistol; far away it takes the rifle', () => {
   for (const seed of [1, 2, 3]) {
-    // The enemy comes into the sight of the bot at 1 s. Until then the bot runs with the pistol, out of its own part of the map.
+    // The enemy comes into the sight of the bot at 1 s. Until then the bot has the pistol in the hand, as after a fight with it.
     const meet = (distance) => {
       const brain = brainOf(seed, {}, LONG);
       const asked = [];
@@ -223,9 +223,11 @@ test('a sniper that meets an enemy near with the pistol in its hand fights with 
         brain.frame(frameAt(tick, [me, player(2, 'CT', at)]));
         const cmd = brain.think(1);
         yaw = cmd.yaw;
-        if (cmd.weapon) {
+        // Until the fight starts the test holds the pistol in the bot's hand, as in the 2 s after a fight with it:
+        // out of a fight the brain takes the rifle back.
+        if (cmd.weapon && brain.bots.get(1).s.target) {
           weapon = cmd.weapon;
-          if (tick >= 100) asked.push(cmd.weapon);
+          asked.push(cmd.weapon);
         }
         fired ||= cmd.attack && weapon === 'usp';
       }

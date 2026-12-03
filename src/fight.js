@@ -76,8 +76,8 @@ export function startFight(c) {
   s.crouch = random() < skill.duckInFight;
   s.strafeTurn = 0;
   s.taps = undefined;
-  // A sniper that meets an enemy near with the pistol in the hand (walk.js runHand) fights with the pistol: the
-  // draw of the rifle takes longer than that fight.
+  // A sniper that meets an enemy near with the pistol in the hand fights with the pistol: the draw of the rifle
+  // takes longer than that fight.
   const t = s.target;
   s.keepPistol = isPistol(me.weapon) && isSniper(bestGun(own)) && hypot(t.origin[0] - me.origin[0], t.origin[1] - me.origin[1]) < PISTOL_NEAR ? me.weapon : null;
   s.stepOut = random(STEP_OUT[0], STEP_OUT[1]);

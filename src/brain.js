@@ -281,8 +281,7 @@ function command(c) {
     }
     if (me.weapon === 'c4' && goal.kind !== 'plant') cmd.weapon = bestGun(own);
     // The pistol of a fight goes back for the rifle once it is quiet.
-    // On a run with a sniper rifle the walk holds the pistol (walk.js runHand).
-    else if (isPistol(me.weapon) && bestGun(own) !== me.weapon && time - s.seenAt > RIFLE_BACK && !(s.pistolTick >= c.tick - 1)) cmd.weapon = bestGun(own);
+    else if (isPistol(me.weapon) && bestGun(own) !== me.weapon && time - s.seenAt > RIFLE_BACK) cmd.weapon = bestGun(own);
   }
   // The scope comes off once the fight has no sight: a player does not walk about through it. The bolt brings the
   // scope back after a shot (fight.js countShots), so the key waits for the bolt. From the first level the key goes

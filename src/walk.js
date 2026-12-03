@@ -6,7 +6,7 @@ import { PI, RAD, abs, atan2, cos, hypot, max, min, sign, sin } from './geometry
 import { JUMP, LADDER, WALK, findPath, navParts, nearestNode, nodePoint, searchFree, waysTo } from './nav.js';
 import { lookAt } from './aim.js';
 import { restLook } from './watch.js';
-import { WEAPONS, bestGun, drawOf, isPistol, isSniper, maxSpeedOf } from './weapons.js';
+import { WEAPONS, bestGun, drawOf, maxSpeedOf } from './weapons.js';
 import { runsOf } from './sites.js';
 import { hop } from './moves.js';
 import { placesOf } from './places.js';
@@ -67,10 +67,6 @@ const FIGHT_ROOM = 150;
 const KNIFE_LEAST = 250;
 // No knife for this long (s) after a sign of an enemy near (brain.js `s.threatAt`).
 const KNIFE_CALM = 8;
-// A sniper rifle is slow in the hand (the AWP runs at 210) and slow to draw (1.45 s). On each run with more than
-// SNIPER_LEAST units to the place where the rifle must be back, the bot takes the knife; with a sign of an enemy
-// near, or out of its own part of the map, the pistol.
-const SNIPER_LEAST = 100;
 // The knife is for the bot's own part of the map only: where the run from the enemy's spawn is longer than the
 // run from the bot's own by CONTACT_ROOM units and two draws of the gun at a run (975 units for a rifle). Both
 // teams leave their spawns at the same time, so nearer to the middle an enemy can come into sight before the gun
@@ -262,10 +258,8 @@ function keysAlong(cmd, x, y) {
  * when the profile owes it (KNIFE_OWED) and nothing speaks against it: a sign of an enemy near in the last
  * KNIFE_CALM seconds, a place out of the bot's own part of the map, a clip to fill, or a point too near. It goes away when one of
  * these comes true: the gun is back before the bot can meet an enemy. `s.knifeTick` tells the brain that the walk
- * holds the knife in this tick.
- *
- * A bot with a sniper rifle never runs far with it in the hand, whatever its profile: the knife on a calm run,
- * the pistol where an enemy may be near (`s.pistolTick` tells the brain), the rifle back before the point.
+ * holds the knife in this tick. A sniper rifle has no rule of its own: its long draw brings it back sooner
+ * (587 units before the point for an AWP).
  */
 function runHand(c, cmd, left, node) {
   const { me, own, s, skill, time, bot, brain } = c;
@@ -279,25 +273,6 @@ function runHand(c, cmd, left, node) {
   // A clip to fill: the quiet reload of the brain needs the gun in the hand.
   const held = own.weapons[gun];
   const low = own.reloading || (held.clip < (WEAPONS[gun]?.clip ?? 0) / 2 && held.reserve > 0);
-  if (isSniper(gun)) {
-    if (left <= back) {
-      if (me.weapon !== gun) cmd.weapon = gun;
-      return;
-    }
-    if (me.weapon === gun && low) return;
-    // Between the two limits the hand keeps what it holds.
-    const far = left > back + SNIPER_LEAST;
-    if (safe) {
-      if (me.weapon === 'knife') s.knifeTick = c.tick;
-      else if (far) [cmd.weapon, s.knifeTick] = ['knife', c.tick];
-      return;
-    }
-    const pistol = Object.keys(own.weapons).find((name) => isPistol(name) && own.weapons[name].clip > 0);
-    if (!pistol) return;
-    if (me.weapon === pistol) s.pistolTick = c.tick;
-    else if (far) [cmd.weapon, s.pistolTick] = [pistol, c.tick];
-    return;
-  }
   if (me.weapon === 'knife') {
     if (safe && left > back) s.knifeTick = c.tick;
     else cmd.weapon = gun;

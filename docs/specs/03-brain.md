@@ -78,8 +78,8 @@ Ported from `bot.js aimAt`, `hand` and `fight`, where the numbers were fitted to
   rifle fires bursts. Nearer, it fires on.
 - **New (2026-12-02):** a bot with an empty clip and no pistol to take, or with a reload under way, leaves the
   trigger alone and gives its feet to the reload (section 4), in the sight of the enemy and out of it.
-- **New (2026-12-02):** a sniper that meets an enemy within 600 units with the pistol in the hand fights with the
-  pistol (`s.keepPistol`). Further away it takes the rifle.
+- **New (2026-12-02):** a sniper that meets an enemy within 600 units with the pistol in the hand (in the 2 s
+  after a fight with it) fights with the pistol (`s.keepPistol`). Further away it takes the rifle.
 - **Measured against the players of 520 demos** (`tools/players.js`, docs/measures/2026-11-10-players-aim.md):
   the share of the kills with a shot to the head (41 to 44%, the players 42.1%), the crosshair error at the first
   sight and at the first shot, the time to the first shot and the turn before it lie inside the spread of the
@@ -139,11 +139,13 @@ round a teammate, the jump of a stuck bot, the island of the graph.
   of the bot's own part of the map: where the run from the enemy's spawn is not longer than the run from its own
   by 600 units and two draws of the gun at a run (975 units for a rifle; `sites.js runsOf`). Both teams leave
   their spawns at the same time, so nearer to the middle an enemy can come into sight before the gun is out. A shot further away does not take the knife back. A clip under half is filled first.
-- **New (2026-12-02): a sniper rifle** (AWP, Scout, G3SG1, SG550) is never in the hand on a run of more than
-  100 units past the place where it must be back (587 units before the point for an AWP, with its draw of
-  1.45 s). The bot takes the knife on a calm run, whatever its profile, and the pistol where an enemy may be near.
-  After a shot a sniper steps to a side for the bolt and stands again for the next shot. On the route of a
-  recorded player a bot holds what that player held.
+- **A sniper rifle** (AWP, Scout, G3SG1, SG550) has no rule of its own for the hand on a run (the owner's ruling of
+  2026-12-03: "players level"). The knife rule above holds for it as for every gun, by the profile's `knifeRun`,
+  and its long draw brings it back sooner: 587 units before the point for an AWP, with its draw of 1.45 s. From
+  2026-12-02 to 2026-12-03 a bot with a sniper rifle took the knife on each calm run and the pistol where an
+  enemy may be near (`0922a72`); that put the rifle in the hand in a quarter of the runs, under the players
+  (docs/measures/2026-12-03-rulings.md). After a shot a sniper steps to a side for the bolt and stands again for
+  the next shot. On the route of a recorded player a bot holds what that player held.
 - **New:** the bot counts its own jumps of the round, and the hop comes more often while the count is under the
   profile's `jumpRate` and less often over it.
 - **New:** where a bot comes no nearer to its point for 0.5 s, within 64 units of it, it stands. The point can lie
