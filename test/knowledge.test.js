@@ -118,6 +118,21 @@ test('a bot with no way to a heard enemy keeps its view: the sound does not turn
   assert.ok(asked > 50, `the bot heard the runner and reacted (${asked} ticks)`);
 });
 
+test('a hit by a shooter behind a wall, with no way to it, turns the view to the side of the hit: a hit tells a side, no place', () => {
+  // The wall cuts the graph in two, as above. The shooter stands still and makes no sound: the hit is the only sign.
+  for (const seed of [1, 2, 3, 4, 5, 6]) {
+    const brain = createBrain({ map: flatMap({ size: 56, wall: 5000 }), ports: flatPorts({ half: 5000 }), seed });
+    brain.join(1);
+    const commands = run(brain, 1, 200, (tick) => {
+      const me = player(1, 'T', [0, 0, 36], { own: true, yaw: 180 });
+      if (tick >= 100) me.own.hurt = { at: 1, by: 2 };
+      return [me, player(2, 'CT', [WALL_X + 150, 0, 36])];
+    });
+    assert.ok(Math.abs(commands[199].yaw) < 60, `seed ${seed}: the view came round to the side of the hit (yaw ${commands[199].yaw.toFixed(0)})`);
+    assert.ok(commands.every((c) => !c.attack), `seed ${seed}: no shot at the wall`);
+  }
+});
+
 test('the crosshair that waits for an enemy holds near the place where it comes out, not on it, and wider for an older sign', () => {
   // The enemy's place lies behind the wall: the way to it goes round the wall's end, and the eye sees a part of it.
   const point = [WALL_X + 200, 0, 36];

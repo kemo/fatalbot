@@ -117,7 +117,7 @@ export function approachPoint(c, eye, point, stale = 0) {
 /**
  * The view toward the place where an enemy heard and not seen comes into sight, once the bot reacted, or null.
  * With no such place (the graph has no way to the sound) the bot keeps the view that this sound gave it before,
- * else its own: it does not look at the hidden place through the wall.
+ * else its own: it does not look at the hidden place through the wall. A hit is no place: the view turns to its side.
  */
 export function noiseAim(c) {
   const { me, s, time } = c;
@@ -126,6 +126,8 @@ export function noiseAim(c) {
   const eye = eyeOf(me);
   const aim = approachPoint(c, eye, n.point, time - (n.heardAt ?? n.at));
   if (aim) n.view = toward(eye, aim);
+  // A hit tells its side and no place (senses.js look): with no place to watch, the view turns to that side.
+  else if (n.kind === 'hit') n.view ??= toward(eye, [n.point[0], n.point[1], eye[2]]);
   return n.view ?? null;
 }
 

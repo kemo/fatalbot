@@ -33,7 +33,8 @@ Ported from `bot.js look` and `hear`, with these rules made strict:
   height of the floor of the graph nearest to it: a sound from the floor above can seem to come from the bot's own
   floor. After the last sound the place lies 30 units further off for each second (`senses.js ageNoise`). The view
   goes to where the maker of the sound comes into sight (`watch.js noiseAim`). With no such place the bot keeps
-  its view: it never looks at the hidden place itself.
+  its view: it never looks at the hidden place itself. A hit is the exception, because it tells a side and no place:
+  with no such place for its guess, the view turns to the side of the hit.
 - **New:** a CT learns where the planted bomb lies by a look at it, by the beep within 1000 units, or by standing in
   a site that has none. The reference bot reads the bomb's place from the world.
 - A T knows its team's bomb, as the radar shows it. Every player counts the bomb's seconds from the call.
