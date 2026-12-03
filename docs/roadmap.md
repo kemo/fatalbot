@@ -3,7 +3,7 @@
 Date: 2026-11-13. State: a proposal for the owner. An item that was built since has the mark **Done** with its
 date; the rest is not built. Section 1a gives what changed on 2026-11-13 and 2026-11-14 after the reviews, and
 sections 1d, 1e and 1f the three changes of 2026-12-02: the stuck bots, what a bot knows of a hidden enemy, and
-the feet of a fight.
+the feet of a fight. Section 1g has the measure of the three together.
 
 The owner's aim (2026-11-13): the bots must play as real teams played CS 1.6 in 5 on 5 matches. They trade
 kills. They do not stand in the open in the middle of the map. They hear a call ("one died at A") and they
@@ -153,6 +153,28 @@ and that they run with the AWP in the hand and never with the knife. The record 
 - **E3, item 4, and E5:** the steps of a fight while the gun waits, the dodge of a hit, the feet of a reload, the
   reflex of a hit by a shooter that the bot does not see, the knife on a run by the share of the run time, and
   the knife or the pistol on the runs of a bot with a sniper rifle.
+
+## 1g. The three branches of 2026-12-02 together (2026-12-03)
+
+The branch `brain-2026-12-02` joins the three branches of sections 1d, 1e and 1f. The record is
+`docs/measures/2026-12-02-joined.md`: the joined brain against the brain of `f1e2b6a`, 16 seeds.
+
+- G1 holds: 70.8% > 70.9% of 1,536 rounds. As the Ts 74.9% > 79.4%, as the CTs 66.8% > 62.4% (-4.4, error 2.7:
+  not resolved). No rule alone brings the CT rounds back (the sniper rule, the pit rule, the jam, the death
+  reaction, each off in its own run). The gain as the Ts is not there without the pre-aim offset.
+- In one match the joined brain wins 47.2% of 1,536 rounds against the old brain (error 1.8). Alone, the stuck
+  branch wins 51.8%, the knowledge branch 47.5% and the feet branch 46.9%.
+- The true stuck is 0.86% > 0.12% of the time alive, the longest stuck spell 89.6 s > 21.3 s, and the clock ends
+  no round of the brain as the Ts (9 > 0).
+- The body: fights with side steps 47.9% > 64.7% (the players 78.3% to 83.4%), the knife out 5.6% > 18.9%
+  (17.1% to 20.6%).
+- G7 at the first sight moved away from the players: the middle of the crosshair error 7.4 > 8.5 degrees (4.6).
+  Without the pre-aim offset (`056541b`) the kills that start within 1 degree are 8.2%, with it 5.3% (the players
+  10.1%); the middle is the same. G1 without it is 69.0% (-1.9 against the joined brain, error 1.9).
+- The sniper rule goes past the players: the rifle is in the hand in 28.6% of the runs (36.5% to 56.5%). With the
+  knife rule alone it is 48.8%.
+- Two faults showed at the merges and are fixed: a bot waited again and again for a teammate after a give-up
+  (`55a609f`), and a hit did not turn the view when its guessed place had no way to it (`dccfe8f`).
 
 ## 2. The state today
 

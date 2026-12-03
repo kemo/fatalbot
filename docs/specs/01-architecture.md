@@ -133,6 +133,14 @@ first sight moved away from the players: 7.6 to 8.2 degrees in the middle, the p
 prints these measures of the bots, and each run prints the share of the calm time in which the view of a kind lies
 on an enemy that it has no line to.
 
+On 2026-12-03 the three branches of 2026-12-02 were measured together against the brain before them
+(docs/measures/2026-12-02-joined.md, 16 seeds). G1 holds at 70.9% of 1,536 rounds (the old brain 70.8%), with more
+rounds as the Ts and fewer as the CTs (-4.4 points, error 2.7). G2 is 49.2% of 768 rounds. G3 is 0.26% at a wall
+and 0.35% stuck (the reference bots 0.43% and 1.51%), and the stand spells with no way on are 0.12% of the time
+alive. In G7 the crosshair error at the first sight is 8.5 degrees in the middle (the old brain 7.4, the players
+4.6). `tools/arena.js` prints the body of a fight and the hand in a line "G9 body". In one match the joined brain
+wins 47.2% of 1,536 rounds against the old brain (error 1.8): `tools/arena.js --b old@<folder>` plays two brains.
+
 To come for G7, with the demo data (section 6): the likeness to the players as `tools/compare-fights.js` and
 `tools/aim-stats.js` of csbih-player measure it.
 
