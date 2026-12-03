@@ -1,7 +1,8 @@
 # Roadmap: bots that play and look like a team of players
 
 Date: 2026-11-13. State: a proposal for the owner. An item that was built since has the mark **Done** with its
-date; the rest is not built. Section 1a gives what changed on 2026-11-13 and 2026-11-14 after the reviews.
+date; the rest is not built. Section 1a gives what changed on 2026-11-13 and 2026-11-14 after the reviews, and
+section 1d the stuck bots of 2026-12-02.
 
 The owner's aim (2026-11-13): the bots must play as real teams played CS 1.6 in 5 on 5 matches. They trade
 kills. They do not stand in the open in the middle of the map. They hear a call ("one died at A") and they
@@ -92,6 +93,28 @@ hash of every command, and new tests cover a frame step of 0.02 s, smoke, and tw
 Two facts of csbih-player that change what the measures here mean: the profiles of the players come from a biased
 sample (`profile.js keep`; the median `lookSpring` of the shipped profiles is 400, the top of its clamp), and G2
 has no run of 36 seeds since the fight changes.
+
+## 1d. The bots that stand (2026-12-02)
+
+The owner played against the bots: "they get 'stuck' in position now and then". The branch `stuck-2026-12-02`
+measured where a bot stands and fixed the causes of the true stuck. The record is
+`docs/measures/2026-12-02-stuck.md`; the numbers are of 1,536 rounds against the reference bots (16 seeds).
+
+| No | Cause | Stuck time before | After | State |
+|----|-------|-------------------|-------|-------|
+| S1 | The door of de_nuke: a bot in the swing of a door stops the door, and waits for it. | 903 s at the door | 26 s | Fixed (`526c029`): the jam. The door of the game core is item F of csbih-player. |
+| S2 | A teammate at the back of a bot counted as the player in its way; the bot waited 4 s again and again. | 877 s held by a teammate; 578 s of waits | 74 s; 355 s | Fixed (`c4ba587`, `7f9bf43`). |
+| S3 | The stand at the end of a way had no end: a carrier one floor short of its place did not plant. | 639 s (the longest 79 s); 9 rounds on the clock as the Ts | 123 s (20 s); 0 rounds | Fixed (`d361791`). |
+| S4 | A pit of de_inferno with no way back was a post of the CTs. | 277 s | 0 s | Fixed (`b2418e8`): `nav.js noWayBack`. |
+| S5 | A bot off the graph (a gap beside a wagon of de_train) started its way at a floor behind the wagon. | 79 s | 0 s | Fixed (`07b4312`). |
+| S6 | A carrier at the edge of its site walks out to hunt and back in to plant (`tactics.js:173-180`). | 404 s of pace | 31 s | Not fixed: the jam ends each spell. The fix belongs in `tactics.js`. |
+| S7 | A CT whose post touches a ladder hangs on its foot. | 33 s | 38 s | Not fixed (`walk.js leaveLadder`). |
+
+- The true stuck (a move key, and no way on, for 6 s or more) went from 0.86% of the time alive to 0.11%, the
+  longest spell from 89.6 s to 21.2 s, and G3 stuck from 0.93% to 0.35%.
+- G1 is not resolved: 70.8% before, 69.5% after, a difference of -1.3 points with an error of 1.4 seed by seed.
+  The lean is on the CT side (-2.6, error 2.1). The cause, if the lean is real, is open.
+- Items A4 and C4 below have their new state.
 
 ## 2. The state today
 
@@ -278,6 +301,18 @@ The text below is the proposal as it was, for the record.
 **Measure.** G3 with solid bodies, not over the value of today (0.28% stuck). A new count of the arena: the
 seconds that two boxes overlap, which must be 0.
 
+**State (2026-12-02).** Built: the recovery, not the queue (`docs/measures/2026-12-02-stuck.md`).
+
+- A bot looks for the player in its way ahead on its walk only. Any body that is no teammate shows by the level
+  alone (the bot stands, and its box is free ahead). The step aside goes to the side with room.
+- The jam: after 1.2 s within 24 units a bot steps back, the second time it takes another way, the third time
+  it lets a far goal go. A door in its swing counts as a jam, and the bot does not jump at it.
+- The arena counts the seconds that two boxes lie in each other: 0.0 s in 1,536 rounds before and after.
+- G3 stuck with solid bodies: 0.93% before, 0.35% after. The value of 0.28% above is older; this record did not
+  check why the base had more (the solid bodies of A1 are a guess).
+- Not built: items 1 to 4 above. A bot still learns of a body by touch, two bots still meet in a door, and a
+  post can lie on the only way of a teammate.
+
 ## 5. Stage B: an honest demo match
 
 ### B1. A recorded enemy sees and hurts the human
@@ -394,7 +429,10 @@ A demo has no key presses. A counter-strafe tap and a turn under 0.1 s cannot be
   old count took a tap of the duck and a stand out of a duck for a jump, and missed a jump that starts between two
   frames. The players jump 3.3 times a minute, not 5.6.
 - fatalbot writes its goals and its tasks into the bot log of the page (`brain.debug`, `brain.js:172-177`). Then
-  a play record of the page shows why a bot stood.
+  a play record of the page shows why a bot stood. **Partly done** 2026-12-02: the arena has the stand spells
+  (`tools/arena.js --stands`: each spell of 6 s or more within 48 units, with its cause, its place and the goal
+  of the bot), and the controller of the csbih adapter tells the state of the walk (`state.walk`: none, there,
+  wait, back, ladder, island, way, straight). The log of the page itself is to do in csbih-player.
 - A result under 7 points of 192 rounds says nothing (plans and feel, section 9). Use paired rounds or more seeds.
   One set of 384 rounds moved from 68.5% to 77.6% with the seeds alone (feet record, section 7): a difference of G1
   under 5 points needs 16 seeds or more for each side.

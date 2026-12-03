@@ -40,7 +40,7 @@ function index(raw) {
     if (list) list.push(i);
     else cells.set(key, [i]);
   }
-  return { count, xyz, offsets, to, kinds, cells, search: null, floods: null, floodStack: null, parts: null, main: null, dists: null, runs: undefined, places: null, sites: null };
+  return { count, xyz, offsets, to, kinds, cells, search: null, floods: null, floodStack: null, parts: null, main: null, pits: null, dists: null, runs: undefined, places: null, sites: null };
 }
 
 const cellKey = (x, y) => Math.floor(x / CELL + 0.5) * 65536 + Math.floor(y / CELL + 0.5);
@@ -191,32 +191,39 @@ export function waysTo(nav, to) {
   let bits = known.get(to);
   if (bits) return bits;
   if (known.size >= WAYS_TO) known.clear();
-  if (!nav.back) {
-    // The ways turned round, as offsets and ends.
-    const offsets = new Int32Array(nav.count + 1);
-    for (let e = 0; e < nav.to.length; e++) offsets[nav.to[e] + 1]++;
-    for (let n = 0; n < nav.count; n++) offsets[n + 1] += offsets[n];
-    const from = new Int32Array(nav.to.length);
-    const fill = offsets.slice(0, nav.count);
-    for (let a = 0; a < nav.count; a++) for (let e = nav.offsets[a]; e < nav.offsets[a + 1]; e++) from[fill[nav.to[e]]++] = a;
-    nav.back = { offsets, from };
-  }
-  const { offsets, from } = nav.back;
-  bits = new Uint8Array((nav.count >> 3) + 1);
+  bits = flood(nav, to, backOf(nav));
+  known.set(to, bits);
+  return bits;
+}
+
+/** The ways of the graph turned round, as {offsets, ends} (cached). */
+function backOf(nav) {
+  if (nav.back) return nav.back;
+  const offsets = new Int32Array(nav.count + 1);
+  for (let e = 0; e < nav.to.length; e++) offsets[nav.to[e] + 1]++;
+  for (let n = 0; n < nav.count; n++) offsets[n + 1] += offsets[n];
+  const ends = new Int32Array(nav.to.length);
+  const fill = offsets.slice(0, nav.count);
+  for (let a = 0; a < nav.count; a++) for (let e = nav.offsets[a]; e < nav.offsets[a + 1]; e++) ends[fill[nav.to[e]]++] = a;
+  return (nav.back = { offsets, ends });
+}
+
+/** The floors that the ways {offsets, ends} lead to from `start`, as a bit set (bit n of byte n >> 3). */
+function flood(nav, start, { offsets, ends }) {
+  const bits = new Uint8Array((nav.count >> 3) + 1);
   const stack = (nav.floodStack ??= new Int32Array(nav.count));
   let top = 0;
-  stack[top++] = to;
-  bits[to >> 3] |= 1 << (to & 7);
+  stack[top++] = start;
+  bits[start >> 3] |= 1 << (start & 7);
   while (top) {
     const at = stack[--top];
     for (let e = offsets[at]; e < offsets[at + 1]; e++) {
-      const next = from[e];
+      const next = ends[e];
       if (bits[next >> 3] & (1 << (next & 7))) continue;
       bits[next >> 3] |= 1 << (next & 7);
       stack[top++] = next;
     }
   }
-  known.set(to, bits);
   return bits;
 }
 
@@ -358,10 +365,41 @@ export function mainPart(nav) {
   return best;
 }
 
+// The core of a level is looked for from this many floors, spread over the level.
+const CORE_TRIES = 16;
+
+/**
+ * The floors of the level itself with no way back, as a bit set (bit n of byte n >> 3; cached): a pit that a drop
+ * leads into and that no walk, jump or ladder leaves. A floor has a way back when it has a way to the core of the
+ * level: the largest set of floors that all have ways to each other. Empty when the level has no such core.
+ */
+export function noWayBack(nav) {
+  if (nav.pits) return nav.pits;
+  const pits = (nav.pits = new Uint8Array((nav.count >> 3) + 1));
+  const parts = navParts(nav);
+  const main = mainPart(nav);
+  const floors = [];
+  for (let i = 0; i < nav.count; i++) if (parts[i] === main) floors.push(i);
+  const has = (bits, i) => bits[i >> 3] & (1 << (i & 7));
+  for (let t = 0; t < CORE_TRIES && floors.length; t++) {
+    // A floor of the core has ways to and from most of the level.
+    const at = floors[Math.floor((floors.length * (t * 2 + 1)) / (CORE_TRIES * 2))];
+    const back = flood(nav, at, backOf(nav));
+    const on = flood(nav, at, { offsets: nav.offsets, ends: nav.to });
+    let size = 0;
+    for (const i of floors) if (has(back, i) && has(on, i)) size++;
+    if (size * 2 <= floors.length) continue;
+    for (const i of floors) if (!has(back, i)) pits[i >> 3] |= 1 << (i & 7);
+    break;
+  }
+  return pits;
+}
+
 /**
  * Whether the graph has a way from a player's floor to a point. Off the graph it cannot tell, and says yes: a bot
  * sent to a box top with no edge up to it walks into the box. A player on an island of the graph (a floor that no
- * way leaves) gets off it by a straight walk (walk.js), so it reaches a point of the level itself.
+ * way leaves) gets off it by a straight walk (walk.js), so it reaches a point of the level itself. A floor with no
+ * way back (noWayBack) is no place to go to: a bot that drops into such a pit stays there for the round.
  */
 export function reaches(nav, origin, point) {
   if (!nav) return true;
@@ -371,5 +409,7 @@ export function reaches(nav, origin, point) {
   if (to < 0) return false;
   const parts = navParts(nav);
   if (parts[from] !== parts[to]) return parts[to] === mainPart(nav);
+  const pits = noWayBack(nav);
+  if (pits[to >> 3] & (1 << (to & 7)) && !(pits[from >> 3] & (1 << (from & 7)))) return false;
   return canReach(nav, from, to);
 }

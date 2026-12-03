@@ -1,25 +1,26 @@
 // fatalbot against recorded matches (hosts/csbih/demo.js): in each round of a demo, fatalbot takes the place of one
 // side, and the other side plays its recording until the round leaves it.
 // Usage: node tools/demo-arena.js [--demos id,id] [--map de_dust2] [--count 4] [--rounds 10] [--sides both|T|CT|none]
-//                                 [--seed 1] [--hands demo|default] [--nades] [--plans] [--json file]
+//                                 [--seed 1] [--hands demo|default] [--nades] [--plans] [--json file] [--stands 20]
 // `--standins fatal` lets fatalbot play on for a player who left its recording, in the place of the reference bot:
 // the bots of a replay of csbih-player. `--standins fatal-route` gives each of them the route of its player too.
 // `--nades` gives fatalbot the map's grenade lineups. `--plans` gives it the plans that tools/strategies.js mined
 // for the map (they come from the same recorded matches).
+// `--stands n` gives the table of the stand spells by kind and cause, and the n longest (tools/arena.js).
 // Without --demos it takes `count` HLTV demos of `map`, the same ones for the same seed. A report names no player.
 
 import { writeFileSync } from 'node:fs';
 import { csbihMissing, levelFor, loadAimStats, loadBody, loadCore, loadMapData, loadPlans, loadProfiles, loadTimeline, timelineIds } from '../hosts/csbih/load.js';
-import { addMeasures, aimLine, burstLines, feetLine, measureLine, styleLine, turnLines, useBody } from '../hosts/csbih/arena.js';
+import { addMeasures, aimLine, burstLines, feetLine, measureLine, standLines, styleLine, turnLines, useBody } from '../hosts/csbih/arena.js';
 import { playDemoRound } from '../hosts/csbih/demo.js';
 import { fitRounds } from '../hosts/csbih/strategies.js';
 
-const args = { demos: null, map: 'de_dust2', count: '4', rounds: '10', sides: 'both', seed: '1', hands: 'demo', json: null, nades: false, plans: false, standins: 'ref' };
+const args = { demos: null, map: 'de_dust2', count: '4', rounds: '10', sides: 'both', seed: '1', hands: 'demo', json: null, nades: false, plans: false, standins: 'ref', stands: '0' };
 const argv = process.argv.slice(2);
 for (let i = 0; i < argv.length; i++) {
   const key = argv[i].replace(/^--/, '');
   if (key === 'help' || !(key in args)) {
-    console.log('node tools/demo-arena.js [--demos id,id] [--map de_dust2] [--count 4] [--rounds 10] [--sides both|T|CT|none] [--seed 1] [--hands demo|default] [--nades] [--plans] [--standins ref|fatal|fatal-route] [--json file]');
+    console.log('node tools/demo-arena.js [--demos id,id] [--map de_dust2] [--count 4] [--rounds 10] [--sides both|T|CT|none] [--seed 1] [--hands demo|default] [--nades] [--plans] [--standins ref|fatal|fatal-route] [--json file] [--stands n]');
     process.exit(key === 'help' ? 0 : 1);
   }
   args[key] = typeof args[key] === 'boolean' ? true : argv[++i];
@@ -45,6 +46,8 @@ const total = { T: { n: 0, fatal: 0, demo: 0 }, CT: { n: 0, fatal: 0, demo: 0 },
 const aim = {};
 const bursts = {};
 const measure = {};
+// The stand spells of each round, as a match of the arena has them: {map, seed, measure, stands}.
+const stood = [];
 const why = {};
 // `together`: the bots that left their route within TOGETHER seconds of a teammate that left its own.
 const TOGETHER = 1;
@@ -80,6 +83,7 @@ for (const id of wanted) {
       for (const [kind, list] of Object.entries(r.bursts)) (bursts[kind] ??= []).push(...list);
       row.rounds.push({ number: r.number, side, winner: r.winner, reason: r.reason, seconds: r.seconds, planted: r.planted, demo: r.demo, derails: r.derails, firstDerail: r.firstDerail });
       addMeasures(measure, r.measure);
+      stood.push({ map: timeline.map, seed, measure: r.measure, stands: r.stands.map((x) => ({ ...x, round: r.number })) });
       for (const [k, n] of Object.entries(r.why)) why[k] = (why[k] ?? 0) + n;
       routed.seconds += r.routed.seconds;
       routed.on += r.routed.on;
@@ -126,4 +130,5 @@ for (const [kind, m] of Object.entries(measure)) if (m.alive > 0) console.log(st
 for (const [kind, list] of Object.entries(aim)) console.log(aimLine(kind, list));
 for (const [kind, list] of Object.entries(aim)) console.log(turnLines(kind, list));
 for (const [kind, list] of Object.entries(bursts)) for (const group of ['rifle', 'pistol', 'sniper']) console.log(burstLines(kind, list, group));
+if (Number(args.stands)) console.log(`\n${standLines(stood, Number(args.stands)).join('\n')}`);
 if (args.json) writeFileSync(args.json, JSON.stringify({ args, total, measure, why, routed, report }, null, 1));

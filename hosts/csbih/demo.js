@@ -117,6 +117,8 @@ export function playDemoRound({ core, level, timeline, round, side, seed = 1, pr
   }
   const alive = (team) => [...world.players.values()].filter((p) => p.team === team && p.alive).length;
   const ended = { seconds: world.time, T: alive('T'), CT: alive('CT') };
+  // The stand spells that the end of the round cuts count too.
+  g.finish();
   if (record) {
     record.end(world, result);
     for (let i = 0; i < tail / world.tickSeconds; i++) {
@@ -130,7 +132,7 @@ export function playDemoRound({ core, level, timeline, round, side, seed = 1, pr
   return {
     number: round.number, side, winner: result?.winner ?? null, reason: result?.reason ?? 'no end', seconds: ended.seconds, planted,
     demo: { winner: round.winner, reason: round.reason, seconds: round.end - round.t0 },
-    alive: { T: ended.T, CT: ended.CT }, derails: rails.derails.length, firstDerail: rails.derails[0]?.t ?? null, why: whyOf(rails.derails), routed, measure: g.measure, aim: g.engagements(), bursts: g.bursts(),
+    alive: { T: ended.T, CT: ended.CT }, derails: rails.derails.length, firstDerail: rails.derails[0]?.t ?? null, why: whyOf(rails.derails), routed, measure: g.measure, stands: g.stands, aim: g.engagements(), bursts: g.bursts(),
   };
 }
 
