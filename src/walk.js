@@ -37,7 +37,8 @@ const BACK_ROOM = 24;
 const BACK_SECONDS = [0.5, 1];
 const SHUT_SECONDS = 15;
 // Held up this long by a teammate that stands, within BLOCKED_NEAR of its point, a bot stands too for BLOCKED_WAIT.
-// It waits once: held up again on the way to the same point within BLOCKED_AGAIN of that wait, it is jammed.
+// It waits once: held up again within BLOCKED_AGAIN of that wait, on the way to the same point or within JAM_HOME of
+// the place of the wait (a give-up can change the point), it is jammed.
 const BLOCKED_SECONDS = 0.8;
 const BLOCKED_NEAR = 400;
 const BLOCKED_WAIT = 4;
@@ -610,8 +611,9 @@ function stuckCheck(c, cmd, fresh, dx, dy) {
     // A teammate that stands and does not make way (it holds its own place): the bot waits here a while, where
     // its point is near (walkTo). After one wait it does not wait again: the jam clock runs, and the bot steps
     // back and takes another way.
-    const waited = s.blocked?.key === s.walkFor && time - s.blocked.until < BLOCKED_AGAIN;
-    if (!waited && s.stuckFor > BLOCKED_SECONDS && hypot(blocker.velocity[0], blocker.velocity[1]) < 30) s.blocked = { key: s.walkFor, until: time + BLOCKED_WAIT };
+    const b = s.blocked;
+    const waited = b && time - b.until < BLOCKED_AGAIN && (b.key === s.walkFor || hypot(o[0] - b.at[0], o[1] - b.at[1]) < JAM_HOME);
+    if (!waited && s.stuckFor > BLOCKED_SECONDS && hypot(blocker.velocity[0], blocker.velocity[1]) < 30) s.blocked = { key: s.walkFor, until: time + BLOCKED_WAIT, at: [o[0], o[1]] };
     return;
   }
   // A door in its swing: no jump at it.
@@ -644,7 +646,7 @@ export function giveUp(c, fighting) {
       return true;
     }
     // Near its point it stands for a while, as behind a teammate that holds the way (walkTo), then tries again.
-    s.blocked = { key: s.walkFor, until: time + BLOCKED_WAIT };
+    s.blocked = { key: s.walkFor, until: time + BLOCKED_WAIT, at: [o[0], o[1]] };
   }
   // Level only, with a jump's height allowed for: the jumps of a stuck bot must not count as progress.
   if (!s.goneFrom || hypot(o[0] - s.goneFrom[0], o[1] - s.goneFrom[1]) > GIVE_UP_CIRCLE || abs(o[2] - s.goneFrom[2]) > GIVE_UP_RISE) {

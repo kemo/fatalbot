@@ -83,7 +83,8 @@ round a teammate, the jump of a stuck bot, the island of the graph.
   the way for 2.5 s (`makeWay`). Only a bot that waits makes way: a T at its place of the formation, a CT at its
   post with no enemy in sight. At a post of a fight (after the plant, an ambush, a cover) a bot keeps its cover:
   the step out of it cost the Ts rounds. Near its own point the held-up bot waits 4 s instead of pushing. It
-  waits once: held up again on the way to the same point within 10 s, it is jammed (below).
+  waits once: held up again within 10 s, on the way to the same point or within 96 units of the place of that
+  wait, it is jammed (below).
 - **New (2026-12-02):** the player in the way of a stuck bot is a teammate that stands ahead on its walk, within
   48 units. A teammate at its back is none. Any other body shows by the level alone, as a person feels it: the
   bot has stood for 0.25 s (under 30 units a second, and not on a ladder) and its box is free 24 units ahead in

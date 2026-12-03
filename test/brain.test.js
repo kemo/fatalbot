@@ -471,8 +471,8 @@ test('one command of a bot makes one path search at most: a second one waits a t
 // long wall hides the enemy.
 const SITE = { mins: [200, -50, 0], maxs: [300, 50, 72] };
 const CARRIED = { state: 'carried', carrier: 1, origin: null, explodeAt: null, defuser: null, arming: null };
-const held = (at, mates = [], ticks = 110) => {
-  const brain = createBrain({ map: flatMap({ sites: [SITE] }), ports: flatPorts(), seed: 7 });
+const held = (at, mates = [], ticks = 110, seed = 7) => {
+  const brain = createBrain({ map: flatMap({ sites: [SITE] }), ports: flatPorts(), seed });
   brain.join(1);
   const players = () => [player(1, 'T', at, { own: true }), ...mates.map((m, i) => player(10 + i, 'T', m)), player(2, 'CT', [600, 0, 36])];
   return { brain, commands: run(brain, 1, ticks, players, () => ({ bomb: CARRIED })) };
@@ -635,11 +635,15 @@ test('a bot that is only slow (ducked, at the start of a walk) does not step asi
 test('a bot that a standing teammate holds up near its point waits once, then steps back and goes round', () => {
   // The teammate stands 32 units ahead and does not make way (no brain drives it). The old rule let the bot stand
   // 4 s, push 0.8 s and stand 4 s again, for as long as the teammate stood.
-  const { commands } = held([100, 0, 36], [[132, 0, 36]], 1000);
-  const still = commands.map((c) => Math.hypot(c.forward, c.side) < 0.1);
-  assert.ok(still.slice(100, 450).every(Boolean), 'the first time it waits 4 s');
-  assert.ok(still.slice(500, 1000).every((v) => !v), 'then it does not stand again');
-  assert.ok(commands.slice(500, 1000).some((c) => wish(c)[0] < -0.3), 'it steps back');
+  // After 5 s in one place the bot lets its point go and takes another place of the site (giveUp). With most seeds
+  // that place is a new one: the wait is known by its place too, not by the point alone.
+  for (const seed of [1, 2, 3, 7]) {
+    const { commands } = held([100, 0, 36], [[132, 0, 36]], 1000, seed);
+    const still = commands.map((c) => Math.hypot(c.forward, c.side) < 0.1);
+    assert.ok(still.slice(100, 450).every(Boolean), `the first time it waits 4 s (seed ${seed})`);
+    assert.ok(still.slice(500, 1000).every((v) => !v), `then it does not stand again (seed ${seed})`);
+    assert.ok(commands.slice(500, 1000).some((c) => wish(c)[0] < -0.3), `it steps back (seed ${seed})`);
+  }
 });
 
 test('a bot at a ladder is not jammed and not at a body: it goes up or down in one place of the level', () => {
