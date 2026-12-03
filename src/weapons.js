@@ -75,6 +75,24 @@ export const reloadOf = (name) => RELOAD[name] ?? 2.5;
 const CYCLE = { awp: 1.45, scout: 1.25, m3: 0.875 };
 export const cycleOf = (name) => CYCLE[name] ?? 0;
 
+/**
+ * Nearer than this (units, from player to player) a shot of a sniper rifle goes without the scope; further away
+ * it goes through it (the owner's rule of 2026-12-03; fight.js). The recorded players of 48 demos fire 15 of 25
+ * sniper shots under 300 units without the scope, 16 of 63 at 300 to 600 units, and 25 of 349 further away,
+ * where a sound of the scope that a recording lacks reads as no scope (docs/measures/2026-12-03-rulings.md).
+ */
+export const NO_SCOPE = 300;
+
+// The seconds after a shot in which an automatic sniper rifle has its accuracy back to 0.85 or more (the game's
+// weapon code: the accuracy of the G3SG1 is 0.55 + 0.3 a second, of the SG550 0.65 + 0.35 a second). A held
+// trigger fires each 0.25 s, with a cone many times wider.
+const AIMED_REST = { g3sg1: 1, sg550: 0.7 };
+/** The rest between two aimed shots of an automatic sniper rifle; 0 for a rifle with a bolt, whose cycle is the rest. */
+export const aimedRestOf = (name) => AIMED_REST[name] ?? 0;
+
+/** A pistol of `own` with a round in its clip, or null. */
+export const loadedPistol = (own) => Object.keys(own.weapons).find((name) => isPistol(name) && own.weapons[name].clip > 0) ?? null;
+
 /** The weapons that a player carries (`own.weapons`), as the fight ranks them. */
 export function bestGun(own) {
   let best = 'knife';

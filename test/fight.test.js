@@ -225,7 +225,7 @@ test('an AWP bot takes the scope off after it loses the enemy, and passes the se
   }
   // Near, a bot fights without the scope; a scope that it takes off goes through the second level for a moment, and
   // the bot does not walk on through it when the enemy hides.
-  const near = sniperTrace(1, { far: 300, hideAt: 20, ticks: 400 });
+  const near = sniperTrace(1, { far: 250, hideAt: 20, ticks: 400 });
   assert.equal(near.zoom.at(-1), 0, 'the scope is off after a near loss');
   assert.ok(secondLevel(near.zoom) <= 31, 'the second level only on the way off, near');
 });

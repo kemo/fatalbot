@@ -61,7 +61,8 @@ Ported from `bot.js aimAt`, `hand` and `fight`, where the numbers were fitted to
 - A flick of bell-shaped speed that lands a little short or long, a pause, a correcting move, then pursuit with a
   tremor. The time of a move follows Fitts' law.
 - The reaction time before the first shot; the first shot before the view settles; bursts by range; the recoil
-  pulled down by the profile's control; the scope of a sniper rifle; the knife.
+  pulled down by the profile's control; the knife. The scope of a sniper rifle has its own rule since 2026-12-03
+  (below).
 - **New:** the shots of a burst are counted from the clip, so the brain needs no weapon state of the host.
 - **New (2026-12-02):** the enemy of a fight that was out of sight for more than 0.15 s and comes back within a
   second starts no new fight. It takes a short new reaction: 0.3 to 0.5 of the profile's `reaction`
@@ -80,6 +81,29 @@ Ported from `bot.js aimAt`, `hand` and `fight`, where the numbers were fitted to
   trigger alone and gives its feet to the reload (section 4), in the sight of the enemy and out of it.
 - **New (2026-12-02):** a sniper that meets an enemy within 600 units with the pistol in the hand (in the 2 s
   after a fight with it) fights with the pistol (`s.keepPistol`). Further away it takes the rifle.
+- **New (2026-12-03): the scope of a sniper rifle** (the owner's ruling; `fight.js scopeReady`,
+  `weapons.js NO_SCOPE`). A shot without the scope goes only at an enemy within 300 units, from player to player.
+  Further away the shot goes through the scope, and it is aimed:
+  - The scope goes up with the first move of the hand, at an enemy in sight.
+  - The eye needs the scope up for 0.8 to 1.25 times the profile's `reaction` (0.22 to 0.35 s for the default
+    profile): the picture changes, and the eye finds the enemy again.
+  - The crosshair lies on the body (inside its half width and 0.5 degrees, with no wider room for a first shot)
+    for 0.08 to 0.16 s times the profile's `handTime`, without a break.
+  - The feet stand for the shot, at each distance.
+  - Each shot starts the eye and the hand again. After a shot of an AWP or a Scout the game brings the scope back
+    with the bolt; the bot presses for it only when it is still off 0.05 s after the bolt.
+  - An automatic sniper rifle (G3SG1, SG550) fires one shot through the scope, then rests 1 s and 0.7 s (times 1
+    to 1.25): the time in which the game gives its accuracy back. Near, without the scope, the trigger stays
+    down as before.
+  - With the bolt at work, an enemy within 600 units that a look after the shot still sees, and a pistol with a
+    round: the pistol comes out when its draw ends 0.2 s or more before the bolt does, and it stays for that
+    fight.
+
+  Before, the limit was 400 units to the point of the aim, the trigger went in the tick after the scope came up
+  (56 of 100 shots through the scope left within 0.05 s of it; the recorded players: 3 of 100 within 0.2 s), and
+  near, a scope that was up went off through its second level. The game core has no delay of the accuracy after
+  the scope goes up: the spread reads only whether the scope is up (csbih-player `weapons.js`, `combat.js`).
+  The measures are in docs/measures/2026-12-03-rulings.md.
 - **Measured against the players of 520 demos** (`tools/players.js`, docs/measures/2026-11-10-players-aim.md):
   the share of the kills with a shot to the head (41 to 44%, the players 42.1%), the crosshair error at the first
   sight and at the first shot, the time to the first shot and the turn before it lie inside the spread of the
