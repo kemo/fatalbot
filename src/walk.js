@@ -6,7 +6,8 @@ import { PI, RAD, abs, atan2, cos, hypot, max, min, sign, sin } from './geometry
 import { JUMP, LADDER, WALK, findPath, navParts, nearestNode, nodePoint, searchFree, waysTo } from './nav.js';
 import { lookAt } from './aim.js';
 import { restLook } from './watch.js';
-import { bestGun, maxSpeedOf } from './weapons.js';
+import { WEAPONS, bestGun, drawOf, isPistol, isSniper, maxSpeedOf } from './weapons.js';
+import { runsOf } from './sites.js';
 import { hop } from './moves.js';
 import { placesOf } from './places.js';
 
@@ -55,6 +56,26 @@ const HELD_UP = 0.08;
 // A straight walk is looked for up to this many floors ahead; the view looks this far along the way.
 const PULL = 10;
 const LOOK_AHEAD = 480;
+// The knife on a run (runHand). `knifeRun` of a profile is the part of a player's run time with the knife out.
+// A bot keeps its own count over the rounds of a match (`bot.hand`), and takes the knife for a run once the
+// profile owes it KNIFE_OWED seconds, with the run ahead counted in. The knife stays out for that run.
+const KNIFE_OWED = 2;
+// The gun comes back before the bot can meet an enemy: at the latest its draw and HAND_LEAD seconds of a run,
+// and FIGHT_ROOM units, before the point of the run. A run with less than KNIFE_LEAST units of knife in it has none.
+const HAND_LEAD = 0.3;
+const FIGHT_ROOM = 150;
+const KNIFE_LEAST = 250;
+// No knife for this long (s) after a sign of an enemy near (brain.js `s.threatAt`).
+const KNIFE_CALM = 8;
+// A sniper rifle is slow in the hand (the AWP runs at 210) and slow to draw (1.45 s). On each run with more than
+// SNIPER_LEAST units to the place where the rifle must be back, the bot takes the knife; with a sign of an enemy
+// near, or out of its own part of the map, the pistol.
+const SNIPER_LEAST = 100;
+// The knife is for the bot's own part of the map only: where the run from the enemy's spawn is longer than the
+// run from the bot's own by CONTACT_ROOM units and two draws of the gun at a run (975 units for a rifle). Both
+// teams leave their spawns at the same time, so nearer to the middle an enemy can come into sight before the gun
+// is out.
+const CONTACT_ROOM = 600;
 // On the last floor of its way a bot that came no nearer to the point for this long is there. Where the level leaves
 // the straight walk to the point free, it tries again after END_AGAIN: what stood in its way was a player.
 const END_SECONDS = 0.5;
@@ -128,17 +149,14 @@ export function walkTo(c, cmd, point, facing) {
     return false;
   }
   s.walked = c.tick;
-  // The player's habits on the way: the walk near the end of it, the knife out on a long run far from a fight.
+  // The player's habit on the way: the walk near the end of it.
   if (s.walkFor !== key) {
     s.walkFor = key;
     s.walkNear = random() < skill.walkShare * 2;
-    s.knifeOut = random() < skill.knifeRun;
   }
   if (s.walkNear && left < 500) cmd.walk = true;
   // With no enemy left (free time) every run is a calm one.
   const calm = c.free || (time - s.seenAt > 5 && time - (s.alertAt ?? -Infinity) > 5);
-  if (facing && calm && s.knifeOut && left > 1200 && own.weapons.knife && cmd.weapon === undefined) cmd.weapon = 'knife';
-  else if (facing && !c.free && me.weapon === 'knife' && (left < 800 || !calm)) cmd.weapon = bestGun(own);
   // At the island's floor with the way out: the way from there is found at once.
   if (s.islandWay && s.path) {
     const end = s.path[s.path.length - 1].point;
@@ -211,6 +229,8 @@ export function walkTo(c, cmd, point, facing) {
   const rel = (run - cmd.yaw) * RAD;
   cmd.forward = cos(rel);
   cmd.side = -sin(rel);
+  // The hand on a run: the knife out far from a fight, the gun back before one.
+  if (facing && !c.free && cmd.weapon === undefined) runHand(c, cmd, left, path?.[s.pathIndex]?.node ?? -1);
   // A jammed bot steps back first (jam).
   if (stepBack(c, cmd)) return true;
   // A long straight run with nothing to fear: a jump, or a chain of bunny hops, as the player's habit has it.
@@ -235,6 +255,59 @@ function keysAlong(cmd, x, y) {
   const rel = atan2(y, x) - cmd.yaw * RAD;
   cmd.forward = cos(rel);
   cmd.side = -sin(rel);
+}
+
+/**
+ * The hand of a bot on a run to a point `left` units away, at the floor `node` of its way. The knife comes out
+ * when the profile owes it (KNIFE_OWED) and nothing speaks against it: a sign of an enemy near in the last
+ * KNIFE_CALM seconds, a place out of the bot's own part of the map, a clip to fill, or a point too near. It goes away when one of
+ * these comes true: the gun is back before the bot can meet an enemy. `s.knifeTick` tells the brain that the walk
+ * holds the knife in this tick.
+ *
+ * A bot with a sniper rifle never runs far with it in the hand, whatever its profile: the knife on a calm run,
+ * the pistol where an enemy may be near (`s.pistolTick` tells the brain), the rifle back before the point.
+ */
+function runHand(c, cmd, left, node) {
+  const { me, own, s, skill, time, bot, brain } = c;
+  const gun = bestGun(own);
+  if (gun === 'knife' || !own.weapons.knife || c.frame.round.knives) return;
+  const back = maxSpeedOf('knife') * (drawOf(gun) + HAND_LEAD) + FIGHT_ROOM;
+  const runs = node >= 0 ? runsOf(brain) : null;
+  const other = me.team === 'T' ? 'CT' : 'T';
+  const ownPart = !runs || runs[me.team][node] + CONTACT_ROOM + 2 * maxSpeedOf('knife') * drawOf(gun) <= runs[other][node];
+  const safe = time - (s.threatAt ?? -Infinity) > KNIFE_CALM && ownPart;
+  // A clip to fill: the quiet reload of the brain needs the gun in the hand.
+  const held = own.weapons[gun];
+  const low = own.reloading || (held.clip < (WEAPONS[gun]?.clip ?? 0) / 2 && held.reserve > 0);
+  if (isSniper(gun)) {
+    if (left <= back) {
+      if (me.weapon !== gun) cmd.weapon = gun;
+      return;
+    }
+    if (me.weapon === gun && low) return;
+    // Between the two limits the hand keeps what it holds.
+    const far = left > back + SNIPER_LEAST;
+    if (safe) {
+      if (me.weapon === 'knife') s.knifeTick = c.tick;
+      else if (far) [cmd.weapon, s.knifeTick] = ['knife', c.tick];
+      return;
+    }
+    const pistol = Object.keys(own.weapons).find((name) => isPistol(name) && own.weapons[name].clip > 0);
+    if (!pistol) return;
+    if (me.weapon === pistol) s.pistolTick = c.tick;
+    else if (far) [cmd.weapon, s.pistolTick] = [pistol, c.tick];
+    return;
+  }
+  if (me.weapon === 'knife') {
+    if (safe && left > back) s.knifeTick = c.tick;
+    else cmd.weapon = gun;
+    return;
+  }
+  if (!safe || left < back + KNIFE_LEAST || low) return;
+  const ahead = (left - back) / maxSpeedOf('knife');
+  if (skill.knifeRun * (bot.hand.run + ahead) - bot.hand.knife < KNIFE_OWED) return;
+  cmd.weapon = 'knife';
+  s.knifeTick = c.tick;
 }
 
 /** The seconds that the bot has run at under half the speed that its keys ask for. */

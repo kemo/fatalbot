@@ -64,14 +64,28 @@ const TAP_KEEN = 12;
 // has one more within 0.8 s in 34% of the cases (docs/measures/2026-11-13-feet.md).
 const TAP_MORE = 0.34;
 const TAP_ROLL = 5;
-// The steps of a fight change their side each 0.35 to 0.7 s for a player of the middle: by the measure of the
-// arena that is this many seconds of side steps for each change (`strafeBeat` of the default profile).
-const STEP_BEAT = 0.9;
-// In a fight from a stand, the rest between two bursts is a step to a side (the jiggle of a player), then the
-// counter-strafe stops the feet for the next burst. A side whose eye, this far over, loses the enemy is not taken.
-// The step takes half the rest, REST_STEP_SECONDS at most.
-const REST_STEP = 24;
-const REST_STEP_SECONDS = 0.2;
+// A step of a fight keeps its side for this many seconds of steps, then takes the other: a draw about the
+// profile's `strafeBeat` (the seconds of side steps for each change of the side; the middle player has 0.9). The
+// factor BEAT_GAIN makes the arena's count of a default bot come out at its `strafeBeat`.
+const BEAT_SPREAD = [0.7, 1.3];
+const BEAT_GAIN = 0.9;
+// A side is free when the box of the bot passes this far to it (units), a floor lies within DROP under the end,
+// and the eye there still sees the enemy. The bot asks again each STEP_CHECK seconds.
+const STEP_ROOM = 40;
+const DROP = 36;
+const STEP_CHECK = 0.1;
+// The cover of a reload or of a hit: a place this far off (units), by this turn from the line to the threat
+// (degrees: to a side, back to a side, straight back), and the bot is there within COVER_THERE units.
+const COVER_REACH = [64, 128, 192];
+const COVER_TURNS = [90, -90, 135, -135, 180];
+const COVER_THERE = 12;
+// With no cover a reload goes to a side and back: the part of the back key.
+const BACK_KEY = 0.6;
+// The stop before a shot: the keys against the run take off about STOP_RATE units a second each second, and the
+// friction ends the last COUNTER_OVER units a second in STOP_REST seconds (pm_shared: accelerate 5, friction 4,
+// stop speed 100). A step ends this long before the gun can fire again.
+const STOP_RATE = 1700;
+const STOP_REST = 0.13;
 
 /**
  * The straight level run that the way gives from the bot along `run` (degrees), in units: the distance to the
@@ -237,60 +251,271 @@ export function duckTap(c, cmd) {
   return true;
 }
 
-/** The side step of a rest between bursts: each rest the other side, or the one side that keeps the enemy in sight. */
-function restStep(c, cmd) {
-  const { me, s, time, random, brain } = c;
-  if (s.restFor !== s.restUntil) {
-    s.restFor = s.restUntil;
-    s.restStepEnd = time + Math.min(REST_STEP_SECONDS, (s.restUntil - time) / 2);
-    s.restSide = 0;
-    const t = s.target;
-    if (t && me.onGround) {
-      const yaw = cmd.yaw * RAD;
-      const at = [t.origin[0], t.origin[1], t.origin[2] + t.eye];
-      const keeps = (k) => {
-        const to = [me.origin[0] + sin(yaw) * k * REST_STEP, me.origin[1] - cos(yaw) * k * REST_STEP, me.origin[2]];
-        return brain.ports.traceHull(me.origin, to, me.ducked) >= 1 && brain.ports.traceLine([to[0], to[1], to[2] + me.eye], at) >= 1;
-      };
-      const first = s.lastRestSide ? -s.lastRestSide : random() < 0.5 ? 1 : -1;
-      s.restSide = keeps(first) ? first : keeps(-first) ? -first : 0;
-      if (s.restSide) s.lastRestSide = s.restSide;
+// The body answers a hit, and the shots of the enemy in its sight: a short duck, or a jump away.
+// A duck comes with DUCK_GAIN times the player's part of ducked shots (`duckInFight`) for each hit, DUCK_MOST at
+// most, for DUCK_SECONDS. A jump comes with the chance JUMP_AWAY, only while the gun cannot fire for JUMP_AIR seconds (a
+// jump is 0.67 s in the air), from a step of JUMP_FROM units a second or more, within JUMP_WINDOW seconds of the
+// hit. Shots that miss count half, and draw again each UNDER_FIRE seconds.
+const DUCK_GAIN = 3;
+const DUCK_MOST = 0.6;
+const DUCK_SECONDS = [0.35, 0.8];
+const JUMP_AWAY = 0.5;
+const JUMP_AIR = 0.7;
+const JUMP_FROM = 100;
+const JUMP_WINDOW = 0.5;
+const UNDER_FIRE = 0.6;
+const UNDER_THREAT = 3;
+// The reflex of a hit by a shooter that the bot does not see holds the feet this long (s), and has a jump in it
+// with this chance.
+const FLINCH = [0.5, 0.9];
+const FLINCH_JUMP = 0.3;
+// A hit this fresh (s) is a new one for the body.
+const HIT_FRESH = 0.3;
+
+/** True when the bot can leave the floor now: on its feet, rested from the last jump, with room over its head. */
+function canJump(c) {
+  const { me, own, brain } = c;
+  if (!me.onGround || me.onLadder || me.ducked || own.stamina > 0) return false;
+  const o = me.origin;
+  return brain.ports.traceHull(o, [o[0], o[1], o[2] + JUMP_ROOM], false) >= 1;
+}
+
+/**
+ * The dodge of a fight. Holds the duck key for a short duck, and returns true when the bot jumps away now.
+ * `gunWait`: the seconds that the gun cannot fire. A bot whose gun is about to fire never jumps.
+ */
+export function dodge(c, cmd, gunWait) {
+  const { me, own, s, skill, time, random } = c;
+  const hurt = own.hurt;
+  let weight = 0;
+  if (hurt && hurt.by !== null && hurt.at !== s.dodgedHit && time - hurt.at < HIT_FRESH) {
+    s.dodgedHit = hurt.at;
+    weight = 1;
+  } else {
+    const n = s.noise;
+    if (n?.kind === 'shot' && n.id === s.target?.id && time - n.at <= c.lookEvery * 1.5 && time - (s.dodgedShot ?? -Infinity) >= UNDER_FIRE) {
+      s.dodgedShot = time;
+      weight = 0.5;
     }
   }
-  if (!s.restSide || time >= s.restStepEnd) return false;
-  cmd.forward = 0;
-  cmd.side = s.restSide;
+  if (weight) {
+    const duck = Math.min(DUCK_MOST, skill.duckInFight * DUCK_GAIN) * weight;
+    const r = random();
+    if (r < duck) s.duckUntil = time + random(DUCK_SECONDS[0], DUCK_SECONDS[1]);
+    else if (r < duck + JUMP_AWAY * weight) s.jumpAway = time + JUMP_WINDOW;
+  }
+  if (time < (s.duckUntil ?? 0)) cmd.duck = true;
+  if (time >= (s.jumpAway ?? 0) || cmd.duck || gunWait < JUMP_AIR || hypot(me.velocity[0], me.velocity[1]) < JUMP_FROM || !canJump(c)) return false;
+  s.jumpAway = 0;
   return true;
 }
 
 /**
- * The feet in a fight, as players of 1.6 fought: side to side, a step each 0.35 to 0.7 s, and under the gun's
- * speed limit while the shots go (the walk key, or the stop at the turn). `firing` is true when the trigger is
- * about to be down. Returns true when the gun is steady enough to fire now.
+ * The jump out of the line after the last shot of a fight (brain.js): once for a fight that drew it (`s.jumpOut`),
+ * for a bot that the enemy hit in the last UNDER_THREAT seconds or fired near a second ago. True when it jumps now.
  */
-export function fightStep(c, cmd, firing) {
-  const { me, s, time, random } = c;
-  const limit = stillSpeedOf(cmd.weapon ?? me.weapon);
-  const speed = hypot(me.velocity[0], me.velocity[1]);
-  if (!s.strafe) {
-    if (!firing && time < (s.restUntil ?? 0) && !isSniper(cmd.weapon ?? me.weapon) && restStep(c, cmd)) return speed <= limit;
-    // A stand: the keys against the run stop the feet in a few ticks (the counter-strafe), then nothing is held.
-    if (speed > COUNTER_OVER && me.onGround) {
-      const yaw = cmd.yaw * RAD;
-      cmd.forward = -(me.velocity[0] * cos(yaw) + me.velocity[1] * sin(yaw)) / speed;
-      cmd.side = -(me.velocity[0] * sin(yaw) - me.velocity[1] * cos(yaw)) / speed;
+export function jumpOut(c) {
+  const { me, own, s, time } = c;
+  if (!s.jumpOut || hypot(me.velocity[0], me.velocity[1]) < JUMP_FROM) return false;
+  const under = time - (own.hurt?.at ?? -Infinity) < UNDER_THREAT || (s.noise?.kind === 'shot' && time - s.noise.at < 1);
+  if (!under || !canJump(c)) return false;
+  s.jumpOut = false;
+  return true;
+}
+
+/** True when the side `k` (+1 right of the view `yaw`, in degrees) is free for a step, with the enemy still in sight. */
+function stepFree(c, yaw, k, sight) {
+  const { me, s, brain } = c;
+  const { ports } = brain;
+  const o = me.origin;
+  const r = yaw * RAD;
+  const to = [o[0] + sin(r) * k * STEP_ROOM, o[1] - cos(r) * k * STEP_ROOM, o[2]];
+  if (ports.traceHull(o, to, me.ducked) < 1) return false;
+  // No step off a ledge.
+  if (ports.traceHull(to, [to[0], to[1], to[2] - DROP], me.ducked) >= 1) return false;
+  const t = sight ? s.target : null;
+  return !t || ports.traceLine([to[0], to[1], to[2] + me.eye], [t.origin[0], t.origin[1], t.origin[2] + t.eye]) >= 1;
+}
+
+/**
+ * A step to a side of the view: the side holds over the steps of a fight and changes at the beat of the player
+ * (`strafeBeat`), or at once where the way to it ends. With `sight` a side that hides the enemy is not taken.
+ * True when the bot steps; false when no side is free.
+ */
+export function sideStep(c, cmd, sight = true) {
+  const { me, s, skill, time, dt, random } = c;
+  const beat = () => random(BEAT_SPREAD[0], BEAT_SPREAD[1]) * skill.strafeBeat * BEAT_GAIN;
+  // In the air the key of the take-off stays down.
+  if (me.onGround && time >= (s.sideCheck ?? 0)) {
+    s.sideCheck = time + STEP_CHECK;
+    let side = s.sideWas ?? (random() < 0.5 ? 1 : -1);
+    if (s.sideLeft === undefined) s.sideLeft = beat();
+    else if (s.sideLeft <= 0) {
+      side = -side;
+      s.sideLeft = beat();
     }
+    if (!stepFree(c, cmd.yaw, side, sight)) {
+      side = -side;
+      s.sideLeft = beat();
+      if (!stepFree(c, cmd.yaw, side, sight)) side = 0;
+    }
+    s.side = side;
+    if (side) s.sideWas = side;
+  }
+  if (!s.side) return false;
+  s.sideLeft -= dt;
+  cmd.forward = 0;
+  cmd.side = s.side;
+  return true;
+}
+
+/**
+ * A place out of the line of `threat` (a point at the height of an eye) that one straight walk reaches: the
+ * nearest of the places COVER_REACH units to a side, back to a side and straight back that has a floor and that
+ * the threat does not see. Null for none. One look takes up to 60 traces: ask once for a need, not each tick.
+ */
+function coverNear(c, threat) {
+  const { me, s, brain } = c;
+  const { ports } = brain;
+  const o = me.origin;
+  const to = (atan2(threat[1] - o[1], threat[0] - o[0]) * 180) / PI;
+  // The side of the last step first: the feet go that way already.
+  const k = s.sideWas === 1 ? -1 : 1;
+  for (const reach of COVER_REACH) {
+    for (const off of COVER_TURNS) {
+      const dir = (to + off * k) * RAD;
+      const p = [o[0] + cos(dir) * reach, o[1] + sin(dir) * reach, o[2]];
+      if (ports.traceHull(o, p, me.ducked) < 1) continue;
+      if (ports.traceHull(p, [p[0], p[1], p[2] - DROP], me.ducked) >= 1) continue;
+      if (ports.traceLine(threat, [p[0], p[1], p[2] + me.eye]) >= 1 || ports.traceLine(threat, p) >= 1) continue;
+      return p;
+    }
+  }
+  return null;
+}
+
+/** Walks straight to `to`; within COVER_THERE units of it the bot stands. */
+function stepTo(c, cmd, to) {
+  const o = c.me.origin;
+  const dx = to[0] - o[0];
+  const dy = to[1] - o[1];
+  if (hypot(dx, dy) < COVER_THERE) return standStill(c, cmd);
+  const rel = ((atan2(dy, dx) * 180) / PI - cmd.yaw) * RAD;
+  cmd.forward = cos(rel);
+  cmd.side = -sin(rel);
+}
+
+/** True when the box of the bot passes STEP_ROOM units along `yaw` (degrees), with a floor under the end. */
+function wayFree(c, yaw) {
+  const { me, brain } = c;
+  const o = me.origin;
+  const to = [o[0] + cos(yaw * RAD) * STEP_ROOM, o[1] + sin(yaw * RAD) * STEP_ROOM, o[2]];
+  return brain.ports.traceHull(o, to, me.ducked) >= 1 && brain.ports.traceHull(to, [to[0], to[1], to[2] - DROP], me.ducked) < 1;
+}
+
+/**
+ * The feet of a reload in a fight: out of the line of the enemy at `threat` (a point at the height of its eye).
+ * To the nearest cover that one straight walk reaches, and a stand there; with none, to a side and back, on the
+ * move for the whole reload. The cover is looked for once for a reload.
+ */
+export function reloadStep(c, cmd, threat) {
+  const { s } = c;
+  // The view is on the enemy: back is away from it.
+  if (!s.cover || s.cover.tick < c.tick - 1) {
+    const to = coverNear(c, threat);
+    s.cover = { to, back: !to && wayFree(c, cmd.yaw + 180) };
+  }
+  s.cover.tick = c.tick;
+  if (s.cover.to) return stepTo(c, cmd, s.cover.to);
+  const side = sideStep(c, cmd, false);
+  if (c.every(STEP_CHECK)) s.cover.back = wayFree(c, cmd.yaw + 180);
+  if (s.cover.back) cmd.forward = side ? -BACK_KEY : -1;
+  else if (!side) standStill(c, cmd);
+}
+
+/**
+ * The reflex of a bot that a shot hits while its feet are not in a fight: a shooter that it does not see. It moves
+ * off the line of the shot at once, for FLINCH seconds: behind the nearest cover from the side that the hit gave
+ * (`s.noise`, senses.js), else across that line; with no side known, across its view. In a part of the hits
+ * (FLINCH_JUMP) with a jump: its gun has nothing to fire at. True while the reflex holds the feet.
+ */
+export function flinch(c, cmd) {
+  const { me, own, s, time, random } = c;
+  const hurt = own.hurt;
+  if (hurt && hurt.by !== null && hurt.at !== s.flinchedHit && time - hurt.at < HIT_FRESH) {
+    s.flinchedHit = hurt.at;
+    // A teammate's bullet is no shooter to run from.
+    if (!c.mates.some((p) => p.id === hurt.by)) {
+      // The side of the hit, or the place of the shot that the bot heard.
+      const n = s.noise;
+      const from = n && time - n.at < HIT_FRESH && (n.kind === 'hit' || n.id === hurt.by) ? [n.point[0], n.point[1], n.point[2] + me.eye] : null;
+      const o = me.origin;
+      const line = from ? (atan2(from[1] - o[1], from[0] - o[0]) * 180) / PI : me.yaw;
+      const first = random() < 0.5 ? 1 : -1;
+      const across = [first, -first].map((k) => line + 90 * k).find((yaw) => wayFree(c, yaw));
+      s.flinch = { until: time + random(FLINCH[0], FLINCH[1]), to: from ? coverNear(c, from) : null, yaw: across ?? null, jump: random() < FLINCH_JUMP };
+    }
+  }
+  const f = s.flinch;
+  if (!f || time >= f.until) return false;
+  if (f.to) stepTo(c, cmd, f.to);
+  else if (f.yaw !== null) {
+    const rel = (f.yaw - cmd.yaw) * RAD;
+    cmd.forward = cos(rel);
+    cmd.side = -sin(rel);
+  } else return false;
+  if (f.jump && hypot(me.velocity[0], me.velocity[1]) >= JUMP_FROM && canJump(c)) {
+    f.jump = false;
+    cmd.jump = true;
+  }
+  return true;
+}
+
+/** The seconds that the bot needs from its speed of now to a stand (the counter-strafe, then the friction). */
+export function stopSeconds(c) {
+  const speed = hypot(c.me.velocity[0], c.me.velocity[1]);
+  return Math.max(0, speed - COUNTER_OVER) / STOP_RATE + STOP_REST;
+}
+
+/** A stand: the keys against the run stop the feet in a few ticks (the counter-strafe), then nothing is held. */
+export function standStill(c, cmd) {
+  const { me } = c;
+  const speed = hypot(me.velocity[0], me.velocity[1]);
+  if (speed > COUNTER_OVER && me.onGround) {
+    const yaw = cmd.yaw * RAD;
+    cmd.forward = -(me.velocity[0] * cos(yaw) + me.velocity[1] * sin(yaw)) / speed;
+    cmd.side = -(me.velocity[0] * sin(yaw) - me.velocity[1] * cos(yaw)) / speed;
+  }
+}
+
+/**
+ * The feet in a fight, as players of 1.6 fought. While the gun waits (`wait` seconds: the rest between two bursts,
+ * the bolt, the draw, a turn of the view) the bot steps to a side, and it stands again before the gun can fire.
+ * A fight on the move (`s.strafe`: the part of a player's shots that left on the move) steps through the shots
+ * too, a rifle at a walk. `firing` is true when the trigger is about to be down. With `near` (an enemy so near
+ * that the gun fires at once, fight.js CLOSE_FIRE) the step lasts the whole wait, and the stop comes while the
+ * first shots go. Returns true when the gun is steady enough to fire now.
+ */
+export function fightStep(c, cmd, firing, wait = 0, near = false) {
+  const { me, s } = c;
+  const gun = cmd.weapon ?? me.weapon;
+  const limit = stillSpeedOf(gun);
+  const speed = hypot(me.velocity[0], me.velocity[1]);
+  // In the air no gun is steady, and the keys of the take-off stay.
+  if (!me.onGround) {
+    if (s.side) sideStep(c, cmd);
+    return false;
+  }
+  if (s.strafe && !isSniper(gun)) {
+    if (!sideStep(c, cmd)) standStill(c, cmd);
+    // A rifle spreads wide on the run: while the shots go the step is a walk, between them it is a run. In some
+    // fights a player does not care and fires on the run (`s.runGun`, fight.js).
+    if (s.runGun) return true;
+    if (firing && limit < Infinity) cmd.walk = true;
     return speed <= limit;
   }
-  if (time >= (s.strafeTurn ?? 0)) {
-    s.strafeSide = s.strafeSide === 1 ? -1 : 1;
-    s.strafeTurn = time + random(0.35, 0.7) * (c.skill.strafeBeat / STEP_BEAT);
-  }
-  cmd.side = s.strafeSide;
-  cmd.forward = 0;
-  // A rifle spreads wide on the run: while the shots go the step is a walk, between them it is a run. In some
-  // fights a player does not care and fires on the run (`s.runGun`, fight.js).
-  if (s.runGun) return true;
-  if (firing && limit < Infinity) cmd.walk = true;
+  // A fight from a stand: a step while the gun waits, and the stop in time for the next shot.
+  if (!firing && wait > (near ? 0 : stopSeconds(c)) && sideStep(c, cmd)) return speed <= limit;
+  standStill(c, cmd);
   return speed <= limit;
 }

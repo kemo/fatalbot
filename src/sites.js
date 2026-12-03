@@ -109,7 +109,7 @@ function entriesOf(brain, mid) {
  * The runs of both teams from their spawns, for the posts' timing: {T, CT (prices to every floor), order (the
  * floors from the nearest to the T spawn on, every SIGHT_STEP-th)}. Null when a spawn is off the graph.
  */
-function runsOf(brain) {
+export function runsOf(brain) {
   const { nav } = brain;
   if (nav.runs !== undefined) return nav.runs;
   const t = brain.spawnMid.T ? nearestNode(nav, brain.spawnMid.T, 8, 200) : -1;

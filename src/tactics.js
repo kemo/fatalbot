@@ -716,7 +716,8 @@ function contactTask(c) {
   // A player that waits for an enemy does not stand on one floor: it steps between the floors about its place,
   // with its view where the enemy comes into sight. With the enemy about to come, it plants its feet.
   const sign = Math.max(s.seenAt, s.noise?.at ?? -Infinity);
-  const steady = time - sign < THREAT_FRESH && flat(task.watch, o) < THREAT_NEAR;
+  // A hit by a shooter that it does not see gives a side, not a place: no reason to stand in that shooter's line.
+  const steady = time - sign < THREAT_FRESH && flat(task.watch, o) < THREAT_NEAR && !(s.noise?.kind === 'hit' && s.noise.at === sign);
   if (task.kind === 'ambush') {
     // An anchor waits at its post of this moment: a rotation moves it while it watches.
     const post = task.anchor ? c.post?.point ?? null : null;
