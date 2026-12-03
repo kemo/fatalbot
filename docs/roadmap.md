@@ -104,7 +104,7 @@ measured where a bot stands and fixed the causes of the true stuck. The record i
 |----|-------|-------------------|-------|-------|
 | S1 | The door of de_nuke: a bot in the swing of a door stops the door, and waits for it. | 903 s at the door | 26 s | Fixed (`526c029`): the jam. The door of the game core is item F of csbih-player. |
 | S2 | A teammate at the back of a bot counted as the player in its way; the bot waited 4 s again and again. | 877 s held by a teammate; 578 s of waits | 74 s; 355 s | Fixed (`c4ba587`, `7f9bf43`). |
-| S3 | The stand at the end of a way had no end: a carrier one floor short of its place did not plant. | 639 s (the longest 79 s); 18 rounds on the clock | 123 s (20 s); 8 rounds | Fixed (`d361791`). |
+| S3 | The stand at the end of a way had no end: a carrier one floor short of its place did not plant. | 639 s (the longest 79 s); 9 rounds on the clock as the Ts | 123 s (20 s); 0 rounds | Fixed (`d361791`). |
 | S4 | A pit of de_inferno with no way back was a post of the CTs. | 277 s | 0 s | Fixed (`b2418e8`): `nav.js noWayBack`. |
 | S5 | A bot off the graph (a gap beside a wagon of de_train) started its way at a floor behind the wagon. | 79 s | 0 s | Fixed (`07b4312`). |
 | S6 | A carrier at the edge of its site walks out to hunt and back in to plant (`tactics.js:173-180`). | 404 s of pace | 31 s | Not fixed: the jam ends each spell. The fix belongs in `tactics.js`. |
@@ -308,8 +308,8 @@ seconds that two boxes overlap, which must be 0.
 - The jam: after 1.2 s within 24 units a bot steps back, the second time it takes another way, the third time
   it lets a far goal go. A door in its swing counts as a jam, and the bot does not jump at it.
 - The arena counts the seconds that two boxes lie in each other: 0.0 s in 1,536 rounds before and after.
-- G3 stuck with solid bodies: 0.93% before, 0.35% after. The value of 0.28% was of the time before the bodies
-  were solid.
+- G3 stuck with solid bodies: 0.93% before, 0.35% after. The value of 0.28% above is older; this record did not
+  check why the base had more (the solid bodies of A1 are a guess).
 - Not built: items 1 to 4 above. A bot still learns of a body by touch, two bots still meet in a door, and a
   post can lie on the only way of a teammate.
 
