@@ -1,6 +1,7 @@
 // Two sets of arena runs side by side (the `--json` files of tools/arena.js): the same maps, sides and seeds before
 // and after a change.
-// Usage: node tools/compare.js [--kind fatal] before/*.json -- after/*.json
+// Usage: node tools/compare.js [--kind fatal] [--side T|CT] before/*.json -- after/*.json
+// `--side` keeps only the matches in which the kind played that side.
 // It prints the share of the rounds that the kind won, seed by seed, with the error of the difference (the spread
 // of the differences by seed over the root of their number: the seeds are the same in both sets, so this error is
 // smaller than the two errors added); the share of the rounds that the Ts won; the gate G3 and the stand spells of
@@ -11,18 +12,21 @@ import { summarize } from '../hosts/csbih/arena.js';
 
 const argv = process.argv.slice(2);
 let kind = 'fatal';
+let side = null;
 const sets = [[], []];
 let at = 0;
 for (let i = 0; i < argv.length; i++) {
   if (argv[i] === '--kind') kind = argv[++i];
+  else if (argv[i] === '--side') side = argv[++i];
   else if (argv[i] === '--') at = 1;
   else sets[at].push(argv[i]);
 }
 if (!sets[0].length || !sets[1].length) {
-  console.log('node tools/compare.js [--kind fatal] before/*.json -- after/*.json');
+  console.log('node tools/compare.js [--kind fatal] [--side T|CT] before/*.json -- after/*.json');
   process.exit(1);
 }
-const [before, after] = sets.map((files) => files.flatMap((f) => JSON.parse(readFileSync(f, 'utf8')).matches));
+const [before, after] = sets.map((files) => files.flatMap((f) => JSON.parse(readFileSync(f, 'utf8')).matches).filter((m) => !side || m.sides[side] === kind));
+if (side) console.log(`Only the matches with ${kind} as the ${side}s`);
 const pct = (n, of, digits = 1) => (of ? `${((n / of) * 100).toFixed(digits)}%` : '-');
 const mean = (list) => list.reduce((t, v) => t + v, 0) / list.length;
 const error = (list) => (list.length > 1 ? Math.sqrt(list.reduce((t, v) => t + (v - mean(list)) ** 2, 0) / (list.length - 1) / list.length) : NaN);
