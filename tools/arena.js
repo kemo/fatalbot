@@ -12,9 +12,12 @@
 // One kind against itself plays each seed once: the other order is the same match again.
 // Kinds: `ref` (the bots of csbih-player, with the map's view field and lineups; `ref-bare` without them) and
 // `fatal` (this repository's brain). `fatal-plans` gives it the strategies of the map that tools/strategies.js mined
-// from the demos; `fatal-nades` the map's grenade lineups; `fatal-plans-nades` both.
+// from the demos; `fatal-nades` the map's grenade lineups; `fatal-plans-nades` both. `name@folder` is the brain of
+// another tree of this repository (its `hosts/csbih/kind.js`), under the name `name`: two brains in one match.
 
 import { readFileSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { csbihMissing, loadAimStats, loadBody, loadCore, loadLevel, loadMapData, loadPlans } from '../hosts/csbih/load.js';
 import { ordersOf, referenceKind, runMatch, summarize, useBody } from '../hosts/csbih/arena.js';
 import { report, trimAim } from './report.js';
@@ -47,6 +50,11 @@ async function kindFor(name, level) {
   if (/^fatal(-plans)?(-nades)?$/.test(name)) {
     const { fatalKind } = await import('../hosts/csbih/kind.js');
     return fatalKind(core, level, { name, lineups: name.includes('-nades') ? loadMapData(level.map).lineups : [], plans: name.includes('-plans') ? loadPlans(level.map) : null });
+  }
+  if (name.includes('@')) {
+    const [own, folder] = name.split('@');
+    const { fatalKind } = await import(pathToFileURL(join(resolve(folder), 'hosts', 'csbih', 'kind.js')).href);
+    return fatalKind(core, level, { name: own });
   }
   throw new Error(`Unknown kind of bots: ${name}.`);
 }

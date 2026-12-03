@@ -27,6 +27,7 @@ node tools/arena.js --help
 node tools/arena.js --maps de_nuke --stands 20    # and where the bots stand: the stand spells by cause
 node tools/sum.js --stands 20 a.json b.json       # one report for the --json files of several runs
 node tools/compare.js before/*.json -- after/*.json   # two sets of runs side by side, seed by seed (--side CT: one side)
+node tools/arena.js --a fatal --b old@../other-tree   # this brain against the brain of another tree of this repository
 node tools/strategies.js --report docs/strategies.md   # the strategies of every recorded match, by map
 node tools/players.js                                  # the aim of the recorded players, with spread and error
 node tools/rounds.js --kinds fatal --by-map            # the shape of the rounds and the buys: the recorded matches beside the bots
