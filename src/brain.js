@@ -2,7 +2,7 @@
 // each tick, and takes a command for each bot (spec 02). The order of a tick follows the bot of csbih-player
 // (bot.js command): look, decide, fight or look about, walk, the hand's small rules, the bomb.
 
-import { eyeOf, yawTo } from './geometry.js';
+import { eyeOf, hypot, yawTo } from './geometry.js';
 import { seeded } from './random.js';
 import { navOf } from './nav.js';
 import { placesOf } from './places.js';
@@ -230,9 +230,9 @@ function command(c) {
   const n = s.noise;
   if (n && (n.distance < THREAT_RANGE || n.kind === 'hit')) s.threatAt = Math.max(s.threatAt ?? -Infinity, n.at);
   s.threatAt = Math.max(s.threatAt ?? -Infinity, s.seenAt, own.hurt?.at ?? -Infinity);
-  if (c.every(0.25) && c.team.enemiesSeen(time, THREAT_CALL).some((g) => Math.abs(g.point[0] - me.origin[0]) < THREAT_RANGE && Math.abs(g.point[1] - me.origin[1]) < THREAT_RANGE)) s.threatAt = time;
+  if (c.every(0.25) && c.team.enemiesSeen(time, THREAT_CALL).some((g) => hypot(g.point[0] - me.origin[0], g.point[1] - me.origin[1]) < THREAT_RANGE)) s.threatAt = time;
   // The run time of the bot in this match, and the part of it with the knife out.
-  if (frame.round.phase === 'live' && !frame.round.knives && me.onGround && Math.abs(me.velocity[0]) + Math.abs(me.velocity[1]) > RUN_SPEED) {
+  if (frame.round.phase === 'live' && !frame.round.knives && me.onGround && hypot(me.velocity[0], me.velocity[1]) > RUN_SPEED) {
     c.bot.hand.run += frame.dt;
     if (me.weapon === 'knife') c.bot.hand.knife += frame.dt;
   }
