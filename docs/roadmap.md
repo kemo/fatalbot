@@ -93,6 +93,17 @@ Two facts of csbih-player that change what the measures here mean: the profiles 
 sample (`profile.js keep`; the median `lookSpring` of the shipped profiles is 400, the top of its clamp), and G2
 has no run of 36 seeds since the fight changes.
 
+## 1d. What changed on 2026-12-02
+
+The owner played against the bots and reported that they do not strafe, jump or duck under fire or in a reload,
+and that they run with the AWP in the hand and never with the knife. The record is
+`docs/measures/2026-12-02-feet-and-knife.md`; the behaviour is in spec 03, sections 3 and 4.
+
+- **C3: a gauge of the body in a fight and of the hand** (`arena.js gauge`, the line "G9 body" of the arenas).
+- **E3, item 4, and E5:** the steps of a fight while the gun waits, the dodge of a hit, the feet of a reload, the
+  reflex of a hit by a shooter that the bot does not see, the knife on a run by the share of the run time, and
+  the knife or the pistol on the runs of a bot with a sniper rifle.
+
 ## 2. The state today
 
 ### 2.1 What is good (docs)
@@ -378,7 +389,9 @@ New rows of `tools/rounds.js`, for the recorded players and for the bots:
 | Time ducked on the move | the duck flag and the speed | the flag is the full duck only |
 | Duck taps a minute. **Done** 2026-11-13: `arena.js gauge` and csbih-player `profile.js feetOf` | a lift of 10 to 27 units from a stand that lands on its level within 0.5 s, with the floors of the level | held by a test at 17 samples a second; in demos under 12 a second the same players have 25% more taps, cause not found |
 | Seconds from a kill to the reload | reload animations | the clip is an estimate |
-| Knife or pistol in the hand on a run | loadouts | none |
+| Knife or pistol in the hand on a run. **Done** 2026-12-02: `arena.js gauge` (the knife out as a part of the live time, the deaths with it out, the runs out of a fight with a sniper rifle in the hand) | the weapon of each player in the world | none |
+| The feet in a fight. **Done** 2026-12-02: `arena.js gauge` (the fights with side steps, the rests between two own shots with a step, the time with a side step, in a jump and ducked) | the speed across the view in the 2.5 s after an own shot of a gun | a recording has no hit taken, so a fight is counted from the shots alone |
+| The feet in a reload in a fight, and after a hit at a stand out of a fight. **Done** 2026-12-02 for the bots: `arena.js gauge` | the reload of the gun in the hand, the hit events | a recording has neither: no number of the players |
 | The turn of the view before a flashbang bursts | grenades and samples | none |
 | The speed and the width of a peek at the first sight | samples | 20 samples a second and more |
 | Shots with no enemy in sight | csbih-player `tools/cheat/deep.js:357` | no impact points |
@@ -637,7 +650,10 @@ rolls of the wheel are one tap, and a tap has one more in 34% of the cases.
 2. **The duck at a post** only where the players ducked (the duck of a place, D4), behind cover that hides a
    ducked body. This is the probable reason of the lost rounds: a duck in the open is a slow target.
 3. **The duck on the move** under a window or behind a low wall, where an enemy's way in sees a standing head.
-4. **A jump away after a burst or a kill**: 0.0 to 0.3 a minute against 0.7 to 1.5.
+4. **A jump away after a burst or a kill**: 0.0 to 0.3 a minute against 0.7 to 1.5. **Done** 2026-12-02
+   (`moves.js dodge`, `jumpOut`, `flinch`): a jump away on a hit while the gun cannot fire, on the step out of
+   the line after the last shot, and on the hit of a shooter that the bot does not see. Also a short duck on a
+   hit. The numbers are in `docs/measures/2026-12-02-feet-and-knife.md`.
 
 **Measure.** G9: time ducked, time ducked on the move, taps a minute. G1 not under its value before.
 
@@ -663,6 +679,13 @@ knife in the hand: 5% of the time against 18% (docs). No scope before a peek. No
 **Do.** After a kill: one step out of the line, then the reload. No reload with an enemy heard near. The knife
 or the pistol on a long safe run. The fast change of weapon after an AWP shot. The habits of the freeze time for
 fatalbot: the duck taps, the change of weapon, a spray.
+
+**Done** 2026-12-02 (`docs/measures/2026-12-02-feet-and-knife.md`): the step out of the line after the last shot
+of a fight; the feet of a reload in a fight (to cover, else to a side and back); the knife on a calm run by the
+share of the run time (`knifeRun`), with the gun back before the point, at a sign of an enemy near and out of
+the bot's own part of the map; the knife or the pistol on each run of a bot with a sniper rifle. **Open:** the reload
+in a quiet moment still starts anywhere, also with an enemy heard near; the fast change of weapon after an AWP
+shot; the freeze time.
 
 **Measure.** G9: the reload after a kill, the knife share.
 
