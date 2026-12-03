@@ -75,7 +75,8 @@ hosts/csbih/    the adapter for the game core of csbih-player, the Node loader o
                 the recorder that writes played rounds as a timeline of the player, the analysis of the
                 strategies of the recorded matches (docs/strategies.md), and the measure of the players' aim
 hosts/goldsrc/  the plan of the adapter for a real server
-tools/          the command lines: arena.js, sum.js, compare.js, demo-arena.js, watch.js, strategies.js, players.js, rounds.js
+tools/          the command lines: arena.js, sum.js, compare.js, demo-arena.js, watch.js, strategies.js, players.js,
+                rounds.js
 test/           node --test
 docs/specs/     what the code does and why
 docs/measures/  the recorded measures, each with its command line
