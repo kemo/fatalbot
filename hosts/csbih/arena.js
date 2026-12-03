@@ -1027,7 +1027,7 @@ export function scopeLines(kind, m) {
   const times = m.scopeTimes.map((n, i) => `${i < SCOPE_TIMES.length ? `under ${SCOPE_TIMES[i]} s` : 'longer'} ${n}`).join(', ');
   const pad = ''.padEnd(10);
   return [
-    `${kind.padEnd(8)} G10 scope, the shots of a sniper rifle by the distance to their target (under ${SCOPE_BANDS[0]} / to ${SCOPE_BANDS[1]} / to ${SCOPE_BANDS[2]} / further, units): with the scope ${row(m.scopedShots)}; without it ${row(m.bareShots)}; with no enemy in a clear line ${m.blindShots[0]} with the scope and ${m.blindShots[1]} without`,
+    `${kind.padEnd(8)} G9 scope, the shots of a sniper rifle by the distance to their target (under ${SCOPE_BANDS[0]} / to ${SCOPE_BANDS[1]} / to ${SCOPE_BANDS[2]} / further, units): with the scope ${row(m.scopedShots)}; without it ${row(m.bareShots)}; with no enemy in a clear line ${m.blindShots[0]} with the scope and ${m.blindShots[1]} without`,
     `${pad}kills with the scope ${row(m.scopedKills)}; without it ${row(m.bareKills)} (near ${pct(m.bareKills[0], bareKills)} of ${bareKills}); kills that no shot was found for ${m.sniperKillsNoShot}`,
     `${pad}shots over ${SCOPE_BANDS[1]} units without the scope: ${pct(far(m.bareShots), far(m.bareShots) + far(m.scopedShots))} of ${far(m.bareShots) + far(m.scopedShots)}; over ${SCOPE_BANDS[0]} units: ${pct(past(m.bareShots), past(m.bareShots) + past(m.scopedShots))} of ${past(m.bareShots) + past(m.scopedShots)}`,
     `${pad}the crosshair on the body at a shot over ${SCOPE_BANDS[1]} units: with the scope ${pct(far(m.scopedOn), far(m.scopedShots))}, without it ${pct(far(m.bareOn), far(m.bareShots))}; under ${SCOPE_BANDS[0]} units: ${pct(m.scopedOn[0], m.scopedShots[0])} and ${pct(m.bareOn[0], m.bareShots[0])}`,
