@@ -142,6 +142,14 @@ alive. In G7 the crosshair error at the first sight is 8.5 degrees in the middle
 4.6). `tools/arena.js` prints the body of a fight and the hand in a line "G9 body". In one match the joined brain
 wins 47.2% of 1,536 rounds against the old brain (error 1.8): `tools/arena.js --b old@<folder>` plays two brains.
 
+On 2026-12-03 the owner ruled on three points of that record (docs/measures/2026-12-03-rulings.md). The pre-aim
+offset went back: G1 is 69.0% of 1,536 rounds (-1.9 against the joined brain, error 1.9), and the kills that start
+with the crosshair within 1 degree are 8.2% again (5.3% with the offset, the players 10.1%). The sniper rule of
+the hand went: the rifle is in the hand in 47.5% of the runs (the players 36.5% to 56.5%). A sniper rifle fires
+without the scope only at an enemy within 300 units, and each shot through the scope waits for the eye and for
+the hand: both arenas print the scope of each shot and kill in the lines "G9 scope". In the demo arena all kills
+without the scope are near, and no shot leaves within 0.2 s of the scope going up (69 of 100 before).
+
 To come for G7, with the demo data (section 6): the likeness to the players as `tools/compare-fights.js` and
 `tools/aim-stats.js` of csbih-player measure it.
 

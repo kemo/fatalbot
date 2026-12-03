@@ -3,7 +3,8 @@
 Date: 2026-11-13. State: a proposal for the owner. An item that was built since has the mark **Done** with its
 date; the rest is not built. Section 1a gives what changed on 2026-11-13 and 2026-11-14 after the reviews, and
 sections 1d, 1e and 1f the three changes of 2026-12-02: the stuck bots, what a bot knows of a hidden enemy, and
-the feet of a fight. Section 1g has the measure of the three together.
+the feet of a fight. Section 1g has the measure of the three together, and section 1h the owner's rulings of
+2026-12-03 on it.
 
 The owner's aim (2026-11-13): the bots must play as real teams played CS 1.6 in 5 on 5 matches. They trade
 kills. They do not stand in the open in the middle of the map. They hear a call ("one died at A") and they
@@ -176,6 +177,30 @@ The branch `brain-2026-12-02` joins the three branches of sections 1d, 1e and 1f
   knife rule alone it is 48.8%.
 - Two faults showed at the merges and are fixed: a bot waited again and again for a teammate after a give-up
   (`55a609f`), and a hit did not turn the view when its guessed place had no way to it (`dccfe8f`).
+
+## 1h. The owner's rulings of 2026-12-03: the offset, the sniper rifle and its scope
+
+The owner read the record of section 1g and ruled: "2 remove", and "3 players level but snipers have to stop
+shooting so often in the distance without even zooming and aiming at the enemy - no scope kills should 90% be
+nearby kills". The record is `docs/measures/2026-12-03-rulings.md`.
+
+- **The pre-aim offset is gone** (the revert of `056541b`). G1 is 69.0% of 1,536 rounds: -1.9 against the joined
+  brain (error 1.9) and -1.8 against the old brain (error 1.6, lower in 11 of 16 seeds). Neither is resolved. As
+  the Ts 75.1% (79.4% with the offset), as the CTs 62.9%. The kills that start within 1 degree are 8.2% again
+  (the players 10.1%).
+- **The sniper rule of the hand is gone** (`0922a72`). The knife rule of every gun holds for the sniper rifle:
+  it is in the hand in 47.5% of the runs (the players 36.5% to 56.5%). In the first 15 s of a round 23% (the
+  players 32%), later 83% (54%). **Open:** the rifle late in a round.
+- **E5 and E8, the scope.** New gauge: the lines "G9 scope" of both arenas. Before, no bot fired a sniper rifle
+  without the scope past 600 units, but 56 of 100 shots through the scope left within 0.05 s of it (the players:
+  3 of 100 within 0.2 s), one in six with the crosshair off the body, and 29 of 100 kills without the scope were
+  over 300 units away. Now a shot without the scope goes only within 300 units, and a shot through the scope
+  waits for the eye (the profile's `reaction`) and for the hand (`handTime`). An automatic sniper rifle fires
+  single shots through the scope. With the bolt at work and an enemy near, the pistol comes out: the fast change
+  of weapon after an AWP shot, in part. In the demo arena all 16 kills without the scope are near, and the rounds
+  do not fall (697 > 718 of 1,118).
+- **Open:** a bot that holds an angle through the scope; an arena match with sniper rifles (`buy.js` buys
+  none); the copy of fatalbot in csbih-player is older than all of this.
 
 ## 2. The state today
 
@@ -477,7 +502,7 @@ New rows of `tools/rounds.js`, for the recorded players and for the bots:
 | Knife or pistol in the hand on a run. **Done** 2026-12-02: `arena.js gauge` (the knife out as a part of the live time, the deaths with it out, the runs out of a fight with a sniper rifle in the hand) | the weapon of each player in the world | none |
 | The feet in a fight. **Done** 2026-12-02: `arena.js gauge` (the fights with side steps, the rests between two own shots with a step, the time with a side step, in a jump and ducked) | the speed across the view in the 2.5 s after an own shot of a gun | a recording has no hit taken, so a fight is counted from the shots alone |
 | The feet in a reload in a fight, and after a hit at a stand out of a fight. **Done** 2026-12-02 for the bots: `arena.js gauge` | the reload of the gun in the hand, the hit events | a recording has neither: no number of the players |
-| The scope of a sniper rifle at a shot. **Done** 2026-12-03: `arena.js gauge`, the lines "G9 scope" (the shots and the kills with the scope and without it by the distance to the target, the crosshair on the body, the seconds in the scope before a shot) | the scope of each player in the world; for a recorded player the sound of the scope (csbih-player `zoom.js`) | a sound that the recording lacks reads as no scope: about 5 of 100 shots of the players at each distance |
+| The scope of a sniper rifle at a shot. **Done** 2026-12-03: `arena.js gauge`, the lines "G9 scope" (the shots and the kills with the scope and without it by the distance to the target, the crosshair on the body, the seconds in the scope before a shot) | the scope of each player in the world; for a recorded player the sound of the scope (csbih-player `zoom.js`) | a sound that the recording lacks reads as no scope: the players' shots without the scope are an upper limit |
 | The turn of the view before a flashbang bursts | grenades and samples | none |
 | The speed and the width of a peek at the first sight | samples | 20 samples a second and more |
 | Shots with no enemy in sight | csbih-player `tools/cheat/deep.js:357` | no impact points |
@@ -778,9 +803,10 @@ fatalbot: the duck taps, the change of weapon, a spray.
 **Done** 2026-12-02 (`docs/measures/2026-12-02-feet-and-knife.md`): the step out of the line after the last shot
 of a fight; the feet of a reload in a fight (to cover, else to a side and back); the knife on a calm run by the
 share of the run time (`knifeRun`), with the gun back before the point, at a sign of an enemy near and out of
-the bot's own part of the map; the knife or the pistol on each run of a bot with a sniper rifle. **Open:** the reload
-in a quiet moment still starts anywhere, also with an enemy heard near; the fast change of weapon after an AWP
-shot; the freeze time.
+the bot's own part of the map; the knife or the pistol on each run of a bot with a sniper rifle (taken back on
+2026-12-03, section 1h). **Done in part** 2026-12-03: the pistol after an AWP shot at an enemy near.
+**Open:** the reload in a quiet moment still starts anywhere, also with an enemy heard near; the fast change of
+weapon after an AWP shot far away; the freeze time.
 
 **Measure.** G9: the reload after a kill, the knife share.
 

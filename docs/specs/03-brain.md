@@ -239,8 +239,12 @@ round a teammate, the jump of a stuck bot, the island of the graph.
   to 3.5), the seconds of side steps for each change of side. Nearer than before and still outside: the fights
   with side steps (63%; 78% to 83%), the fight time with a side step (31%; 37% to 44%) and the fight time ducked
   (7%; 8% to 19%). The knife is out 19% of the live time (17% to 21%). A bot with a sniper rifle has it in the
-  hand in 24% of its runs (36% to 57%): under the players, as the rule of the owner asks. G1 did not move by
-  more than its noise (72.7% against 70.8% of 1,536 rounds).
+  hand in 47.5% of its runs since 2026-12-03 (the players 36.5% to 56.5%; 24% with the sniper rule of
+  2026-12-02). G1 did not move by more than its noise (72.7% against 70.8% of 1,536 rounds).
+- The scope, by the gauge of 2026-12-03 (the lines "G9 scope"; docs/measures/2026-12-03-rulings.md): in the demo
+  arena no shot of a sniper rifle past 300 units leaves without the scope (the players: 10 of 100), all 16 kills
+  without the scope are within 300 units, and no shot leaves within 0.2 s of the scope going up (the players: 3
+  of 100).
 - To come: the peek at a corner, the jiggle at an angle, the jump onto a box with the legs up as a habit, the
   duck into a hatch.
 
