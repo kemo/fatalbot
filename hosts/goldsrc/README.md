@@ -1,49 +1,57 @@
-# The goldsrc host (not built)
+# The goldsrc host
 
-This host joins the brain to a real CS 1.6 server. Nothing here is built: the work machine has no HLSDK header, no
-Metamod header, no i386 toolchain and no server, and a fetch needs the owner's word (AGENTS.md).
+This host joins the brain to a real CS 1.6 server. The owner chose the form on 2026-12-08: fake clients that a
+server plugin makes, and the brain in a Node service beside the server. It runs on Public #1 of gamerz.ba: one team
+of fatalbot against the server's own bots (zBot of ReGameDLL), all the time, to measure the two.
 
-Every engine name below comes from memory of the public HLSDK and Metamod. Check each against the fetched headers
-before you write code.
+| Part | Where | What it does |
+|------|-------|--------------|
+| The plugin | gamerz-cs2 `cs16/plugins/gamerz_fatalbot.sma` (AMXX, fakemeta, ReAPI, sockets) | Makes the fake clients, sends the state of the game each 10 ms of game time, moves the bots by the answers (`RunPlayerMove`), buys and switches weapons by client commands |
+| The service | `service.js` | A UDP socket on 127.0.0.1; one host for each start of a map |
+| The host | `host.js` | Makes the frame of spec 02 from a datagram, answers the ports with the traces of the level, gives back the commands |
+| The wire | `wire.js` | The text of the datagrams, both ways |
+| The bomb sites | `sites.js` | `bombSites` of csbih-player `bomb.js`, without its imports |
 
-## What the plugin does
+The plugin is AMXX and not a Metamod plugin of its own: the AMXX compiler is in the server image already, and
+fakemeta, ReAPI and the sockets module give all that the host needs. A spike on 2026-12-08 proved the parts: a fake
+client joins a team, buys, walks and fires; the socket does not block; zBot counts a fake client of a plugin as a
+human, so `bot_quota 10` with `bot_quota_mode fill` gives five zBots against five fatalbot players.
 
-A Metamod plugin is a 32-bit shared library (`.so` for Linux, `.dll` for Windows) that the server loads.
+## Rules of the plugin
 
-| Job | Engine side (to verify) |
-|-----|-------------------------|
-| Add and remove a bot | `pfnCreateFakeClient`, then the game's `ClientConnect` and `ClientPutInServer`; a kick removes it |
-| Run a bot's command | `pfnRunPlayerMove(edict, viewangles, forwardmove, sidemove, upmove, buttons, impulse, msec)` once a server frame |
-| Build the frame | the `entvars_t` of each player edict; the game's messages to a fake client (money, ammo, weapon, bomb, round) through the message hooks |
-| Answer the ports | `pfnTraceLine` and `pfnTraceHull` with `ignore_monsters` |
-| Buy, switch, drop | client commands of the fake client (`pfnClientCommand` of the game DLL) |
-| Hear shots | the hook of `pfnPlaybackEvent` (weapon events) or of `pfnEmitSound` |
+- The plugin never waits for the service. Without an answer for 0.5 s the bots stand.
+- `RunPlayerMove` does not set the view of a fake client: the plugin sets `v_angle` and the model angles before each
+  move. Without this the bots fire at yaw 0.
+- The walk key and the weapon's speed are made in `wire.js commandLine`, as the client does it (csbih-player
+  `pmove.js wish`).
+- The bots carry the info key `*fb`. `gamerz_bots` leaves their names alone; stats, the join webhook, the gate and the
+  aim log skip all bots.
+- T and CT by turns, a map each, and the teams change sides at the halftime of the map (half of `mp_timelimit`).
+- A map that the service does not play (no level, or `FATALBOT_SKIP`, by default `cs_assault`: the brain has no
+  hostages): the bots leave, and one bot watches as a spectator so that the map clock runs. An empty GoldSrc server
+  runs no frames.
+- `gamerz_fatalbot 0` (the default) makes no bot and does no work.
 
-Spec 02 lists the source of each field of the frame.
+## The levels
 
-## How the plugin runs the brain: two ways
+The service reads `hull.bin`, `nav.bin` and `play.json` of each map from csbih-player's build (`FATALBOT_LEVELS`,
+`levels16/` first). Each must come from the same BSP as the server's map: on 2026-12-08 the nine bomb maps of
+Public matched by MD5. The levels never enter a repository; they go to the server as files.
 
-| | A. An engine inside the plugin | B. A Node process beside the server |
-|---|-------------------------------|-------------------------------------|
-| What | The plugin embeds a small JavaScript engine (QuickJS is MIT and builds for i386) and loads the files of `src/` | The plugin sends each frame over a local socket and takes the commands back; Node runs `src/` |
-| Install | One file, as every other bot | The plugin and a Node service (a container) |
-| Speed of the brain | An interpreter: about 20 to 50 times slower than Node. Must be measured against gate G5 | As measured in the arena |
-| Traces | The engine's own, called from the brain | The engine's own cost a round trip each. The service needs its own traces through the BSP (`hull.js` of csbih-player does this), and the doors and the breakables as state in the frame |
-| A hosted game server (files only, no process) | Works | Does not work |
-| A change of the brain | Reload the files | Restart the service |
+## What is not built
 
-Recommendation: A for a bot that other people install. B is the faster way to a first test server, and both use the
-same contract, so B can come first and A later. This is the owner's decision.
+- The doors and the breakables: the traces of the service take every door as the level file has it (closed). On
+  de_nuke and de_train the bots can take an open door as shut.
+- `frame.grenades` and `frame.items` (spec 02, section 7).
+- Hostage maps.
 
-## What the owner has to give or decide
+## The measure
 
-1. A word for the fetch of the HLSDK and Metamod headers from pinned commits into `vendor/` (git-ignored).
-2. An i386 Linux build container (an image pull).
-3. A test server with the game files. Valve's files never enter this repository.
-4. Way A or way B above.
+The service writes one JSON line for each round (`FATALBOT_ROUNDS`). `node tools/server-rounds.js <file>` gives the
+share of the rounds that fatalbot won, by map and side, without the rounds with a human in them.
 
-## The nav graph
+## Deploy
 
-The csbih host takes the nav graph that `tools/build-nav.js` of csbih-player builds. A real server has the BSP only.
-The graph must come from the BSP with the same rules, so that both hosts walk the same floors. To do: a builder
-in this repository that reads a BSP v30 (clip hulls, entities) and writes the graph.
+`node tools/pack-goldsrc.js <folder>` makes the archive of the service from clean commits of this repository and of
+csbih-player. gamerz-cs2 vendors it (`cs16/vendor`, `SHA256SUMS`) and builds the image of the service; SETUP.md
+section 23 of gamerz-cs2 has the steps.

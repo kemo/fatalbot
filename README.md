@@ -6,7 +6,7 @@ players of the time, and it wins fair. One brain plays in two hosts:
 | Host | What | State |
 |------|------|-------|
 | csbih | The game core of csbih-player (`/igraj`), in the browser and in Node | adapter built |
-| goldsrc | A real CS 1.6 server (HLDS, ReHLDS) | not built: see "Open decisions" |
+| goldsrc | A real CS 1.6 server (HLDS, ReHLDS): an AMXX plugin makes the bots, a Node service runs the brain | built 2026-12-08, plays on Public #1 of gamerz.ba: see `hosts/goldsrc/README.md` |
 
 The brain is plain JavaScript (ES modules) with no dependency. A host gives it a frame of the game and a few
 queries (ports), and takes a command for each bot. The specifications are in [docs/specs/](docs/specs/README.md).
@@ -48,7 +48,8 @@ The arenas and some tests need a built checkout of csbih-player: the source in `
    the weapons and, if you wish, the hands of the players it replaces. The other side plays its recording until the
    round leaves it. The report gives the rounds that fatalbot won beside the rounds that those players won.
 2. **Against the reference bots** (`tools/arena.js`): the bots of csbih-player, both side orders, the same hands.
-3. **On the CS 1.6 server**: one team of fatalbot against one team of YaPB. Not possible yet: see "Open decisions".
+3. **On the CS 1.6 server**: one team of fatalbot against one team of the server's own bots (zBot), on Public #1 of
+   gamerz.ba, all the time (owner, 2026-12-08). `tools/server-rounds.js` sums the rounds.
 
 The recorded measures are in [docs/measures/](docs/measures/). The strategies of the recorded matches are in
 [docs/strategies.md](docs/strategies.md).
@@ -95,12 +96,8 @@ A claim that a bot is better needs a number. Spec 01 holds the gates. In short:
 
 ## Open decisions (for the owner)
 
-1. **The GoldSrc host.** The test on the CS 1.6 server of gamerz.ba (fatalbot against YaPB) needs it. A real
-   server loads a 32-bit Metamod plugin. To build and test one, this project needs:
-   the HLSDK and Metamod headers (a fetch from pinned commits, never committed), an i386 Linux build container, and
-   a test server with the game files. It also needs a choice of how the plugin runs the brain: an embedded
-   JavaScript engine inside the plugin, or a Node process beside the server. `hosts/goldsrc/README.md` compares
-   them. Nothing of this is fetched or built yet.
+1. **The GoldSrc host.** Decided by the owner on 2026-12-08: fake clients of a server plugin and the brain in a
+   Node service beside the server (way B). The plugin is AMXX (`hosts/goldsrc/README.md`).
 2. **The licence**: MIT (`LICENSE`), as for cs16-pov-hltv-fill.
 3. **How csbih-player takes the brain**: a copy at a pinned commit, a git submodule, or a path. The owner decided on
    2026-11-11: fatalbot plays the bots of csbih-player at once, from a copy of the brain that a script makes. The
