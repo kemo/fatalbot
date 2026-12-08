@@ -1,7 +1,8 @@
 # 02 Host contract
 
-Status: built for the csbih host (2026-11-10). The goldsrc column is the plan; check each engine name against the
-fetched headers before you write the plugin (spec 01, section 5).
+Status: built for the csbih host (2026-11-10) and for the goldsrc host (2026-12-08). The goldsrc column names the
+sources of the game; the AMXX plugin of the goldsrc host (`hosts/goldsrc/README.md`) reads most of them through
+ReAPI members and hooks.
 
 The types are in `src/contract.js`, with `checkMap`, `checkFrame` and `checkCommand` for the tests of an adapter.
 
