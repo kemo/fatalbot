@@ -100,3 +100,19 @@ test('a command of the brain keeps the contract in the words of the wire', () =>
   assert.deepEqual(checkCommand(cmd), []);
   assert.equal(commandLine(1, cmd), 'C 1 0 0 0 0 0 - 0 -');
 });
+
+test('the summary of the server rounds counts only the rounds of five bots a side with no human and a winner', async () => {
+  const { countedRounds, summary } = await import('../tools/server-rounds.js');
+  const line = (o) => JSON.stringify({ at: '2026-12-08T20:00:00Z', map: 'de_dust2', side: 'T', bots: 5, zbots: 5, humans: 0, winner: 'T', won: true, ...o });
+  const text = [
+    line({}), line({ winner: 'CT', won: false }), line({ side: 'CT', winner: 'CT', won: true }),
+    line({ humans: 1 }), line({ winner: null, won: null }), line({ zbots: 4 }), 'not json', '',
+  ].join('\n');
+  const rounds = countedRounds(text);
+  assert.equal(rounds.length, 3);
+  const rows = summary(rounds);
+  const row = (map, side) => rows.find((r) => r.map === map && r.side === side);
+  assert.deepEqual([row('de_dust2', 'T').rounds, row('de_dust2', 'T').won], [2, 1]);
+  assert.deepEqual([row('all', 'all').rounds, row('all', 'all').won], [3, 2]);
+  assert.equal(rows.at(-1).map, 'all');
+});
