@@ -20,6 +20,10 @@
 
 // The buttons of GoldSrc (in_buttons.h).
 export const IN = { attack: 1, jump: 2, duck: 4, use: 32, attack2: 2048, reload: 8192, walk: 4096 };
+// The move keys. The ladder reads only these bits, not the move speeds (pm_shared.cpp PM_LadderMove).
+export const KEYS = { forward: 8, back: 16, left: 512, right: 1024 };
+// A move part at or under this counts as no key (csbih-player pmove.js KEY_DOWN).
+const KEY_DOWN = Math.sin(Math.PI / 8);
 
 const TEAMS = { 1: 'T', 2: 'CT' };
 const PHASES = { f: 'freeze', l: 'live', o: 'over' };
@@ -131,6 +135,10 @@ const KEY_SPEED = 400;
 export function commandLine(id, cmd, maxSpeed = 250) {
   let buttons = 0;
   for (const [key, bit] of Object.entries(IN)) if (cmd[key]) buttons |= bit;
+  if (cmd.forward > KEY_DOWN) buttons |= KEYS.forward;
+  if (cmd.forward < -KEY_DOWN) buttons |= KEYS.back;
+  if (cmd.side > KEY_DOWN) buttons |= KEYS.right;
+  if (cmd.side < -KEY_DOWN) buttons |= KEYS.left;
   let forward = cmd.forward * KEY_SPEED;
   let side = cmd.side * KEY_SPEED;
   const keys = Math.hypot(forward, side);

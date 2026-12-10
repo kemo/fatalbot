@@ -1,7 +1,7 @@
 // The goldsrc host as the plugin of the server uses it: datagrams of text in, commands of text out (hosts/goldsrc).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { IN, commandLine, readDatagram } from '../hosts/goldsrc/wire.js';
+import { IN, KEYS, commandLine, readDatagram } from '../hosts/goldsrc/wire.js';
 import { goldsrcHost } from '../hosts/goldsrc/host.js';
 import { bombSites } from '../hosts/goldsrc/sites.js';
 import { checkFrame, checkCommand } from '../src/contract.js';
@@ -40,12 +40,21 @@ test('a command turns into keys of the game: buttons, the speed of the weapon, t
   const cmd = { yaw: 45.123, pitch: -3, forward: 1, side: 0, jump: true, duck: false, walk: false, attack: true, attack2: false, use: false, reload: false, drop: false, weapon: 'mp5', buy: ['m4a1', 'vesthelm', 'flashbang', 'nothing'] };
   const w = commandLine(4, cmd, 230).split(' ');
   assert.deepEqual(w.slice(0, 6), ['C', '4', '45.12', '-3', '230', '0']);
-  assert.equal(Number(w[6]), IN.jump | IN.attack);
+  assert.equal(Number(w[6]), IN.jump | IN.attack | KEYS.forward);
   assert.deepEqual(w.slice(7), ['mp5navy', '0', 'm4a1,vesthelm,flash']);
   const walk = commandLine(4, { ...cmd, walk: true, forward: 0.5, side: 0, jump: false, attack: false, buy: [] }, 250).split(' ');
   assert.equal(Number(walk[4]), 104);
-  assert.equal(Number(walk[6]), IN.walk);
+  assert.equal(Number(walk[6]), IN.walk | KEYS.forward);
   assert.equal(walk[9], '-');
+});
+
+test('a command sets the move keys, because a ladder reads only the keys', () => {
+  const keys = (forward, side) => Number(commandLine(1, { yaw: 0, pitch: 0, forward, side }).split(' ')[6]);
+  assert.equal(keys(1, 0), KEYS.forward);
+  assert.equal(keys(-1, 0), KEYS.back);
+  assert.equal(keys(0, 1), KEYS.right);
+  assert.equal(keys(0.7, -0.7), KEYS.forward | KEYS.left);
+  assert.equal(keys(0.2, -0.2), 0, 'a small part is no key');
 });
 
 test('a point bomb site is a box round the point', () => {
