@@ -38,9 +38,9 @@ const BACK_STEP = 96;
 const BACK_ROOM = 24;
 const BACK_SECONDS = [0.5, 1];
 const SHUT_SECONDS = 15;
-// Held up this long by a teammate that stands, within BLOCKED_NEAR of its point, a bot stands too for BLOCKED_WAIT.
-// It waits once: held up again within BLOCKED_AGAIN of that wait, on the way to the same point or within JAM_HOME of
-// the place of the wait (a give-up can change the point), it is jammed.
+// Held up this long by a teammate that stands and does not make way, a bot takes another way at once (the step is
+// shut, as by a second jam). Held up again within BLOCKED_AGAIN, on the way to the same point or within JAM_HOME of
+// that place, it is jammed. A bot near its point after its third jam stands BLOCKED_WAIT (giveUp).
 const BLOCKED_SECONDS = 0.8;
 const BLOCKED_NEAR = 400;
 const BLOCKED_WAIT = 4;
@@ -138,7 +138,7 @@ export function walkTo(c, cmd, point, facing) {
     return false;
   }
   const key = pointKey(point);
-  // A teammate stands in the way, near the point: this is as near as the bot gets for now (stuckCheck).
+  // Jammed near its point: this is as near as the bot gets for now (giveUp).
   if (s.blocked?.key === key && time < s.blocked.until && left < BLOCKED_NEAR && !me.onLadder && abs(point[2] - o[2]) < 40) {
     s.waited = c.tick;
     if (facing) rest(c, cmd);
@@ -431,14 +431,7 @@ function jam(c, dx, dy) {
   s.jams++;
   s.jamLast = time;
   s.jamAt = null;
-  if (s.jams >= 2) {
-    // The way through is shut for now: another way, where the level has one.
-    const i = max(1, s.pathIndex);
-    const at = s.path?.[i];
-    const before = s.path?.[i - 1];
-    if (at && before) (s.shut ??= new Map()).set(before.node * brain.nav.count + at.node, time + SHUT_SECONDS);
-    s.pathAt = -Infinity;
-  }
+  if (s.jams >= 2) shutStep(c);
   if (s.jams >= 3) {
     s.jamGive = true;
     s.jamHome = null;
@@ -462,6 +455,16 @@ function jam(c, dx, dy) {
     if (room > most) [best, most] = [v, room];
   }
   if (best) s.back = { dir: best, from: [o[0], o[1]], room: most, until: time + random(BACK_SECONDS[0], BACK_SECONDS[1]) };
+}
+
+/** Shuts the next step of the bot's way for SHUT_SECONDS: the next search finds another way, where the level has one. */
+function shutStep(c) {
+  const { s, time, brain } = c;
+  const i = max(1, s.pathIndex);
+  const at = s.path?.[i];
+  const before = s.path?.[i - 1];
+  if (at && before) (s.shut ??= new Map()).set(before.node * brain.nav.count + at.node, time + SHUT_SECONDS);
+  s.pathAt = -Infinity;
 }
 
 /** The step back of a jammed bot (jam): the keys of the command while the step lasts. True while it steps. */
@@ -681,12 +684,14 @@ function stuckCheck(c, cmd, fresh, dx, dy) {
     if (s.stuckFor > WAY_ASK && hypot(blocker.velocity[0], blocker.velocity[1]) < 30 && !(c.team.way.get(blocker.id)?.until > time)) {
       c.team.way.set(blocker.id, { dir: [blocker.origin[0] - o[0], blocker.origin[1] - o[1]], until: time + WAY_SECONDS, to: null });
     }
-    // A teammate that stands and does not make way (it holds its own place): the bot waits here a while, where
-    // its point is near (walkTo). After one wait it does not wait again: the jam clock runs, and the bot steps
-    // back and takes another way.
-    const b = s.blocked;
-    const waited = b && time - b.until < BLOCKED_AGAIN && (b.key === s.walkFor || hypot(o[0] - b.at[0], o[1] - b.at[1]) < JAM_HOME);
-    if (!waited && s.stuckFor > BLOCKED_SECONDS && hypot(blocker.velocity[0], blocker.velocity[1]) < 30) s.blocked = { key: s.walkFor, until: time + BLOCKED_WAIT, at: [o[0], o[1]] };
+    // A teammate that stands and does not make way (it holds its own place): another way at once, not a wait.
+    // Held up again soon after, the jam clock runs: the bot steps back and comes again.
+    const b = s.rerouted;
+    const again = b && time - b.at < BLOCKED_AGAIN && (b.key === s.walkFor || hypot(o[0] - b.place[0], o[1] - b.place[1]) < JAM_HOME);
+    if (!again && s.stuckFor > BLOCKED_SECONDS && hypot(blocker.velocity[0], blocker.velocity[1]) < 30) {
+      s.rerouted = { key: s.walkFor, at: time, place: [o[0], o[1]] };
+      shutStep(c);
+    }
     return;
   }
   // A door in its swing: no jump at it.

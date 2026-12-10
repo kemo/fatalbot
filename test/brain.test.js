@@ -640,17 +640,19 @@ test('a bot that is only slow (ducked, at the start of a walk) does not step asi
   for (const c of commands.slice(5)) assert.ok(Math.abs(wish(c)[1]) < 0.2 && wish(c)[0] > 0.9, `straight on (${wish(c).map((v) => v.toFixed(2))})`);
 });
 
-test('a bot that a standing teammate holds up near its point waits once, then steps back and goes round', () => {
+test('a bot that a standing teammate holds up does not stand and wait: it takes another way at once', () => {
   // The teammate stands 32 units ahead and does not make way (no brain drives it). The old rule let the bot stand
-  // 4 s, push 0.8 s and stand 4 s again, for as long as the teammate stood.
-  // After 5 s in one place the bot lets its point go and takes another place of the site (giveUp). With most seeds
-  // that place is a new one: the wait is known by its place too, not by the point alone.
+  // 4 s first (owner, 2026-12-10: bots stood after a collision).
   for (const seed of [1, 2, 3, 7]) {
     const { commands } = held([100, 0, 36], [[132, 0, 36]], 1000, seed);
-    const still = commands.map((c) => Math.hypot(c.forward, c.side) < 0.1);
-    assert.ok(still.slice(100, 450).every(Boolean), `the first time it waits 4 s (seed ${seed})`);
-    assert.ok(still.slice(500, 1000).every((v) => !v), `then it does not stand again (seed ${seed})`);
-    assert.ok(commands.slice(500, 1000).some((c) => wish(c)[0] < -0.3), `it steps back (seed ${seed})`);
+    let run = 0;
+    let longest = 0;
+    for (const c of commands.slice(50)) {
+      run = Math.hypot(c.forward, c.side) < 0.1 ? run + 1 : 0;
+      longest = Math.max(longest, run);
+    }
+    assert.ok(longest < 100, `no stand of a second or more (seed ${seed}: ${longest} ticks)`);
+    assert.ok(commands.slice(100, 1000).some((c) => wish(c)[0] < -0.3 || Math.abs(wish(c)[1]) > 0.5), `it goes round (seed ${seed})`);
   }
 });
 
