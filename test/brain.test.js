@@ -468,6 +468,23 @@ test('one command of a bot makes one path search at most: a second one waits a t
   assert.ok(searches > 50, `the searches still happen (${searches})`);
 });
 
+test('the bots of one tick share two searches, and each has its way a few ticks later', () => {
+  // Ten bots with a plan of the round, all far from their goals: at the round's start each asks in the same tick.
+  const brain = createBrain({ map: flatMap({ size: 40, sites: [{ mins: [-500, -50, 0], maxs: [-400, 50, 72] }] }), ports: flatPorts({ half: 0 }), seed: 3 });
+  const players = Array.from({ length: 10 }, (_, k) => player(k + 1, k < 5 ? 'T' : 'CT', [k < 5 ? 400 : 560, -500 + 40 * k, 36], { own: true }));
+  for (const p of players) brain.join(p.id);
+  const per = [];
+  for (let tick = 1; tick <= 20; tick++) {
+    brain.frame(frameAt(tick, players));
+    const gen = brain.nav.search?.gen ?? 0;
+    for (const p of players) brain.think(p.id);
+    per.push((brain.nav.search?.gen ?? 0) - gen);
+  }
+  assert.ok(Math.max(...per) <= 2, per.join());
+  const ways = players.filter((p) => brain.debug(p.id).path).length;
+  assert.ok(ways >= 5 && per.reduce((a, b) => a + b, 0) >= ways, `${ways} ways, searches a tick: ${per.join()}`);
+});
+
 // A T with the bomb walks east to the site; the frames hold it where it stands, as a body in its way does. The
 // long wall hides the enemy.
 const SITE = { mins: [200, -50, 0], maxs: [300, 50, 72] };

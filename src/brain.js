@@ -4,7 +4,7 @@
 
 import { eyeOf, hypot, yawTo } from './geometry.js';
 import { seeded } from './random.js';
-import { navOf } from './nav.js';
+import { navOf, searchCount } from './nav.js';
 import { placesOf } from './places.js';
 import { Team } from './team.js';
 import { census, listen, look, track } from './senses.js';
@@ -141,6 +141,7 @@ export function createBrain({ map, ports, seed = 1 }) {
     frame(frame) {
       brain.tick++;
       brain.now = frame;
+      brain.searchAt = searchCount(nav);
       brain.census = census(frame);
       for (const bot of brain.bots.values()) bot.side = brain.census.byId.get(bot.id)?.team ?? bot.side;
       const score = frame.round.score ?? null;
@@ -215,7 +216,7 @@ function newState() {
 /** One tick of one bot. */
 function command(c) {
   const { me, own, s, time, frame } = c;
-  c.searchAt = c.brain.nav.search?.gen ?? 0;
+  c.searchAt = searchCount(c.brain.nav);
   restStuck(c);
   if (c.every(LOOK_EVERY)) look(c);
   track(c);

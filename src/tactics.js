@@ -5,7 +5,7 @@
 
 import { abs, clamp, distance, exp, eyeOf, flat, hypot, toward } from './geometry.js';
 import { bombFor, carrierOf, nearestMate } from './senses.js';
-import { findPath, nearestNode, nodePoint, reaches } from './nav.js';
+import { findPath, nearestNode, nodePoint, reaches, searchFree } from './nav.js';
 import { approachPoint } from './watch.js';
 import { placeAt, placesOf } from './places.js';
 import { pointKey } from './walk.js';
@@ -296,23 +296,28 @@ function stageGoal(c) {
   const plan = team.plan;
   const spot = plan?.spots?.get(bot.id);
   if (!spot || plan.te === null || s.go || s.liveAt === undefined) return null;
-  if (s.eta === undefined) {
+  // Until the search has its turn (nav.js searchFree) the way is as long as its line says.
+  let eta = s.eta;
+  if (eta === undefined) {
     const { nav } = brain;
-    const a = nearestNode(nav, spot, 3, 64);
-    const b = nearestNode(nav, siteMid(brain.map.bombSites[plan.site]), 6, 200);
+    const mid = siteMid(brain.map.bombSites[plan.site]);
+    let length = flat(spot, mid) * PATH_STRETCH;
+    const free = searchFree(c);
+    const a = free ? nearestNode(nav, spot, 3, 64) : -1;
+    const b = free ? nearestNode(nav, mid, 6, 200) : -1;
     const path = a >= 0 && b >= 0 ? findPath(nav, a, b, 60000) : null;
-    let length = flat(spot, siteMid(brain.map.bombSites[plan.site])) * PATH_STRETCH;
     if (path) {
       length = 0;
       for (let i = 1; i < path.length; i++) length += distance(path[i].point, path[i - 1].point);
     }
-    s.eta = length / RUN_SPEED;
+    eta = length / RUN_SPEED;
+    if (free) s.eta = eta;
   }
   // A team does not go in on one tick: each player a moment after the call, the first at once.
   s.goLag ??= c.random(0, GO_LAG);
   s.killLag ??= c.random(KILL_LAG[0], KILL_LAG[1]);
   const fought = team.firstKill !== null && time >= team.firstKill + s.killLag;
-  if (fought || time - s.liveAt >= plan.te - s.eta + s.goLag || frame.round.timeLeft < s.eta + CLOCK_MARGIN) {
+  if (fought || time - s.liveAt >= plan.te - eta + s.goLag || frame.round.timeLeft < eta + CLOCK_MARGIN) {
     s.go = true;
     return null;
   }
@@ -470,6 +475,14 @@ function guardSpot(c, bomb) {
  * path ENTRY_DISTANCE from the bomb.
  */
 function ctEntry(c, bomb) {
+  const { team } = c;
+  // Each T asks in the tick of the plant: one search for the team.
+  const key = pointKey(bomb);
+  if (team.entry?.tick !== c.tick || team.entry.key !== key) team.entry = { tick: c.tick, key, point: entryOf(c, bomb) };
+  return team.entry.point;
+}
+
+function entryOf(c, bomb) {
   const { team, time, brain } = c;
   const { nav } = brain;
   const from = team.enemiesSeen(time, 20)[0]?.point ?? brain.spawnMid.CT;

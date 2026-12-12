@@ -3,7 +3,7 @@
 // Ported from csbih-player (src/shared/game/nav.js): the search and its tie order are the same, so both walk the
 // same ways. The brain keeps its own index and caches; it writes nothing into the host's graph.
 
-import { hypot } from './geometry.js';
+import { hypot, sqrt } from './geometry.js';
 
 export const WALK = 0;
 export const DROP = 1;
@@ -78,13 +78,23 @@ export function nearestNode(nav, p, reach = 4, rise = Infinity) {
   return best;
 }
 
-/** The search arrays of a graph, allocated once: a node's slot counts for a search only while its stamp is that search's number. */
-/**
- * True while the bot of the context `c` made no path search in its command of this tick (brain.js sets
- * `c.searchAt`). A search that can wait asks first: one search is the price of one command.
- */
-export const searchFree = (c) => (c.brain.nav?.search?.gen ?? 0) === c.searchAt;
+// The searches that can wait which one tick takes, over all bots. The bots of a team get a goal in the same tick (a
+// round's start, a plant) and look for the way again at the same seconds after it.
+const TICK_SEARCHES = 2;
 
+/** The number of path searches made on the graph so far. */
+export const searchCount = (nav) => nav?.search?.gen ?? 0;
+
+/**
+ * True while the bot of the context `c` made no path search in its command of this tick, and the bots together fewer
+ * than TICK_SEARCHES (brain.js sets `searchAt` of both). A search that can wait asks first, and waits a tick on false.
+ */
+export const searchFree = (c) => {
+  const made = searchCount(c.brain.nav);
+  return made === c.searchAt && made - c.brain.searchAt < TICK_SEARCHES;
+};
+
+/** The search arrays of a graph, allocated once: a node's slot counts for a search only while its stamp is that search's number. */
 function searchOf(nav) {
   return nav.search ??= {
     gen: 0,
@@ -255,7 +265,10 @@ export function findPath(nav, from, to, limit = 20000, avoid = null, cost = null
   const { xyz, offsets } = nav;
   const steps = stepsOf(nav);
   const [x, y, z] = [xyz[to * 3], xyz[to * 3 + 1], xyz[to * 3 + 2]];
-  const left = (a) => hypot(xyz[a * 3] - x, xyz[a * 3 + 1] - y, xyz[a * 3 + 2] - z);
+  const left = (a) => {
+    const [dx, dy, dz] = [xyz[a * 3] - x, xyz[a * 3 + 1] - y, xyz[a * 3 + 2] - z];
+    return sqrt(dx * dx + dy * dy + dz * dz);
+  };
   const s = searchOf(nav);
   if (++s.gen === 0xffffffff) {
     s.stamp.fill(0);
