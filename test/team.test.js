@@ -4,8 +4,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createBrain } from '../src/brain.js';
 import { flat } from '../src/geometry.js';
-import { choosePost, postSpots, siteInfo, stagePlaces, stageSpots } from '../src/sites.js';
-import { flatMap, flatPorts, frameAt, player } from './support/flat-host.js';
+import { siteOf } from '../src/senses.js';
+import { choosePost, nearestSite, postSpots, siteInfo, stagePlaces, stageSpots } from '../src/sites.js';
+import { flatMap, flatPorts, frameAt, player, twoFloors } from './support/flat-host.js';
 
 // A wide floor with no wall in it: the Ts spawn in the west, two sites lie in the east.
 const SITES = [{ mins: [450, 350, 0], maxs: [550, 450, 72] }, { mins: [450, -450, 0], maxs: [550, -350, 72] }];
@@ -119,6 +120,31 @@ test('one T seen at a site brings a defender of the other site over, one stays, 
   assert.equal(plan.leans.size, 0);
   assert.equal(brain.debug(gone[0]).goal, 'site');
   assert.ok(flat(brain.debug(gone[0]).point, siteInfo(brain, home(1)).mid) <= 800, 'back at its own site');
+});
+
+// de_nuke: one site lies over the other. Here the lower one is nearer on the level to every point of the test.
+const RISE = 352;
+const overMap = () => twoFloors(flatMap({ sites: [{ mins: [450, -50, 0], maxs: [550, 50, 72] }, { mins: [450, 82, RISE], maxs: [550, 182, RISE + 72] }], size: 56, spawns: [-800, 600] }), RISE);
+
+test('with one site over the other, the site of a point is the one of its floor', () => {
+  const brain = createBrain({ map: overMap(), ports: open(), seed: 11 });
+  // In the box of the upper site, and beside it: the middle of the lower one is nearer on the level.
+  for (const point of [[500, 84, RISE], [500, 40, RISE], [500, -100, RISE + 36]]) assert.equal(siteOf(brain, point), 1, `${point}`);
+  for (const point of [[500, 40, 0], [500, 120, 0], [500, 300, 36]]) assert.equal(siteOf(brain, point), 0, `${point}`);
+  assert.equal(nearestSite(brain, [500, 40, RISE + 36], (k) => k !== 1), 0, 'only of the sites that the caller takes');
+  assert.equal(nearestSite(brain, [500, 40, RISE + 36], () => false), -1);
+});
+
+test('with one site over the other, the CTs rotate to the floor of the Ts that they see', () => {
+  const brain = createBrain({ map: overMap(), ports: open(), seed: 11 });
+  for (const id of [1, 2, 3, 4]) brain.join(id);
+  const cts4 = [1, 2, 3, 4].map((id) => player(id, 'CT', [600, -300 + id * 100, RISE + 36], { own: true, yaw: 180 }));
+  const ts = [7, 8, 9].map((id) => player(id, 'T', [400, -700 + id * 80, RISE + 36]));
+  for (let tick = 1; tick <= 600 && !brain.teams.CT.plan?.rotate; tick++) {
+    brain.frame(frameAt(tick, [...cts4, ...ts]));
+    for (const id of [1, 2, 3, 4]) brain.think(id);
+  }
+  assert.equal(brain.teams.CT.plan.rotate?.site, 1);
 });
 
 test('a CT that comes into a round after its start takes a post at the site nearer to it', () => {

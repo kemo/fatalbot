@@ -7,6 +7,7 @@ import { RAD, abs, cos, eyeOf, hypot, max, min, sin, toward, turn } from './geom
 import { ENGAGE, ENGAGE_DEFAULT, bestGun, isGrenade } from './weapons.js';
 import { placeAt } from './places.js';
 import { nearestNode, nodePoint } from './nav.js';
+import { nearestSite, touches } from './sites.js';
 
 // What each sound carries (units). A step at a full run fades out at about 1250 (YaPB hears 1280); a shot carries
 // much further; a silencer and a reload do not.
@@ -117,7 +118,7 @@ export function listen(brain, frame) {
       own?.free(e.victim);
       other?.lost(e.victim);
     } else if (e.type === 'planted') {
-      teams.T.bomb = { state: 'planted', point: [...e.at], site: siteOf(map, e.at), time };
+      teams.T.bomb = { state: 'planted', point: [...e.at], site: siteOf(brain, e.at), time };
       // The CTs hear that it is planted, not where.
       teams.CT.bomb = { state: 'planted', point: null, site: null, time };
       teams.CT.noBomb.clear();
@@ -158,14 +159,11 @@ export function carrierOf(brain) {
 }
 
 /** The index of the bomb site that holds a point, else of the nearest one; null on a map with none. */
-export function siteOf(map, point) {
-  let best = null;
-  let bestD = Infinity;
-  map.bombSites.forEach((s, k) => {
-    const d = hypot((s.mins[0] + s.maxs[0]) / 2 - point[0], (s.mins[1] + s.maxs[1]) / 2 - point[1]);
-    if (d < bestD) [best, bestD] = [k, d];
-  });
-  return best;
+export function siteOf(brain, point) {
+  const { bombSites } = brain.map;
+  if (!bombSites.length) return null;
+  const inside = bombSites.findIndex((site) => touches(site, point));
+  return inside >= 0 ? inside : nearestSite(brain, point);
 }
 
 /** The loudest sound that a player makes now: {radius, kind}, or null. */
@@ -358,7 +356,7 @@ function bombLook(c, eye, clear) {
   const sees = to.distance < BOMB_SIGHT && abs(turn(to.yaw - me.yaw)) <= skill.fov && clear(eye, [bomb.origin[0], bomb.origin[1], bomb.origin[2] + 4]);
   const hears = bomb.state === 'planted' && to.distance < BEEP_EARSHOT;
   if (sees || hears) {
-    team.bomb = { state: bomb.state, point: [...bomb.origin], site: bomb.state === 'planted' ? siteOf(brain.map, bomb.origin) : null, time };
+    team.bomb = { state: bomb.state, point: [...bomb.origin], site: bomb.state === 'planted' ? siteOf(brain, bomb.origin) : null, time };
     return;
   }
   if (bomb.state !== 'planted' || team.bomb?.state !== 'planted') return;

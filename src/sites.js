@@ -65,6 +65,30 @@ export function siteWays(brain, k) {
   return ways[k];
 }
 
+/**
+ * The units of the way from site `k` to a point, and not the level distance: the sites of de_nuke lie one over the
+ * other. Off the graph it is the level distance and two times the height.
+ */
+export function siteWay(brain, k, point, node = nearestNode(brain.nav, point, 4, 96)) {
+  const way = node < 0 ? Infinity : (siteWays(brain, k)?.[node] ?? Infinity);
+  if (way < Infinity) return way;
+  const mid = siteMid(brain.map.bombSites[k]);
+  return flat(mid, point) + 2 * abs(mid[2] - point[2]);
+}
+
+/** The index of the bomb site with the shortest way to a point, of those that `open` takes; -1 with none. */
+export function nearestSite(brain, point, open = () => true) {
+  const node = nearestNode(brain.nav, point, 4, 96);
+  let best = -1;
+  let bestWay = Infinity;
+  brain.map.bombSites.forEach((site, k) => {
+    if (!open(k, site)) return;
+    const way = siteWay(brain, k, point, node);
+    if (way < bestWay) [best, bestWay] = [k, way];
+  });
+  return best;
+}
+
 /** True when the box of a player at `origin` touches the box of a site. */
 export function touches(site, origin) {
   const [x, y, z] = origin;
