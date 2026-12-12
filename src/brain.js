@@ -124,10 +124,11 @@ export function createBrain({ map, ports, seed = 1 }) {
      * A bot takes the player `id`. `profile` overrides DEFAULT_PROFILE. `route(seconds)` is the route of a recorded
      * player that the bot plays on for, on the clock of the frames, for the round of the join (route.js).
      */
-    join(id, { profile = {}, route = null } = {}) {
+    join(id, { profile = {}, route = null, hand = null } = {}) {
       const index = brain.joined++;
-      // `hand`: the seconds of the bot's runs in this match, and those of them with the knife out (walk.js runHand).
-      const bot = { id, index, side: null, skill: { ...DEFAULT_PROFILE, ...profile }, random: seeded(seed).fork(index + 1), s: newState(), c: null, route, routeRound: null, hand: { run: RUN_BEFORE, knife: 0 } };
+      // `hand`: the seconds of the bot's runs in this match, and those of them with the knife out (walk.js runHand). A
+      // host whose bots leave and join again in a match gives the old one back.
+      const bot = { id, index, side: null, skill: { ...DEFAULT_PROFILE, ...profile }, random: seeded(seed).fork(index + 1), s: newState(), c: null, route, routeRound: null, hand: hand ?? { run: RUN_BEFORE, knife: 0 } };
       bot.c = { brain, bot, skill: bot.skill, random: bot.random, every: (seconds) => (brain.tick + index) % Math.max(1, Math.round(seconds / brain.now.dt)) === 0 };
       brain.bots.set(id, bot);
       return bot;

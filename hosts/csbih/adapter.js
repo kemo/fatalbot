@@ -125,6 +125,8 @@ export function csbihHost(core, world, level, { seed = 1, lineups = [], plans = 
   };
   const brain = createBrain({ map: mapOf(core, level, { lineups, plans }), ports, seed });
   const mine = new Set();
+  // What a bot carries over a release into the next round (brain.js join `hand`), by its player.
+  const hands = new Map();
   let pending = [];
   let built = -1;
   // True when a frame took the events of the last step.
@@ -181,7 +183,8 @@ export function csbihHost(core, world, level, { seed = 1, lineups = [], plans = 
      */
     controller(id, { profile = {}, person = false, route = null } = {}) {
       mine.add(id);
-      const bot = brain.join(id, { profile, route });
+      const bot = brain.join(id, { profile, route, hand: hands.get(id) });
+      hands.set(id, bot.hand);
       return {
         bot: !person,
         fatal: true,

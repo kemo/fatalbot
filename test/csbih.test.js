@@ -199,6 +199,19 @@ test('on de_nuke the brain sees through each window, and no body passes one', { 
   assert.ok(passed >= 7, `${passed} of ${windows.length} windows are free to the eye`);
 });
 
+test('a bot that leaves the brain at a round and joins again keeps the count of its runs with the knife', { skip }, () => {
+  const world = new core.world.World(level.hulls, { seed: 1, rules: level.rules, nav: level.nav });
+  const host = csbihHost(core, world, level);
+  host.controller(3);
+  Object.assign(host.brain.bots.get(3).hand, { run: 90, knife: 20 });
+  host.release();
+  assert.equal(host.brain.bots.size, 0);
+  host.controller(3);
+  host.controller(4);
+  assert.deepEqual(host.brain.bots.get(3).hand, { run: 90, knife: 20 });
+  assert.equal(host.brain.bots.get(4).hand.knife, 0, 'another player has its own');
+});
+
 test('the doors of a level go back to the places of its file before a new world', () => {
   // A level of two hull models: the second is a door that a world slid and turned.
   const level = { hulls: { models: [{ origin: [0, 0, 0] }, { origin: [10, 20, 30] }, { origin: [5, 5, 5], rot: 0 }] } };
