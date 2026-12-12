@@ -25,8 +25,10 @@ csbih-player's bot and what is new. The numbers are in the code, each with its s
 
 Ported from `bot.js look` and `hear`, with these rules made strict:
 
-- A bot sees an enemy in its view field (70 degrees each side) with a clear line to the head or the chest, no
-  smoke between, within the reach of its gun. A sound near its back turns it at once.
+- A bot sees an enemy in its view field (53 degrees each side, the picture of a 16:9 screen in the Player) with a
+  clear line to the head or the chest, no smoke between, within the reach of its gun. A sound near it draws the eye
+  to its maker at once inside that field. Out of it the sound turns the view after the bot's reaction, and gives no
+  target (2026-12-12; before: 70 degrees, and a shot from behind up to 1400 units was seen in the same look).
 - Seen is not noticed: an enemy at the edge of the view or far away takes longer, as in csbih-player.
 - **New:** an enemy that the bot cannot see or hear changes no command. The reference bot draws its gun for an
   enemy within 2000 units inside the view cone, through walls. Test: gate G6 in `test/brain.test.js`.

@@ -293,10 +293,11 @@ export function look(c) {
     const dir = toward(eye, chest);
     const sound = noiseOf(c, other);
     if (sound && dir.distance <= sound.radius) hear(c, other, sound, dir.distance);
-    // A sound this near turns the eyes at once, as a player turns to steps at its back.
+    // A sound this near draws the eye: in the view field its maker is noticed at once. Out of it the sound turns the
+    // view (s.noise, watch.js noiseAim) and gives no target: a player does not see what is behind them.
     const shot = sound?.kind === 'shot';
     const heard = sound && (sound.kind === 'step' || shot) && dir.distance <= skill.hearing * (shot && sound.radius === SHOT_EARSHOT ? 4 : 1);
-    if (abs(turn(dir.yaw - me.yaw)) > skill.fov && !heard) continue;
+    if (abs(turn(dir.yaw - me.yaw)) > skill.fov) continue;
     // Beyond the reach of its gun a player opens no fight, unless that enemy hit it a moment ago.
     const hitBy = own.hurt?.by === other.id && time - own.hurt.at < 3;
     if (dir.distance > reach && !hitBy) continue;

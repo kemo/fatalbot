@@ -36,9 +36,9 @@ export const DEFAULT_PROFILE = {
   recoilControl: 0.6,
   // The part of the aim that goes to the head and not the chest.
   headAim: 0.3,
-  // Degrees each side of the view in which the bot notices an enemy; the distance at which a run at its back turns
-  // it at once (four times as far a shot).
-  fov: 70,
+  // Degrees each side of the view in which the bot notices an enemy: the sides of a 16:9 picture of the Player (a 4:3
+  // one shows 45). The distance at which a run draws its eye at once (four times as far a shot).
+  fov: 53,
   hearing: 350,
   // The share of the contacts that the player pushes: 0.2 is a middling player of the demos (tactics.js will).
   aggression: 0.2,
