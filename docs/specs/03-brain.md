@@ -307,6 +307,14 @@ New. The reference bots have no team plan.
   that second, and up to 2 s later: a team that leaves on one tick comes round a corner together and wins the
   first fight too often. A site with no such place is run at once. The first kill of the round that the feed
   shows ends the wait: each T goes 2 to 8 s after it.
+- With the bomb on a person (a T that the brain does not drive) the plan follows that person: the site that they walk
+  to becomes the plan's. "Walk to" is 500 units less of their way to it over five looks of a second, 300 more than to
+  any other site, or a way of under 700. The places before the old site fall away, and each T goes in while the
+  person's way to the site is at most 400 units longer than its own (`plan.js` followCarrier). A person who stands
+  changes nothing.
+- The nearest T goes the whole way to a dropped bomb, past the last floor of its way: touch takes the bomb, not a place
+  near it. After 8 s of tries within 100 units and out of a fight the team leaves that bomb for the round: it lies
+  where no player comes (`tactics.js` beyondReach). Another place of the bomb starts a new count.
 - The carrier in the site plants once no enemy was seen or heard within 1000 units of it for 3 s, by itself or by
   its team. Alone, or with under 40 s of the round left, it plants at once. Until then it fights for the site
   (`tactics.js quietToPlant`). The players plant with most of the CTs dead, and win many rounds with no plant.

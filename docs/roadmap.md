@@ -80,12 +80,12 @@ seeds):
 
 | No | Fault | Mark | Where | State |
 |----|-------|------|-------|-------|
-| F1 | No bot fetches the dropped C4 while a teammate that no brain drives (a person in a room) is nearest to it. | run | `tactics.js:182`, `senses.js:323-332` | Fixed (`6b066bb`): the arena output is the same. |
+| F1 | No bot fetches the dropped C4 while a teammate that no brain drives (a person in a room) is nearest to it. | run | `tactics.js:182`, `senses.js:323-332` | Fixed (`6b066bb`): the arena output is the same. Since 2026-12-12 (`0a16bee`) the Ts also go with a person who carries the C4. |
 | F2 | A hit whose shot the bot did not hear gives the exact place of the shooter; for an HE, the thrower's place of now. | run | `senses.js:229-232` | Fixed (`16ab9fe`): G1 +0.5 (error 1.4). |
 | F3 | A heard runner is tracked through a wall with a constant error. | run | `senses.js:166-176` | Fixed (`2863604`): G1 -1.5 (error 1.2). The fair play rule keeps it. |
 | F4 | The island exit cache holds one bot's answer for all later bots of the process. | run | `walk.js:268-271` | Fixed (`539f8b5`): the arena output is the same on 47 matches of seeds 1 to 16. |
 | F5 | The post of a dead bot stays taken. | read | `team.js:101-113` | Fixed (`1e65c90`): G1 +0.2 (error 0.9). |
-| F6 | Single commands take more than a tick (14.4 ms on de_nuke); G5 prints the mean only. | run | `watch.js:39-66`, `nav.js:222-268` | G5 prints the p99 and the count over 2 ms (`eb66bc4`). One path search a command (`4f37070`): no command makes two or three searches; on de_nuke the commands over 2 ms go from 52 to 32 in 100,000. The longest command stays near 5 to 7 ms: one search of a large level. Open: a search that a tick can split. |
+| F6 | Single commands take more than a tick (14.4 ms on de_nuke); G5 prints the mean only. | run | `watch.js:39-66`, `nav.js:222-268` | G5 prints the p99 and the count over 2 ms (`eb66bc4`). One path search a command (`4f37070`): no command makes two or three searches; on de_nuke the commands over 2 ms go from 52 to 32 in 100,000. The longest command stays near 5 to 7 ms: one search of a large level. Since 2026-12-12 (`551d4f2`, `65c2e6d`) the bots of one tick share two searches, and a search costs half: the brain in one tick takes 4.6 ms at most on de_nuke (15.4 before), one command 2.0 ms (docs/measures/2026-12-12-parity-and-searches.md). |
 | F7 | `smoked()` hides each player within 82 units of a cloud's middle from every direction. | run | `senses.js:135-147` | Fixed (`226a636`): G1 +0.6 (error 0.5). |
 | F8 | The head shot share of the bots counts knife and grenade kills; "G4 plants" divides by the rounds of both kinds. | read | `hosts/csbih/arena.js:185-200,455` | Fixed (`4546dd6`). The line "G4 plants" of `sum.mjs` (csbih-player `.cache/arena`) still divides by both kinds: read "G4 plants as the Ts" of each kind. |
 
