@@ -34,7 +34,7 @@
  * @property {boolean} helmet
  * @property {boolean} kit The defuse kit.
  * @property {Object<string, {clip: number, reserve: number, count?: number}>} weapons Every weapon carried, by name.
- * @property {number[]} punch The recoil on the view, [pitch, yaw] in degrees. The bullet takes it two times: the
+ * @property {number[]} punch The recoil on the view, [pitch, yaw] in degrees (a roll may follow). The bullet takes it two times: the
  *   engine adds it to the angles of the command, and the gun adds it to the view.
  * @property {number} zoom The level of the scope, 0 without.
  * @property {number} blindUntil The time until which a flashbang leaves the player blind; 0 for never.
@@ -132,7 +132,7 @@ export function checkMap(map) {
 function checkOwn(o, at, bad) {
   for (const key of ['money', 'armor', 'zoom', 'blindUntil', 'stamina']) if (!num(o[key])) bad.push(`${at}.${key}`);
   for (const key of ['helmet', 'kit', 'reloading', 'canBuy']) if (!bool(o[key])) bad.push(`${at}.${key}`);
-  if (!Array.isArray(o.punch) || o.punch.length !== 2 || !o.punch.every(num)) bad.push(`${at}.punch`);
+  if (!Array.isArray(o.punch) || o.punch.length < 2 || !o.punch.every(num)) bad.push(`${at}.punch`);
   if (o.hurt !== null && !(o.hurt && num(o.hurt.at))) bad.push(`${at}.hurt`);
   if (!o.weapons || typeof o.weapons !== 'object') bad.push(`${at}.weapons`);
   else for (const [name, w] of Object.entries(o.weapons)) if (!num(w?.clip) || !num(w?.reserve)) bad.push(`${at}.weapons.${name}`);
