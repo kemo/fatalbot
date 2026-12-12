@@ -6,11 +6,14 @@
 // played and how often it won.
 // Without them: the Ts take one site, wait on their ways to it out of the sight of its posts, and go at a second
 // drawn as the players' was; each CT takes a post that watches a way in and that it reaches in time (sites.js).
+// A person on the side of the Ts does not wait for a late plan, and the Ts take the site that a person with the bomb
+// walks to (followCarrier).
 // In both cases the CTs rotate to a site when the team sees the attack there, and a part of them on its first sign.
 
 import { clamp, exp, flat } from './geometry.js';
 import { LADDER, canReach, nearestNode } from './nav.js';
-import { choosePost, siteMid, stagePlaces } from './sites.js';
+import { personWithBomb } from './senses.js';
+import { choosePost, siteMid, siteWays, stagePlaces } from './sites.js';
 
 // The sightings of the last seconds count for a rotation; an enemy counts for the site that it is this near.
 const ROTATE_SECONDS = 6;
@@ -33,6 +36,14 @@ const TE_MIDDLE = 34;
 const TE_SPREAD = 0.6;
 const TE_FIRST = 18;
 const TE_LAST = 75;
+// The same second with a person (a player that the brain does not drive) on the side of the Ts, at most.
+const TE_PERSON = 30;
+// A person with the bomb walks to a site when their way to it got LED units shorter over the last LED_LOOKS looks at
+// the plan, and that at least LED_MORE more than their way to any other site; or when it is LED_NEAR units long.
+const LED = 500;
+const LED_MORE = 300;
+const LED_LOOKS = 5;
+const LED_NEAR = 700;
 const SPREAD = 200;
 const RISE = 72;
 
@@ -146,7 +157,8 @@ export function planRound(brain, side, time) {
     const site = mined ? mined.site : Math.floor(random() * sites.length);
     // Without a mined plan: the Ts wait on their ways to the site, out of the sight of its posts, and the first
     // of them is in the site at a second drawn as the players' first T was (docs/measures/2026-11-11-night.md).
-    const te = mined ? mined.te : clamp(TE_MIDDLE * exp(random.gauss() * TE_SPREAD), TE_FIRST, TE_LAST);
+    const drawn = mined ? mined.te : clamp(TE_MIDDLE * exp(random.gauss() * TE_SPREAD), TE_FIRST, TE_LAST);
+    const te = brain.census.T.players.some((p) => p.alive && !p.own) ? Math.min(drawn, TE_PERSON) : drawn;
     const places = mined ? floorsOf(brain, 'T', mined.points) : stagePlaces(brain, site);
     if (!places.length) return { site, goAt: time, te: null, spots: null };
     const spots = deal(bots, places, at);
@@ -189,8 +201,40 @@ export function planRound(brain, side, time) {
   return { posts, rotate: null };
 }
 
+/**
+ * The Ts follow a person with the bomb: `plan.led` is {ways (the units from each site to the person now), walks (they
+ * walk to the site of the plan)}, null with no such person. A site that the person walks to becomes the plan's, and
+ * the places before the old one fall away.
+ */
+function followCarrier(brain) {
+  const plan = brain.teams.T.plan;
+  const sites = brain.map.bombSites;
+  if (!plan || !sites.length) return;
+  const person = personWithBomb(brain);
+  const at = person ? nearestNode(brain.nav, person.origin, 4, 96) : -1;
+  if (at < 0) {
+    if (!person) plan.led = null;
+    return;
+  }
+  const led = (plan.led ??= { ways: null, past: [], walks: false });
+  led.ways = sites.map((_, k) => siteWays(brain, k)?.[at] ?? Infinity);
+  led.past.push(led.ways);
+  if (led.past.length > LED_LOOKS + 1) led.past.shift();
+  const gains = led.ways.map((way, k) => (way < Infinity ? led.past[0][k] - way : -Infinity));
+  const top = gains.indexOf(Math.max(...gains));
+  const near = led.ways.findIndex((way) => way < LED_NEAR);
+  const clear = gains[top] >= LED && gains.every((gain, k) => k === top || gains[top] - gain >= LED_MORE);
+  const to = near >= 0 ? near : clear ? top : -1;
+  if (to >= 0 && to !== plan.site) {
+    plan.site = to;
+    plan.spots = null;
+  }
+  led.walks = near >= 0 || gains[plan.site] >= LED;
+}
+
 /** Once a second: what the team learned changes its plan. */
 export function updatePlan(brain, time) {
+  followCarrier(brain);
   const team = brain.teams.CT;
   const plan = team.plan;
   if (!plan?.posts || plan.rotate || team.bomb?.state === 'planted') return;

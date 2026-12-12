@@ -126,3 +126,39 @@ test('a bot that stands in the way of a teammate steps out of it when the teamma
   const ahead = firstStep((x, y) => Math.abs(y) < 20);
   assert.ok(ahead && Math.cos(ahead.toward) > 0.9, 'between two ledges it goes on ahead');
 });
+
+// The T 1 is a bot at its place of the formation for site 0; the person 7 has the bomb and starts at x -800.
+const carrierAt = (brain, tick, at, own = false) => {
+  const players = [player(1, 'T', [-600, 0, 36], { own: true }), player(7, 'T', at, { own }), player(9, 'CT', [800, 0, 36])];
+  brain.frame(frameAt(tick, players, { bomb: { state: 'carried', carrier: 7, origin: at, explodeAt: null, defuser: null, arming: null } }));
+  brain.think(1);
+  return brain.debug(1).goal;
+};
+const late = { ...plans, T: [{ ...plans.T[0], te: 60 }] };
+
+test('the Ts of a person with the bomb take the site that the person walks to, and go in with them', () => {
+  // Site 1 lies down (y -400), the plan has site 0 (y 400). The person runs at 250 units a second for 4 s.
+  const brain = brainWith([1], mapWith(late));
+  assert.equal(carrierAt(brain, 1, [-800, -300, 36]), 'stage');
+  let goal = null;
+  for (let tick = 2; tick <= 400; tick++) goal = carrierAt(brain, tick, [-800 + 2.5 * tick, -300 - 0.25 * tick, 36]);
+  assert.equal(brain.teams.T.plan.site, 1);
+  assert.notEqual(goal, 'stage');
+  assert.ok(flat(brain.debug(1).point, [500, -400]) < 90, `its place is in the site: ${brain.debug(1).point}`);
+});
+
+test('a person who walks to the site of the plan starts the attack; one who stands lets the team wait for the second', () => {
+  const walk = brainWith([1], mapWith(late));
+  const stand = brainWith([1], mapWith(late));
+  let goals = [];
+  for (let tick = 1; tick <= 450; tick++) goals = [carrierAt(walk, tick, [-800 + 2.5 * tick, 300, 36]), carrierAt(stand, tick, [-800, 300, 36])];
+  assert.equal(walk.teams.T.plan.site, 0);
+  assert.notEqual(goals[0], 'stage');
+  assert.equal(goals[1], 'stage');
+});
+
+test('a late plan comes earlier with a person on the side of the Ts, and not with bots alone', () => {
+  const te = (own) => { const brain = brainWith(own ? [1, 7] : [1], mapWith(late)); carrierAt(brain, 1, [-800, 0, 36], own); return brain.teams.T.plan.te; };
+  assert.equal(te(false), 30);
+  assert.equal(te(true), 60);
+});

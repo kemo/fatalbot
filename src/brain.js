@@ -18,7 +18,7 @@ import { buyList } from './buy.js';
 import { flashToAvoid, lineupThrow } from './grenades.js';
 import { planRound, updatePlan } from './plan.js';
 import { steerRoute } from './route.js';
-import { stagePlaces } from './sites.js';
+import { siteWays, stagePlaces } from './sites.js';
 import { idleCommand } from './contract.js';
 import { WEAPONS, bestGun, isGrenade, isMelee, isPistol, isSniper } from './weapons.js';
 
@@ -205,7 +205,10 @@ export function createBrain({ map, ports, seed = 1 }) {
   // The places are cut once a map, not in a tick of a round. So are the posts of each site with their timing and
   // the places where the attackers wait: on a large level they take a quarter of a second.
   placesOf(nav, map);
-  map.bombSites.forEach((_, k) => stagePlaces(brain, k));
+  map.bombSites.forEach((_, k) => {
+    stagePlaces(brain, k);
+    siteWays(brain, k);
+  });
   return brain;
 }
 

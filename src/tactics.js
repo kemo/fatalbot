@@ -9,7 +9,7 @@ import { findPath, nearestNode, nodePoint, reaches, searchFree } from './nav.js'
 import { approachPoint } from './watch.js';
 import { placeAt, placesOf } from './places.js';
 import { pointKey } from './walk.js';
-import { choosePost, inBombSite, postSpots, siteMid, spotsAbout, stageSpots, touches } from './sites.js';
+import { choosePost, inBombSite, postSpots, siteMid, siteWays, spotsAbout, stageSpots, touches } from './sites.js';
 import { lineupGoal } from './grenades.js';
 import { routeGaveUp, routeGoal, routeHere } from './route.js';
 
@@ -27,6 +27,9 @@ const NEAR_ENOUGH = 160;
 // A T of a plan goes at the latest with this much of the round clock left over its way to the site (the plant and
 // the fight for it).
 const CLOCK_MARGIN = 30;
+// The Ts go in with a person who carries the bomb while that person's way to the site is at most this much longer than
+// their own.
+const AHEAD = 400;
 // The players of a team leave their places within this many seconds of each other.
 const GO_LAG = 2;
 // The wait of the Ts ends with the first kill of the round: each goes this many seconds after it.
@@ -317,7 +320,7 @@ function stageGoal(c) {
   s.goLag ??= c.random(0, GO_LAG);
   s.killLag ??= c.random(KILL_LAG[0], KILL_LAG[1]);
   const fought = team.firstKill !== null && time >= team.firstKill + s.killLag;
-  if (fought || time - s.liveAt >= plan.te - eta + s.goLag || frame.round.timeLeft < eta + CLOCK_MARGIN) {
+  if (fought || withCarrier(c, plan) || time - s.liveAt >= plan.te - eta + s.goLag || frame.round.timeLeft < eta + CLOCK_MARGIN) {
     s.go = true;
     return null;
   }
@@ -333,6 +336,14 @@ function stageGoal(c) {
   // At its place a T looks where the player of the formation looked (the fourth number of the place).
   const there = taken || flat(spot, me.origin) < 40;
   return { kind: 'hold', task: 'stage', point: taken ? null : spot, look: there && spot.length > 3 ? { yaw: spot[3], pitch: 0 } : null, rest: there };
+}
+
+/** True when the bot goes in with a person who walks to the plan's site with the bomb: before they pass it. */
+function withCarrier(c, plan) {
+  if (!plan.led?.walks) return false;
+  const n = nearestNode(c.brain.nav, c.me.origin, 4, 96);
+  const own = n >= 0 ? siteWays(c.brain, plan.site)?.[n] ?? Infinity : Infinity;
+  return plan.led.ways[plan.site] < own + AHEAD;
 }
 
 /** The bot's part of the team's plan when nothing else asks for it: its place, held. */

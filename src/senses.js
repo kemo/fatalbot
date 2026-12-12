@@ -422,6 +422,13 @@ export function bombFor(c) {
   };
 }
 
+/** The T that has the bomb and that the brain does not drive (a person), or null. The Ts see both on their radar. */
+export function personWithBomb(brain) {
+  const bomb = brain.now.bomb;
+  const p = bomb?.state === 'carried' ? brain.census.T.players.find((q) => q.id === bomb.carrier) : null;
+  return p?.alive && !p.own ? p : null;
+}
+
 /**
  * The bot of this brain that is nearest a point (the Ts see each other and their bomb on the radar). A teammate
  * that the brain does not drive (a person) may never go there, so it does not count.

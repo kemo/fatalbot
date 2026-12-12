@@ -55,6 +55,16 @@ const eyeAt = (p) => [p[0], p[1], p[2] + EYE];
 /** The middle of a bomb site, at the height of a player on its floor. */
 export const siteMid = (site) => [(site.mins[0] + site.maxs[0]) / 2, (site.mins[1] + site.maxs[1]) / 2, site.mins[2] + 36];
 
+/** The units of the way from site `k` to each floor, or null for a site off the graph. */
+export function siteWays(brain, k) {
+  const ways = (brain.nav.siteWays ??= []);
+  if (ways[k] === undefined) {
+    const n = nearestNode(brain.nav, siteMid(brain.map.bombSites[k]), 6, 200);
+    ways[k] = n >= 0 ? distancesFrom(brain.nav, n) : null;
+  }
+  return ways[k];
+}
+
 /** True when the box of a player at `origin` touches the box of a site. */
 export function touches(site, origin) {
   const [x, y, z] = origin;
