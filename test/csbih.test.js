@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { checkCommand, checkFrame, checkMap } from '../src/contract.js';
 import { csbihMissing, loadCore, loadLevel } from '../hosts/csbih/load.js';
-import { mapOf, restLevel } from '../hosts/csbih/adapter.js';
+import { csbihHost, mapOf, restLevel, sightOf } from '../hosts/csbih/adapter.js';
 import { runMatch } from '../hosts/csbih/arena.js';
 import { fatalKind } from '../hosts/csbih/kind.js';
 
@@ -153,6 +153,50 @@ test('a recorded round is a timeline of the player, with the fatalbot team named
   assert.equal(entry.info.kind, 'hltv');
   assert.equal(entry.summary.rounds, 2);
   assert.ok(entry.summary.teams.some((team) => team.tag === 'FatalBot' && team.players.length === 5));
+});
+
+test('a line of sight passes a window and a grate, and stops at a wall, a crate and a window that only a trigger breaks', () => {
+  // A level along x: the world's wall at 500, and breakables at 100 (a window), 200 (a crate), 300 (armoured glass).
+  const at = [500, 100, 200, 300];
+  const hulls = { models: at.map(() => ({})) };
+  const hull = {
+    HULL_POINT: 0,
+    traceBox(h, kind, from, to, tr) {
+      const met = at.map((x, i) => [x, i]).filter(([x, i]) => !h.models[i].gone && x >= from[0] && x <= to[0]).sort((a, b) => a[0] - b[0])[0];
+      tr.model = met ? met[1] : -1;
+      tr.fraction = met ? (met[0] - from[0]) / (to[0] - from[0]) : 1;
+      return tr;
+    },
+  };
+  const rules = { breakables: [{ hull: 1, flags: 0, see: true }, { hull: 2, flags: 0 }, { hull: 3, flags: 1, see: true }] };
+  const sight = sightOf(hull, hulls, rules);
+  const free = (from, to) => sight([from, 0, 0], [to, 0, 0], {}).fraction;
+  assert.equal(free(0, 190), 1, 'through the window');
+  assert.equal(free(0, 400), 0.5, 'to the crate behind it');
+  assert.equal(free(210, 310), 0.9, 'to the armoured glass');
+  assert.equal(free(400, 600), 0.5, 'to the wall');
+  assert.deepEqual(hulls.models.map((m) => Boolean(m.gone)), [false, false, false, false], 'each whole again for a bullet');
+  hulls.models[1].gone = true;
+  free(0, 400);
+  assert.equal(hulls.models[1].gone, true, 'a broken window stays broken');
+});
+
+const NUKE = csbihMissing('de_nuke') ?? false;
+test('on de_nuke the brain sees through each window, and no body passes one', { skip: NUKE }, () => {
+  const nuke = loadLevel(core, 'de_nuke');
+  const world = new core.world.World(nuke.hulls, { seed: 1, rules: nuke.rules, nav: nuke.nav });
+  const { ports } = csbihHost(core, world, nuke);
+  const windows = nuke.rules.breakables.filter((b) => b.see);
+  assert.ok(windows.length >= 9);
+  let passed = 0;
+  for (const b of windows) {
+    const mid = b.mins.map((v, k) => (v + b.maxs[k]) / 2);
+    const thin = b.maxs[0] - b.mins[0] < b.maxs[1] - b.mins[1] ? 0 : 1;
+    const [from, to] = [-1, 1].map((side) => mid.map((v, k) => (k === thin ? v + side * ((b.maxs[k] - b.mins[k]) / 2 + 20) : v)));
+    if (ports.traceLine(from, to) >= 1) passed++;
+    assert.ok(ports.traceHull(from, to, false) < 1);
+  }
+  assert.ok(passed >= 7, `${passed} of ${windows.length} windows are free to the eye`);
 });
 
 test('the doors of a level go back to the places of its file before a new world', () => {

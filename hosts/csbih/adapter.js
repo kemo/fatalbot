@@ -36,6 +36,33 @@ export function restLevel(level) {
   return level;
 }
 
+// spawnflags of a func_breakable: only a trigger breaks it, so a window of this kind stops each shot.
+const ONLY_TRIGGER = 1;
+
+/**
+ * The line of sight of a level: `trace(from, to, tr)` is traceBox for a point that passes the breakables which are not
+ * drawn solid (`see`: windows, grates), as zBot looks through them. A bullet and a player do not pass them: this is
+ * for the ports of the brain alone. The second trace runs only for a line that meets one.
+ */
+export function sightOf(hull, hulls, rules) {
+  const { HULL_POINT, traceBox } = hull;
+  const glass = new Set((rules?.breakables ?? []).filter((b) => b.see && !((b.flags ?? 0) & ONLY_TRIGGER) && hulls.models[b.hull]).map((b) => b.hull));
+  return (from, to, tr) => {
+    traceBox(hulls, HULL_POINT, from, to, tr);
+    if (!glass.has(tr.model)) return tr;
+    const hidden = [];
+    for (const i of glass) {
+      const m = hulls.models[i];
+      if (m.gone) continue;
+      m.gone = true;
+      hidden.push(m);
+    }
+    traceBox(hulls, HULL_POINT, from, to, tr);
+    for (const m of hidden) m.gone = false;
+    return tr;
+  };
+}
+
 /** The map of the brain from a built level: {map, nav, rules} (load.js loadLevel, or the page's own load). */
 export function mapOf(core, level, { lineups = [], plans = null } = {}) {
   const { rules, nav } = level;
@@ -61,12 +88,13 @@ export function mapOf(core, level, { lineups = [], plans = null } = {}) {
  * score with `host.score = () => ({T, CT})`, and sets `host.round` at each round's start.
  */
 export function csbihHost(core, world, level, { seed = 1, lineups = [], plans = null } = {}) {
-  const { HULL_POINT, HULL_STAND, HULL_DUCK, newTrace, traceBox } = core.hull;
+  const { HULL_STAND, HULL_DUCK, newTrace, traceBox } = core.hull;
   const hulls = world.level;
   const tr = newTrace();
+  const sight = sightOf(core.hull, hulls, level.rules);
   const ports = {
     traceLine(from, to, out) {
-      traceBox(hulls, HULL_POINT, from, to, tr);
+      sight(from, to, tr);
       const fraction = tr.startSolid ? 0 : tr.fraction;
       if (out) {
         out.fraction = fraction;

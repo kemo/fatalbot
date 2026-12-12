@@ -59,7 +59,7 @@ Players are never in a trace: the level and its solid brush models only.
 
 | Port | Returns | csbih | goldsrc |
 |------|---------|-------|---------|
-| `traceLine(from, to, out?)` | The free part of the line, 0 to 1; `out` takes `fraction`, `startSolid`, `end` and the `normal` of the surface that it hit (the flight of a grenade needs it) | `traceBox` with `HULL_POINT` | `TRACE_LINE` with `ignore_monsters`; `vecPlaneNormal` of the result |
+| `traceLine(from, to, out?)` | The free part of a line of sight, 0 to 1: it passes a breakable that is not drawn solid (a window, a grate), and a player's box does not; `out` takes `fraction`, `startSolid`, `end` and the `normal` of the surface that it hit (the flight of a grenade needs it) | `traceBox` with `HULL_POINT` | `TRACE_LINE` with `ignore_monsters`; `vecPlaneNormal` of the result |
 | `traceHull(from, to, ducked, out?)` | The same for a player's box; `out` takes `fraction`, `startSolid`, `end` | `traceBox` with `HULL_STAND` or `HULL_DUCK`, the other players taken out | `TRACE_HULL` with `human_hull` or `head_hull` and `ignore_monsters` |
 
 ## 5. The frame (each tick)
