@@ -40,7 +40,7 @@ function index(raw) {
     if (list) list.push(i);
     else cells.set(key, [i]);
   }
-  return { count, xyz, offsets, to, kinds, cells, search: null, floods: null, floodStack: null, parts: null, main: null, pits: null, dists: null, runs: undefined, places: null, sites: null };
+  return { count, xyz, offsets, to, kinds, cells, search: null, steps: null, floods: null, floodStack: null, parts: null, main: null, pits: null, dists: null, runs: undefined, places: null, sites: null };
 }
 
 const cellKey = (x, y) => Math.floor(x / CELL + 0.5) * 65536 + Math.floor(y / CELL + 0.5);
@@ -228,6 +228,24 @@ function flood(nav, start, { offsets, ends }) {
 }
 
 /**
+ * The price of each edge without its kind (cached): its length, dearer onto a floor with fewer ways out. Such a floor
+ * lies by a wall: the way keeps to the middle of a passage.
+ */
+function stepsOf(nav) {
+  if (nav.steps) return nav.steps;
+  const { xyz, offsets, to, count } = nav;
+  const steps = new Float64Array(to.length);
+  for (let a = 0; a < count; a++) {
+    for (let e = offsets[a]; e < offsets[a + 1]; e++) {
+      const b = to[e];
+      const narrow = 8 - (offsets[b + 1] - offsets[b]);
+      steps[e] = hypot(xyz[a * 3] - xyz[b * 3], xyz[a * 3 + 1] - xyz[b * 3 + 1], xyz[a * 3 + 2] - xyz[b * 3 + 2]) * (1 + Math.max(0, narrow) * 0.08);
+    }
+  }
+  return (nav.steps = steps);
+}
+
+/**
  * The shortest way between two nodes (A*): [{point, kind, node}] from the first to the last; null when none.
  * `avoid` holds edges to leave out, as `from * nav.count + to`. `cost(node)` adds to the price of a step onto a
  * node (a place of danger; Infinity closes it). The order of the heap decides ties: keep it when this changes.
@@ -235,7 +253,9 @@ function flood(nav, start, { offsets, ends }) {
 export function findPath(nav, from, to, limit = 20000, avoid = null, cost = null) {
   if (from < 0 || to < 0) return null;
   const { xyz, offsets } = nav;
-  const dist = (a, b) => hypot(xyz[a * 3] - xyz[b * 3], xyz[a * 3 + 1] - xyz[b * 3 + 1], xyz[a * 3 + 2] - xyz[b * 3 + 2]);
+  const steps = stepsOf(nav);
+  const [x, y, z] = [xyz[to * 3], xyz[to * 3 + 1], xyz[to * 3 + 2]];
+  const left = (a) => hypot(xyz[a * 3] - x, xyz[a * 3 + 1] - y, xyz[a * 3 + 2] - z);
   const s = searchOf(nav);
   if (++s.gen === 0xffffffff) {
     s.stamp.fill(0);
@@ -248,7 +268,7 @@ export function findPath(nav, from, to, limit = 20000, avoid = null, cost = null
   g[from] = 0;
   parent[from] = -1;
   kind[from] = WALK;
-  heapPush(s, from, dist(from, to));
+  heapPush(s, from, left(from));
   let done = 0;
   while (s.size && done < limit) {
     const at = heapPop(s);
@@ -263,9 +283,7 @@ export function findPath(nav, from, to, limit = 20000, avoid = null, cost = null
     for (let e = offsets[at]; e < offsets[at + 1]; e++) {
       const next = nav.to[e];
       if (avoid?.has(at * nav.count + next)) continue;
-      // A floor with fewer ways out lies by a wall: the way keeps to the middle of a passage.
-      const narrow = 8 - (offsets[next + 1] - offsets[next]);
-      const step = g[at] + dist(at, next) * (1 + Math.max(0, narrow) * 0.08) + KIND_COST[nav.kinds[e]] + (cost ? cost(next) : 0);
+      const step = g[at] + steps[e] + KIND_COST[nav.kinds[e]] + (cost ? cost(next) : 0);
       // An infinite price closes a floor.
       if (step === Infinity) continue;
       if (stamp[next] !== gen || step < g[next]) {
@@ -273,7 +291,7 @@ export function findPath(nav, from, to, limit = 20000, avoid = null, cost = null
         g[next] = step;
         parent[next] = at;
         kind[next] = nav.kinds[e];
-        heapPush(s, next, step + dist(next, to));
+        heapPush(s, next, step + left(next));
       }
     }
   }
@@ -288,7 +306,8 @@ export function distancesFrom(nav, from) {
   const kept = (nav.dists ??= new Map());
   let out = kept.get(from);
   if (out) return out;
-  const { xyz, offsets } = nav;
+  const { offsets } = nav;
+  const steps = stepsOf(nav);
   out = new Float64Array(nav.count).fill(Infinity);
   const heap = { prio: new Float64Array(1024), node: new Int32Array(1024), size: 0 };
   out[from] = 0;
@@ -299,9 +318,7 @@ export function distancesFrom(nav, from) {
     if (d > out[at]) continue;
     for (let e = offsets[at]; e < offsets[at + 1]; e++) {
       const next = nav.to[e];
-      const narrow = 8 - (offsets[next + 1] - offsets[next]);
-      const length = hypot(xyz[at * 3] - xyz[next * 3], xyz[at * 3 + 1] - xyz[next * 3 + 1], xyz[at * 3 + 2] - xyz[next * 3 + 2]);
-      const step = d + length * (1 + Math.max(0, narrow) * 0.08) + KIND_COST[nav.kinds[e]];
+      const step = d + steps[e] + KIND_COST[nav.kinds[e]];
       if (step < out[next]) {
         out[next] = step;
         heapPush(heap, next, step);
