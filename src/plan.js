@@ -216,7 +216,8 @@ function followCarrier(brain) {
   led.ways = sites.map((_, k) => siteWays(brain, k)?.[at] ?? Infinity);
   led.past.push(led.ways);
   if (led.past.length > LED_LOOKS + 1) led.past.shift();
-  const gains = led.ways.map((way, k) => (way < Infinity ? led.past[0][k] - way : -Infinity));
+  // Off the graph's ways for a moment (Infinity): no gain to compare.
+  const gains = led.ways.map((way, k) => (way < Infinity && led.past[0][k] < Infinity ? led.past[0][k] - way : -Infinity));
   const top = gains.indexOf(Math.max(...gains));
   const near = led.ways.findIndex((way) => way < LED_NEAR);
   const clear = gains[top] >= LED && gains.every((gain, k) => k === top || gains[top] - gain >= LED_MORE);
