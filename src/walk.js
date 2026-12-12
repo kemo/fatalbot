@@ -188,8 +188,9 @@ export function walkTo(c, cmd, point, facing) {
     kind = path[s.pathIndex].kind;
     // On the last floor of the way, or on the way to it: where the bot comes no nearer to the point for a moment
     // is as near as it gets, and it stands there. The point can lie off the graph (a spot between two floors), or
-    // a teammate can stand on it (a place of a team's formation holds two players a step apart).
-    if (s.pathIndex === path.length - 1 && !s.escape && me.onGround && !me.onLadder) {
+    // a teammate can stand on it (a place of a team's formation holds two players a step apart). A thing to take
+    // needs the bot at it: it goes on.
+    if (s.pathIndex === path.length - 1 && !c.grab && !s.escape && me.onGround && !me.onLadder) {
       const gap = hypot(left, point[2] - o[2]);
       if (s.endKey !== key || gap < s.endBest - 1) {
         s.endKey = key;
@@ -209,7 +210,7 @@ export function walkTo(c, cmd, point, facing) {
         s.endAt = time;
       }
       if (reached(path[s.pathIndex])) target = point;
-    }
+    } else if (c.grab && s.pathIndex === path.length - 1 && reached(path[s.pathIndex])) target = point;
   }
   // A ladder: face it and hold forward, the view up to climb and down to descend.
   if ((kind === LADDER || (me.onLadder && !me.onGround)) && climb(c, cmd, target)) return true;

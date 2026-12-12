@@ -731,3 +731,20 @@ test('a jam near the point of a bot does not let its goal go: after three jams t
   assert.ok(first > 400 && still.slice(first, first + 390).every(Boolean), `it stands 4 s after the third jam (from tick ${first})`);
   assert.ok(still.slice(first + 410).some((v) => !v), 'then it walks again');
 });
+
+test('a bot goes on to a dropped bomb that something holds it from, and leaves one that it does not get', () => {
+  const brain = createBrain({ map: flatMap({ size: 40, sites: [{ mins: [-500, -50, 0], maxs: [-400, 50, 72] }] }), ports: flatPorts({ half: 0 }), seed: 5 });
+  brain.join(1);
+  const bomb = { state: 'dropped', carrier: null, origin: [650, 0, 0], explodeAt: null, defuser: null, arming: null };
+  // The last floor of the graph lies 42 units from the bomb, and the level holds the bot there.
+  let stands = 0;
+  let left = null;
+  for (let tick = 1; tick <= 1500 && left === null; tick++) {
+    brain.frame(frameAt(tick, [player(1, 'T', [606, 0, 36], { own: true }), player(2, 'CT', [-600, 500, 36])], { bomb }));
+    const cmd = brain.think(1);
+    if (brain.debug(1).goal !== 'fetch') left = tick / 100;
+    else if (tick > 100 && !cmd.forward && !cmd.side) stands++;
+  }
+  assert.ok(stands < 400, `it stood for ${stands / 100} s`);
+  assert.ok(left > 7 && left < 11, `it left the bomb at second ${left}`);
+});

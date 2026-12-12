@@ -298,6 +298,8 @@ function command(c) {
   // A way keeps off the places where a teammate just died (walk.js dangerOf), but not a run that the round waits
   // for, the run of a trade, or the route of a recorded player.
   c.wary = !c.hurry && goal.task !== 'trade' && goal.task !== 'route';
+  // The dropped bomb is taken by touch: near it is not there (walk.js walkTo).
+  c.grab = goal.task === 'fetch';
   // The hands or the feet have a task that no reflex of the body takes: the bomb, a ladder, a recorded route.
   const bound = goal.kind === 'plant' || goal.kind === 'defuse' || goal.kind === 'route' || me.onLadder || frame.round.phase !== 'live';
   // Hit by a shooter that it does not see: off the line of the shot at once (moves.js flinch).

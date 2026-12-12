@@ -41,6 +41,8 @@ export class Team {
     // The bomb as the team knows it: {state, point, site, time}. `point` is null until a player saw or heard it;
     // `site` is the index of the bomb site, or null while the team does not know it.
     this.bomb = null;
+    // The dropped bomb that the bots try to take: {key (its place), tried (seconds near it)} (tactics.js beyondReach).
+    this.fetch = null;
     // The sites that a CT checked after a plant and found empty.
     this.noBomb = new Set();
     this.plan = null;

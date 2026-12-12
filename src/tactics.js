@@ -30,6 +30,9 @@ const CLOCK_MARGIN = 30;
 // The Ts go in with a person who carries the bomb while that person's way to the site is at most this much longer than
 // their own.
 const AHEAD = 400;
+// A dropped bomb is out of reach after this many seconds of tries from this near.
+const GRAB_NEAR = 100;
+const GRAB_SECONDS = 8;
 // The players of a team leave their places within this many seconds of each other.
 const GO_LAG = 2;
 // The wait of the Ts ends with the first kill of the round: each goes this many seconds after it.
@@ -193,7 +196,7 @@ export function decide(c) {
     const at = site !== null ? siteSpot(c, site) : null;
     return { kind: 'goto', task: 'carry', point: at ?? nearestSite(map, me.origin) };
   }
-  if (bomb?.state === 'dropped' && me.team === 'T' && nearestMate(c.mates, bomb.point) === me) return { kind: 'goto', task: 'fetch', point: over(bomb.point) };
+  if (bomb?.state === 'dropped' && me.team === 'T' && nearestMate(c.mates, bomb.point) === me && !beyondReach(c, bomb.point)) return { kind: 'goto', task: 'fetch', point: over(bomb.point) };
   if (route) return route;
   c.post = postOf(c);
   // A grenade of the map that is due about now and near: there, and the throw.
@@ -202,6 +205,18 @@ export function decide(c) {
   // An enemy known: hunt it, wait for it or fall back. Else the place of the plan before its second. Else a look
   // around when nothing happens. Else the plan.
   return contactTask(c) ?? stage ?? seek(c) ?? objective(c);
+}
+
+/**
+ * True once the bots of the team tried for GRAB_SECONDS, near the dropped bomb and out of a fight, and did not get it:
+ * it lies where no player comes. In the demos of de_train 44 of 3864 bombs rest so (under a wagon), and 39 stay there.
+ */
+function beyondReach(c, point) {
+  const { me, s, team, time, dt } = c;
+  const key = pointKey(point);
+  if (team.fetch?.key !== key) team.fetch = { key, tried: 0 };
+  if (flat(me.origin, point) < GRAB_NEAR && time - s.seenAt > 2) team.fetch.tried += dt;
+  return team.fetch.tried > GRAB_SECONDS;
 }
 
 /**
