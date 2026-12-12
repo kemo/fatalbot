@@ -6,8 +6,7 @@
 // played and how often it won.
 // Without them: the Ts take one site, wait on their ways to it out of the sight of its posts, and go at a second
 // drawn as the players' was; each CT takes a post that watches a way in and that it reaches in time (sites.js).
-// A person on the side of the Ts does not wait for a late plan, and the Ts take the site that a person with the bomb
-// walks to (followCarrier).
+// The Ts take the site that a person with the bomb walks to (followCarrier).
 // In both cases the CTs rotate to a site when the team sees the attack there, and a part of them on its first sign.
 
 import { clamp, exp, flat } from './geometry.js';
@@ -36,8 +35,6 @@ const TE_MIDDLE = 34;
 const TE_SPREAD = 0.6;
 const TE_FIRST = 18;
 const TE_LAST = 75;
-// The same second with a person (a player that the brain does not drive) on the side of the Ts, at most.
-const TE_PERSON = 30;
 // A person with the bomb walks to a site when their way to it got LED units shorter over the last LED_LOOKS looks at
 // the plan, and that at least LED_MORE more than their way to any other site; or when it is LED_NEAR units long.
 const LED = 500;
@@ -157,8 +154,7 @@ export function planRound(brain, side, time) {
     const site = mined ? mined.site : Math.floor(random() * sites.length);
     // Without a mined plan: the Ts wait on their ways to the site, out of the sight of its posts, and the first
     // of them is in the site at a second drawn as the players' first T was (docs/measures/2026-11-11-night.md).
-    const drawn = mined ? mined.te : clamp(TE_MIDDLE * exp(random.gauss() * TE_SPREAD), TE_FIRST, TE_LAST);
-    const te = brain.census.T.players.some((p) => p.alive && !p.own) ? Math.min(drawn, TE_PERSON) : drawn;
+    const te = mined ? mined.te : clamp(TE_MIDDLE * exp(random.gauss() * TE_SPREAD), TE_FIRST, TE_LAST);
     const places = mined ? floorsOf(brain, 'T', mined.points) : stagePlaces(brain, site);
     if (!places.length) return { site, goAt: time, te: null, spots: null };
     const spots = deal(bots, places, at);

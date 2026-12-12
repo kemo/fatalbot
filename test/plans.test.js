@@ -156,9 +156,3 @@ test('a person who walks to the site of the plan starts the attack; one who stan
   assert.notEqual(goals[0], 'stage');
   assert.equal(goals[1], 'stage');
 });
-
-test('a late plan comes earlier with a person on the side of the Ts, and not with bots alone', () => {
-  const te = (own) => { const brain = brainWith(own ? [1, 7] : [1], mapWith(late)); carrierAt(brain, 1, [-800, 0, 36], own); return brain.teams.T.plan.te; };
-  assert.equal(te(false), 30);
-  assert.equal(te(true), 60);
-});
