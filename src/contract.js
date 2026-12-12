@@ -34,7 +34,8 @@
  * @property {boolean} helmet
  * @property {boolean} kit The defuse kit.
  * @property {Object<string, {clip: number, reserve: number, count?: number}>} weapons Every weapon carried, by name.
- * @property {number[]} punch The recoil on the view, [pitch, yaw] in degrees.
+ * @property {number[]} punch The recoil on the view, [pitch, yaw] in degrees. The bullet takes it two times: the
+ *   engine adds it to the angles of the command, and the gun adds it to the view.
  * @property {number} zoom The level of the scope, 0 without.
  * @property {number} blindUntil The time until which a flashbang leaves the player blind; 0 for never.
  * @property {number} stamina Over 0 while the last jump still slows the next one.

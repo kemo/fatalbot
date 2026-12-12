@@ -7,6 +7,8 @@ import { approachPoint } from './watch.js';
 import { dodge, fightStep, reloadStep } from './moves.js';
 import { NO_SCOPE, WEAPONS, aimedRestOf, bestGun, cycleOf, drawOf, fightGun, isGun, isMelee, isPistol, isSniper, loadedPistol, reloadOf, stillSpeedOf } from './weapons.js';
 
+// A bullet flies along the aim plus the punch this many times (contract.js Own.punch).
+const PUNCHES = 2;
 // At this range and beyond a rifle taps in bursts; nearer it sprays.
 const TAP_RANGE = 700;
 // The first shot of a fight goes at the end of the flick, before the view settles (the players' first shots missed
@@ -145,9 +147,9 @@ function mateInLine(c, cmd, reach) {
   return false;
 }
 
-/** True when the line of the shot (the view and its punch) meets the level within `reach` less WALL_MARGIN. */
+/** True when the line of the shot (the view and two punches) meets the level within `reach` less WALL_MARGIN. */
 function wallInLine(c, eye, cmd, reach) {
-  const f = forwardOf(cmd.pitch + c.own.punch[0], cmd.yaw + c.own.punch[1]);
+  const f = forwardOf(cmd.pitch + PUNCHES * c.own.punch[0], cmd.yaw + PUNCHES * c.own.punch[1]);
   const d = max(0, reach - WALL_MARGIN);
   return c.brain.ports.traceLine(eye, [eye[0] + f[0] * d, eye[1] + f[1] * d, eye[2] + f[2] * d]) < 1;
 }
@@ -212,8 +214,9 @@ export function fight(c, cmd) {
   const fix = lost ? null : s.aimFix;
   const point = peek ?? (fix ? [o[0] + cos(side) * fix[1], o[1] + sin(side) * fix[1], o[2] + target.eye + fix[0]] : drawn);
   const want = toward(eye, point);
-  // The recoil it pulls down by its control.
-  const off = hand(c, cmd, want.yaw - own.punch[1] * skill.recoilControl, want.pitch - own.punch[0] * skill.recoilControl, want.distance);
+  // The recoil it pulls down. The control of a profile comes from the view of a demo, which holds one punch.
+  const pull = PUNCHES - 1 + skill.recoilControl;
+  const off = hand(c, cmd, want.yaw - own.punch[1] * pull, want.pitch - own.punch[0] * pull, want.distance);
   // A sniper rifle fires without the scope only at an enemy within NO_SCOPE units; further away the shot goes
   // through the scope, aimed (scopeReady). The distance is the enemy's, not that of the point that the view holds.
   const sniper = isSniper(me.weapon);

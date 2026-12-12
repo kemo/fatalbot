@@ -608,7 +608,8 @@ export function gauge(core, world, kindOf, names, aimStats = null, { zoomOf = nu
           const o = p.body.origin;
           let track = tracks.get(p.id);
           if (!track) tracks.set(p.id, (track = []));
-          track.push([world.time, { x: o[0], y: o[1], z: o[2], yaw: p.yaw, pitch: p.pitch, dead: !p.alive, duck: Boolean(p.body.ducked) }]);
+          // The view with its punch, as a demo holds it.
+          track.push([world.time, { x: o[0], y: o[1], z: o[2], yaw: p.yaw + p.punch[1], pitch: p.pitch + p.punch[0], dead: !p.alive, duck: Boolean(p.body.ducked) }]);
         }
       }
       for (const p of world.players.values()) {
@@ -742,7 +743,7 @@ export function gauge(core, world, kindOf, names, aimStats = null, { zoomOf = nu
           else if (gap < HIDDEN_RANGE) {
             const yaw = (Math.atan2(head[1] - eye[1], head[0] - eye[0]) * 180) / Math.PI;
             const pitch = (-Math.atan2(head[2] - eye[2], Math.hypot(head[0] - eye[0], head[1] - eye[1])) * 180) / Math.PI;
-            hidden = Math.min(hidden, Math.hypot(((((yaw - p.yaw + 540) % 360) + 360) % 360) - 180, pitch - p.pitch));
+            hidden = Math.min(hidden, Math.hypot(((((yaw - p.yaw - p.punch[1] + 540) % 360) + 360) % 360) - 180, pitch - p.pitch - p.punch[0]));
           }
         }
         if (hidden < Infinity) {

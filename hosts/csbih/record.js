@@ -172,9 +172,10 @@ export class Recorder {
       if (p.team !== 'T' && p.team !== 'CT') continue;
       const o = p.body.origin;
       const carrier = world.bomb?.state === 'carried' && world.bomb.carrier === p.id;
-      const pitch = Math.max(-900, Math.min(900, Math.round(p.pitch * 10)));
+      // The view with its punch, as a server sends it.
+      const pitch = Math.max(-900, Math.min(900, Math.round((p.pitch + p.punch[0]) * 10)));
       const flags = (p.alive ? 0 : 1) | (carrier ? 2 : 0) | (p.team === 'CT' ? 4 : 0) | (p.body.ducked ? 8 : 0) | ((pitch + 900) << 4);
-      row.push(p.id, Math.round(o[0]), Math.round(o[1]), Math.round(o[2]), ((Math.round(p.yaw * 10) % 3600) + 3600) % 3600, flags);
+      row.push(p.id, Math.round(o[0]), Math.round(o[1]), Math.round(o[2]), ((Math.round((p.yaw + p.punch[1]) * 10) % 3600) + 3600) % 3600, flags);
       const attrib = (p.alive ? 0 : 1) | (carrier ? 2 : 0);
       if (round.attrib.get(p.id) !== attrib) {
         round.attrib.set(p.id, attrib);

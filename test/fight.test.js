@@ -229,3 +229,32 @@ test('an AWP bot takes the scope off after it loses the enemy, and passes the se
   assert.equal(near.zoom.at(-1), 0, 'the scope is off after a near loss');
   assert.ok(secondLevel(near.zoom) <= 31, 'the second level only on the way off, near');
 });
+
+// The bullet takes the punch two times (contract.js Own.punch), and the control of a profile is the part that the view
+// of a demo takes back, with one punch in it: 1 keeps a spray on its place, and 0 lets it climb by one punch.
+test('a spray climbs by the part of one punch that the profile does not take back', { skip }, () => {
+  const climb = (recoilControl) => {
+    const off = [];
+    for (const seed of [3, 4, 5, 6]) {
+      const { players, run } = arena(seed, [], [
+        { id: 1, team: 'CT', origin: [0, 0, 37], yaw: 0, weapon: 'ak47', bot: true },
+        { id: 2, team: 'T', origin: [300, 0, 37], yaw: 180, weapon: 'glock18', bot: false },
+      ], { profile: { ...STAND, recoilControl, headAim: 1, tremor: 0, burstNear: 12 }, boxes: false });
+      const [me, enemy] = players;
+      run(400, (e, p) => {
+        if (e.player !== 1 || e.weapon !== 'ak47') return;
+        const { from, to } = e.hits[0];
+        const pitch = (-Math.atan2(to[2] - from[2], Math.hypot(to[0] - from[0], to[1] - from[1])) * 180) / Math.PI;
+        const want = (-Math.atan2(enemy.body.origin[2] + 21 - from[2], Math.hypot(enemy.body.origin[0] - from[0], enemy.body.origin[1] - from[1])) * 180) / Math.PI;
+        if (p.punch[0] < -3) off.push((pitch - want) / p.punch[0]);
+      });
+      assert.ok(me.alive);
+    }
+    assert.ok(off.length > 10, `${off.length} shots with a punch`);
+    return off.reduce((a, b) => a + b, 0) / off.length;
+  };
+  const [none, half, all] = [0, 0.5, 1].map(climb);
+  assert.ok(Math.abs(all) < 0.25, `all taken back: ${all.toFixed(2)} of a punch`);
+  assert.ok(none > 0.6 && none < 1.2, `nothing taken back: ${none.toFixed(2)} of a punch`);
+  assert.ok(half > all && half < none);
+});
