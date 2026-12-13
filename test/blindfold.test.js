@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createBrain } from '../src/brain.js';
 import { flat, turn } from '../src/geometry.js';
-import { WALL_X, flatMap, flatPorts, player, run, runAll, twoFloors } from './support/flat-host.js';
+import { WALL_X, flatMap, flatPorts, frameAt, player, run, runAll, twoFloors } from './support/flat-host.js';
 
 // The wall (x = 320, y from -200 to 200) with the graph cut at it. East of it T 1 sees the CT 9; west of it T 2
 // has the wall between itself and that enemy.
@@ -38,6 +38,47 @@ test('G6: a teammate that does not see an enemy never holds its exact place', ()
       for (const p of [s.task?.watch, s.task?.point]) assert.ok(!p || flat(p, exact) > 4, `seed ${seed}, tick ${tick}: the teammate's task holds the enemy's own place`);
     });
     assert.ok(held > 300, 'the team has a call of the enemy');
+  }
+});
+
+// A floor with no wall; the Ts spawn in the east, so a CT at rest looks east (yaw 0).
+const openFloor = (seed) => {
+  const brain = createBrain({ map: flatMap({ size: 120, spawns: [1500, -1500] }), ports: flatPorts({ half: -1 }), seed });
+  brain.join(1);
+  return brain;
+};
+
+test('G6: an enemy that stands still out of the picture of a player is no target', () => {
+  for (const [degrees, sees] of [[48, true], [60, false], [180, false]]) {
+    const place = [1000 * Math.cos((degrees * Math.PI) / 180), 1000 * Math.sin((degrees * Math.PI) / 180), 36];
+    for (let seed = 1; seed <= 6; seed++) {
+      const brain = openFloor(seed);
+      let target = false;
+      // The view holds at yaw 0: the test asks what the eye takes in there, not where the bot looks next.
+      for (let tick = 1; tick <= 300; tick++) {
+        brain.frame(frameAt(tick, [player(1, 'CT', [0, 0, 36], { own: true }), player(9, 'T', place)]));
+        brain.think(1);
+        target ||= Boolean(brain.bots.get(1).s.target);
+      }
+      assert.equal(target, sees, `seed ${seed}: ${degrees} degrees`);
+    }
+  }
+});
+
+test('G6: a shot from behind turns the view, and its maker is a target once it is in the picture', () => {
+  for (let seed = 1; seed <= 6; seed++) {
+    const brain = openFloor(seed);
+    let yaw = 0;
+    let seen = null;
+    for (let tick = 1; tick <= 300 && !seen; tick++) {
+      const events = tick === 50 ? [{ type: 'shot', player: 9, weapon: 'ak47', silenced: false }] : [];
+      brain.frame(frameAt(tick, [player(1, 'CT', [0, 0, 36], { own: true, yaw }), player(9, 'T', [-1000, 0, 36])], { events }));
+      const cmd = brain.think(1);
+      if (brain.bots.get(1).s.target) seen = { after: tick - 50, off: Math.abs(turn(180 - yaw)) };
+      yaw = cmd.yaw;
+    }
+    assert.ok(seen && seen.after > 0 && seen.after < 100, `seed ${seed}: a target ${seen?.after} ticks after the shot`);
+    assert.ok(seen.off <= 53, `seed ${seed}: the target was ${seen.off} degrees off the view`);
   }
 });
 

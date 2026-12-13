@@ -5,7 +5,7 @@
 
 import { createBrain } from '../../src/brain.js';
 import { isGrenade, maxSpeedOf } from '../../src/weapons.js';
-import { mapOf, restLevel } from '../csbih/adapter.js';
+import { mapOf, restLevel, sightOf } from '../csbih/adapter.js';
 import { commandLine, readDatagram } from './wire.js';
 
 // The smoke cloud (csbih-player grenade.js SMOKE_RADIUS) and its life from the burst (csbih-player grenades.js).
@@ -24,10 +24,11 @@ const inBox = (p, b) => p[0] >= b.mins[0] && p[0] <= b.maxs[0] && p[1] >= b.mins
  * commands ('' when no bot plays). `onRound(record)` hears the end of each round (service.js logs it).
  */
 export function goldsrcHost(core, level, { seed = 1, onRound = () => {} } = {}) {
-  const { HULL_POINT, HULL_STAND, HULL_DUCK, newTrace, traceBox } = core.hull;
+  const { HULL_STAND, HULL_DUCK, newTrace, traceBox } = core.hull;
   restLevel(level);
   const hulls = level.hulls;
   const tr = newTrace();
+  const sight = sightOf(core.hull, hulls, level.rules);
   const copyTrace = (out, all) => {
     const fraction = tr.startSolid ? 0 : tr.fraction;
     if (out) {
@@ -42,7 +43,7 @@ export function goldsrcHost(core, level, { seed = 1, onRound = () => {} } = {}) 
   };
   const ports = {
     traceLine(from, to, out) {
-      traceBox(hulls, HULL_POINT, from, to, tr);
+      sight(from, to, tr);
       return copyTrace(out, true);
     },
     traceHull(from, to, ducked, out) {

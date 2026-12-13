@@ -904,15 +904,15 @@ The measure of the two changes of the core is in `docs/measures/2026-11-13-death
 |----|------------------------|------|
 | 1 | The crosshair has one gap for all guns. The game has a base and a step for each gun. | check: client |
 | 2 | The fire of other players is silent over 1,000 units. No change of pitch from shot to shot. | check: client |
-| 3 | A player that runs always aims. The game plays the run of the full body after 4 s with no shot, and a flinch at a hit. | source: SetAnimation |
+| 3 | A player that runs always aims. The game plays the run of the full body after 4 s with no shot, and a flinch at a hit. **The flinch: done** 2026-12-12 in csbih-player. | source: SetAnimation |
 | 4 | The gun in the hand stays on the crosshair in a spray. In the game it sinks. | check: client |
-| 5 | The view at a death falls to the floor and rolls. CS goes to a camera that looks at the body. | source: Killed |
-| 6 | Blood shows at a hit on a vest or a helmet. No sparks at a wall, no smoke at the muzzle. | check: client |
+| 5 | The view at a death falls to the floor and rolls. CS goes to a camera that looks at the body. **Done** 2026-12-12 in csbih-player. | source: Killed |
+| 6 | Blood shows at a hit on a vest or a helmet. No sparks at a wall, no smoke at the muzzle. **The sparks: done** 2026-12-12 in csbih-player. | check: client |
 | 7 | A shell does not bounce and has no sound. No shell of a shotgun, none of other players. | check: client |
 | 8 | The bang of an HE is the page's sound. The game's is the engine's own for an explosion. | check: engine |
 | 9 | Steps are silent over 625 units. The game's carry 1,250. | check: client |
 | 10 | A window and a crate break with no pieces. | source: func_breakable |
-| 11 | The knife slashes in the freeze time. The first slash does 15; check 20. | source: wpn_knife |
+| 11 | The knife slashes in the freeze time. The first slash does 15; check 20. **Done** 2026-12-12 in csbih-player. | source: wpn_knife |
 | 12 | A dead body is not tilted by a third of the view's pitch. The gun of a dead player leaves at the death, not 0.1 s on. | source: Killed |
 | 13 | No punch of the view at a landing. `cl_bob` is 0 by default. | check: client |
 | 14 | The sparks of a burst do not fly. No light as the engine makes it. | check: engine |

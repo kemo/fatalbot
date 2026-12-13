@@ -9,7 +9,7 @@ import { findPath, nearestNode, nodePoint, reaches, searchFree } from './nav.js'
 import { approachPoint } from './watch.js';
 import { placeAt, placesOf } from './places.js';
 import { pointKey } from './walk.js';
-import { choosePost, inBombSite, postSpots, siteMid, siteWays, spotsAbout, stageSpots, touches } from './sites.js';
+import { choosePost, inBombSite, nearestSite, postSpots, siteMid, siteWays, spotsAbout, stageSpots, touches } from './sites.js';
 import { lineupGoal } from './grenades.js';
 import { routeGaveUp, routeGoal, routeHere } from './route.js';
 
@@ -193,8 +193,9 @@ export function decide(c) {
       return contactTask(c) ?? { kind: 'hold', task: 'carry', point: null };
     }
     if (stage) return stage;
-    const at = site !== null ? siteSpot(c, site) : null;
-    return { kind: 'goto', task: 'carry', point: at ?? nearestSite(map, me.origin) };
+    if (site !== null) return { kind: 'goto', task: 'carry', point: siteSpot(c, site) ?? siteMid(map.bombSites[site]) };
+    const near = nearestSite(brain, me.origin);
+    return { kind: 'goto', task: 'carry', point: near >= 0 ? siteMid(map.bombSites[near]) : [...me.origin] };
   }
   if (bomb?.state === 'dropped' && me.team === 'T' && nearestMate(c.mates, bomb.point) === me && !beyondReach(c, bomb.point)) return { kind: 'goto', task: 'fetch', point: over(bomb.point) };
   if (route) return route;
@@ -260,15 +261,6 @@ function steppingHold(c, task, base, spots, look, { steady = false, ...extra } =
   return { kind: 'hold', task, point: stand.at, look: settled ? look : null, rest: there && !look, walk: settled && !there, ...extra };
 }
 
-function nearestSite(map, o) {
-  let best = null;
-  for (const site of map.bombSites) {
-    const m = siteMid(site);
-    if (!best || flat(m, o) < flat(best, o)) best = m;
-  }
-  return best ?? [...o];
-}
-
 /**
  * The post of a defender now: its own of the plan, or one at the site that the team rotates to. Null for an attacker
  * and for a map with no post.
@@ -281,10 +273,7 @@ function postOf(c) {
   // A bot that came into the round after its start (it took over for a player) has no post of the plan. It takes
   // one now, at the site nearer to it.
   if (!own && brain.map.bombSites.length) {
-    let site = 0;
-    brain.map.bombSites.forEach((b, k) => {
-      if (flat(siteMid(b), me.origin) < flat(siteMid(brain.map.bombSites[site]), me.origin)) site = k;
-    });
+    const site = nearestSite(brain, me.origin);
     own = choosePost(brain, site, team.takenBy('post', bot.id), random()) ?? { point: null, watch: null, site };
     plan.posts.set(bot.id, own);
     if (own.point) team.take('post', bot.id, own.point);
@@ -395,10 +384,10 @@ function retake(c, bomb) {
   if (bomb.defuser === null && (!bomb.point || flat(o, bomb.point) > SAVE_COMMITTED) && saves(c)) return saveGoal(c, bomb);
   if (!bomb.point) {
     // Not seen yet: to the site that the team knows, else the nearest one that nobody found empty.
-    const open = brain.map.bombSites.map((site, k) => ({ k, mid: siteMid(site) })).filter(({ k }) => !c.team.noBomb.has(k));
-    const pick = bomb.site !== null ? open.find((x) => x.k === bomb.site) : open.sort((a, b) => flat(a.mid, o) - flat(b.mid, o) || a.k - b.k)[0];
+    const open = (k) => !c.team.noBomb.has(k);
+    const pick = bomb.site === null ? nearestSite(brain, o, open) : open(bomb.site) ? bomb.site : -1;
     // To a floor inside the site: its middle can lie in a crate.
-    const at = pick ? siteSpot(c, pick.k) ?? pick.mid : null;
+    const at = pick >= 0 ? siteSpot(c, pick) ?? siteMid(brain.map.bombSites[pick]) : null;
     return at ? { kind: 'goto', task: 'search', point: at } : { kind: 'hold', point: null };
   }
   const toBomb = flat(o, bomb.point);

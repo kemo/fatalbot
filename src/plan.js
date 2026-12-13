@@ -12,7 +12,7 @@
 import { clamp, exp, flat } from './geometry.js';
 import { LADDER, canReach, nearestNode } from './nav.js';
 import { personWithBomb } from './senses.js';
-import { choosePost, siteMid, siteWays, stagePlaces } from './sites.js';
+import { choosePost, nearestSite, siteMid, siteWay, siteWays, stagePlaces } from './sites.js';
 
 // The sightings of the last seconds count for a rotation; an enemy counts for the site that it is this near.
 const ROTATE_SECONDS = 6;
@@ -173,10 +173,7 @@ export function planRound(brain, side, time) {
   if (mined) {
     // Each CT stands where a player of that setup stood; its site is the nearer one, for the rotation.
     for (const [id, point] of deal(bots, floorsOf(brain, 'CT', mined.points), at)) {
-      let site = 0;
-      sites.forEach((s, k) => {
-        if (flat(siteMid(s), point) < flat(siteMid(sites[site]), point)) site = k;
-      });
+      const site = nearestSite(brain, point);
       posts.set(id, { point: [point[0], point[1], point[2]], watch: null, yaw: point[3] ?? null, site });
       team.take('post', id, point);
     }
@@ -239,12 +236,8 @@ export function updatePlan(brain, time) {
   const counts = sites.map(() => 0);
   for (const sight of team.enemies.values()) {
     if (time - sight.time > ROTATE_SECONDS) continue;
-    let best = -1;
-    let bestD = SITE_NEAR;
-    sites.forEach((site, k) => {
-      const d = flat(siteMid(site), team.where(sight, time));
-      if (d < bestD) [best, bestD] = [k, d];
-    });
+    const at = team.where(sight, time);
+    const best = nearestSite(brain, at, (k, site) => flat(siteMid(site), at) < SITE_NEAR);
     if (best >= 0) counts[best]++;
   }
   const need = Math.max(ROTATE_MIN, Math.ceil(brain.census.T.alive * ROTATE_SHARE));
@@ -274,7 +267,7 @@ function lean(brain, plan, counts, time) {
   const siteOf = (p) => leans.get(p.id)?.site ?? plan.posts.get(p.id).site;
   const away = alive.filter((p) => siteOf(p) !== top);
   if (away.length < 2) return;
-  const mid = siteMid(sites[top]);
-  away.sort((a, b) => flat(a.origin, mid) - flat(b.origin, mid) || a.id - b.id);
+  const ways = new Map(away.map((p) => [p.id, siteWay(brain, top, p.origin)]));
+  away.sort((a, b) => ways.get(a.id) - ways.get(b.id) || a.id - b.id);
   leans.set(away[0].id, { site: top, at: time });
 }
