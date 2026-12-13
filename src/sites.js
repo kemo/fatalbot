@@ -76,16 +76,20 @@ export function siteWay(brain, k, point, node = nearestNode(brain.nav, point, 4,
   return flat(mid, point) + 2 * abs(mid[2] - point[2]);
 }
 
-/** The index of the bomb site with the shortest way to a point, of those that `open` takes; -1 with none. */
+/**
+ * The index of the bomb site with the shortest way to a point, of those that `open` takes; -1 with none. The level
+ * distance counts only when no such site has a way: a site off the graph would win by it over a way round a wall.
+ */
 export function nearestSite(brain, point, open = () => true) {
   const node = nearestNode(brain.nav, point, 4, 96);
+  const taken = brain.map.bombSites.flatMap((site, k) => (open(k, site) ? [k] : []));
+  const byWay = node < 0 ? [] : taken.filter((k) => (siteWays(brain, k)?.[node] ?? Infinity) < Infinity);
   let best = -1;
   let bestWay = Infinity;
-  brain.map.bombSites.forEach((site, k) => {
-    if (!open(k, site)) return;
+  for (const k of byWay.length ? byWay : taken) {
     const way = siteWay(brain, k, point, node);
     if (way < bestWay) [best, bestWay] = [k, way];
-  });
+  }
   return best;
 }
 

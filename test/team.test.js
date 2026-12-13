@@ -135,6 +135,14 @@ test('with one site over the other, the site of a point is the one of its floor'
   assert.equal(nearestSite(brain, [500, 40, RISE + 36], () => false), -1);
 });
 
+test('a site off the graph does not win by its level distance over a site with a way', () => {
+  // Site 0 on the floor in the west; site 1 lies east of the floor's edge, out of reach of every floor.
+  const sites = [{ mins: [-350, -50, 0], maxs: [-250, 50, 72] }, { mins: [560, -30, 0], maxs: [620, 30, 72] }];
+  const brain = createBrain({ map: flatMap({ sites, size: 24 }), ports: open(), seed: 11 });
+  assert.equal(nearestSite(brain, [340, 0, 36]), 0);
+  assert.equal(nearestSite(brain, [340, 0, 36], (k) => k === 1), 1, 'the level distance when no taken site has a way');
+});
+
 test('with one site over the other, the CTs rotate to the floor of the Ts that they see', () => {
   const brain = createBrain({ map: overMap(), ports: open(), seed: 11 });
   for (const id of [1, 2, 3, 4]) brain.join(id);
