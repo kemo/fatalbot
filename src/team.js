@@ -60,6 +60,7 @@ export class Team {
     this.enemiesLived = false;
     // The team's calls after a plant, by the players alive ("2v4" -> true: it gives the retake up; tactics.js).
     this.saves = new Map();
+    this.pickups = new Map();
     // The time of the first kill of the round that the feed showed, or null.
     this.firstKill = null;
   }
@@ -154,6 +155,7 @@ export class Team {
 
   /** A player of the team died: the places that it took are free for a teammate that chooses later. */
   free(id) {
+    this.pickups.delete(id);
     for (const map of this.taken.values()) map.delete(id);
   }
 }

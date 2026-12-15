@@ -4,7 +4,8 @@
 // where the bomb lies looks for it.
 
 import { abs, clamp, distance, exp, eyeOf, flat, hypot, toward } from './geometry.js';
-import { bombFor, carrierOf, nearestMate } from './senses.js';
+import { bombFor, carrierOf, nearestMate, seenDrops } from './senses.js';
+import { WEAPONS, isPrimary, isPistol } from './weapons.js';
 import { findPath, nearestNode, nodePoint, reaches, searchFree } from './nav.js';
 import { approachPoint } from './watch.js';
 import { placeAt, placesOf } from './places.js';
@@ -161,6 +162,42 @@ function freeGoal(c) {
   return s.free.point ? { kind: 'goto', task: 'free', point: s.free.point } : { kind: 'hold', task: 'free', point: null };
 }
 
+// Prefer a primary, then a rifle or sniper. Price breaks ties within a group.
+// Use the touch limits of csbih-player items.js with room for one more movement tick.
+function value(name) {
+  if (isPistol(name)) return WEAPONS[name].price;
+  if (!isPrimary(name)) return 0;
+  return (['rifle', 'sniper'].includes(WEAPONS[name].kind) ? 12000 : 6000) + WEAPONS[name].price;
+}
+
+function upgrade(c) {
+  const { me, s, own, time, frame, brain, team } = c;
+  const left = frame.restartAt - time;
+  const claims = team.pickups;
+  claims.delete(me.id);
+  const held = Object.keys(own.weapons);
+  let best = null;
+  for (const item of seenDrops(c)) {
+    const { name, point, id } = item;
+    const same = isPrimary(name) ? isPrimary : isPistol;
+    const swap = held.find(same);
+    if (value(name) <= value(swap) || [...claims.values()].includes(id)) continue;
+    const d = flat(me.origin, point);
+    // At a shared touch the engine can award the item to another player first.
+    if (swap && c.mates.some((m) => m.id !== me.id && m.alive && flat(m.origin, point) < 40)) continue;
+    const at = [point[0], point[1], point[2] + 34];
+    if (left < 0.25 + d / 200 || abs(me.origin[2] - at[2]) > 18) continue;
+    if (brain.ports.traceHull(me.origin, at, false) < 1 || !reaches(brain.nav, me.origin, at)) continue;
+    const score = value(name) - d;
+    if (!best || score > best.score) best = { id, score, swap, at, d };
+  }
+  s.pickup = best?.id;
+  if (!best) return null;
+  claims.set(me.id, best.id);
+  const near = best.d <= 28;
+  return { kind: 'goto', task: 'pickup', point: near ? null : best.at, swap: best.swap, near };
+}
+
 /** True when the round is decided for the bot's team and the bomb asks for nothing: no enemy is left alive, or the clock ran out. */
 function roundDone(c, bomb) {
   if (bomb?.state === 'planted') return false;
@@ -173,6 +210,7 @@ export function decide(c) {
   const { map } = brain;
   const bomb = bombFor(c);
   c.post = null;
+  if (me.team === 'CT' && !c.enemyCount && c.frame.restartAt != null) return upgrade(c) ?? freeGoal(c);
   if (roundDone(c, bomb)) return freeGoal(c);
   // A bot that plays on for a recorded player keeps that player's route while its own round is the recording's
   // (route.js). The bomb comes first, as for every bot.
@@ -398,12 +436,12 @@ function retake(c, bomb) {
   const toBomb = flat(o, bomb.point);
   const mine = bomb.defuser === me.id;
   const need = (own.kit ? DEFUSE_KIT : DEFUSE_BARE) + (mine ? -Infinity : (toBomb * PATH_STRETCH) / RUN_SPEED);
-  if (!mine && left < need) return { kind: 'goto', task: 'escape', point: fleeSpot(c, bomb) };
+  if (!alone && !mine && left < need) return { kind: 'goto', task: 'escape', point: fleeSpot(c, bomb) };
   if (bomb.defuser !== null && !mine && toBomb < GUARD * 2) {
     const at = guardSpot(c, bomb.point);
     return { kind: 'hold', task: 'guard', point: at, look: flat(at, o) < 32 ? { yaw: me.yaw, pitch: 0 } : null, rest: true };
   }
-  const near = distance(o, bomb.point) <= DEFUSE_NEAR;
+  const near = mine || distance(o, bomb.point) <= DEFUSE_NEAR;
   return { kind: 'defuse', point: near ? null : over(bomb.point), near, look: near ? toward(eyeOf(me), bomb.point) : null };
 }
 

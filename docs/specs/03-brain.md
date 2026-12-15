@@ -51,6 +51,11 @@ Ported from `bot.js look` and `hear`, with these rules made strict:
   with no such place for its guess, the view turns to the side of the hit.
 - **New:** a CT learns where the planted bomb lies by a look at it, by the beep within 1000 units, or by standing in
   a site that has none. The reference bot reads the bomb's place from the world.
+- When the last T dies with a plant, CTs run with the knife at once. Search till the plant is known.
+  Use takes priority in reach. The other CTs have free time once a teammate starts the defuse.
+  After the defuse with no enemy left, take a visible upgrade within 450 units on a clear walk if
+  there is time before restart. Prefer a primary, then rifles and sniper rifles. Use price within a group.
+  Reserve each item for one CT. Change an occupied slot only within touch range.
 - A T knows its team's bomb, as the radar shows it. Every player counts the bomb's seconds from the call.
   A T within 2,000 units hears a defuse start. After its reaction time it checks the bomb. The check ends when
   the bot sees the place empty, all CTs die, 10 s pass, or the plant ends. A silent stop gives no information.

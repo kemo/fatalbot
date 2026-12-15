@@ -15,6 +15,7 @@ export function fatalKind(core, level, { profile = {}, name = 'fatal', lineups =
     round(world, player, match) {
       if (match && !host.clock) {
         host.clock = () => match.clock();
+        host.restartAt = () => match.restartAt;
         host.over = () => match.result !== null;
         host.score = () => match.score;
       }
