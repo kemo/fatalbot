@@ -266,13 +266,20 @@ from the blast, the hunt, the ambush and the cover.
   (`watch.js restLook`), then at the long lines of the place. The reference bot takes the angles of the demos,
   which this brain does not read yet.
 
-## 6. The team (`plan.js`, `sites.js`, `team.js`)
+## 6. The team (`plan.js`, `roles.js`, `sites.js`, `team.js`)
 
 New. The reference bots have no team plan.
 
 - `sites.js` finds the ways into each bomb site and the posts that watch them from cover, from the graph and the
   level's lines of sight, once a map, when the brain is made (25 ms, and up to 270 ms on de_nuke, where the timing
   of the posts asks many floors).
+- Without a recorded formation, a player has a preference for going first. It comes from the aggression of
+  the profile plus a draw from -0.08 to 0.08. The draw uses the match seed and the player id. It stays the
+  same when the player joins again and does not use a draw of the hand. `debug(id)` gives the role and partner.
+- The CTs with the lowest preference hold the sites, one anchor at each site. Extra CTs are rotators.
+  One rotator per site can take a post 900 to 1400 units from the site, at least 900 from all other sites.
+  It must see a way in and get there in time. Its nearest teammate at a post must be 240 to 960 units away.
+  Without such a post the rotator takes a normal post.
 - Each CT takes a post of its site: first a way in that nobody watches, then a crossfire on one.
 - A post says whether a defender is there in time: half a second before the first attacker within 1000 units has
   a line to it, both from their spawns by the graph at 240 units a second. A CT that runs from its spawn takes a
@@ -285,6 +292,7 @@ New. The reference bots have no team plan.
 - The CTs rotate to a site when the team saw 60% of the living Ts near it within 6 s.
 - Before that, a part of the team goes: the first T that the team sees at a site
   brings the defenders of the other site over, the nearest first and one a second, and one of them stays.
+  A rotator can take the place of an anchor if its way is less than 240 units longer.
   They go back when no T was seen at that site for 20 s, or when the team sees an attack at another site
   (`plan.js lean`). The recorded CTs travel after the first death of a round; the bots held their posts
   (docs/measures/2026-11-12-night.md).
@@ -292,7 +300,8 @@ New. The reference bots have no team plan.
   killer, each living teammate within 1,200 units answers the death after its reaction time. The
   nearest free teammates within reach go for the trade: two Ts within 1,000 units, one CT within 700. Free is: a
   bot of this brain, not the bomb carrier, not under 35 of health, with no enemy in its own sight. They are chosen
-  once, at the death. A trader runs for the killer's place, and holds its angle once it has a line to that place.
+  once, at the death. A partner gets 240 units off its distance for this choice, after the test for reach.
+  A trader runs for the killer's place, and holds its angle once it has a line to that place.
   Every other teammate within reach turns to where the killer comes into sight and watches for 3 to 6 s: a CT
   with a post from its post. A bot under 35 of health takes cover from the killer's place. A death that the
   killer's own death avenged asks for nothing. Until a bot has taken the death in, the call of the killer starts
@@ -309,12 +318,18 @@ New. The reference bots have no team plan.
 - A CT that comes into a round after its start (the bot of a replay takes over for a player) takes a post at the
   site nearer to it.
 - The Ts take one site together, chosen at the round's start. Each T first waits on a way to that site, short of
-  the way in, at a place that no post of the site sees and that does not see the site (`sites.js stagePlaces`).
-  The plan draws the second at which the first T stands in the site, with a middle of 34 s and between 18 and
-  75 s, as the players' first T did. A T leaves its place when its way to the site takes as long as is left to
-  that second, and up to 2 s later: a team that leaves on one tick comes round a corner together and wins the
-  first fight too often. A site with no such place is run at once. The first kill of the round that the feed
-  shows ends the wait: each T goes 2 to 8 s after it.
+  the way in, out of sight of the site and its regular posts (`sites.js stagePlaces`). A site with no such
+  place is run at once. The plan draws the second for the first T in the site, with a middle of 34 s and
+  limits of 18 and 75 s. Each T allows for its travel time to the site.
+- With places to wait and no recorded formation, the Ts form pairs. The most eager players enter first.
+  The others support them. A bot with the bomb at the start takes a support role. A person can have a
+  support bot too. A spare T goes late (the lurker). The pairs prefer different ways in. The places are
+  at least 320 units apart when there is room. The support bot prefers a place behind its partner with
+  a clear line between them. On the way it walks when its partner runs just ahead within 160 units.
+  An urgent task, a fight or a clock under 30 s takes priority. A bot never waits for a missing partner.
+- At the planned time the first players add 0 to 0.5 s, support adds 1 to 2 s and the lurker adds 2 to 4 s.
+  After the first kill they can leave early, after 2 to 4 s, 2 to 8 s and 6 to 8 s respectively.
+  A lone T keeps the original places and times.
 - With the bomb on a person (a T that the brain does not drive) the plan follows that person: the site that they walk
   to becomes the plan's. "Walk to" is 500 units less of their way to it over five looks of a second, 300 more than to
   any other site, or a way of under 700. The places before the old site fall away, and each T goes in while the

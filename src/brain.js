@@ -16,6 +16,7 @@ import { duckTap, flinch, idleJump, jumpOut, sideStep } from './moves.js';
 import { decide, forgetGoal, tradersOf } from './tactics.js';
 import { buyList } from './buy.js';
 import { flashToAvoid, lineupThrow } from './grenades.js';
+import { giveRoom, initiative } from './roles.js';
 import { planRound, updatePlan } from './plan.js';
 import { steerRoute } from './route.js';
 import { siteWays, stagePlaces } from './sites.js';
@@ -126,6 +127,7 @@ export function createBrain({ map, ports, seed = 1 }) {
       // `hand`: the seconds of the bot's runs in this match, and those of them with the knife out (walk.js runHand). A
       // host whose bots leave and join again in a match gives the old one back.
       const bot = { id, index, side: null, skill: { ...DEFAULT_PROFILE, ...profile }, random: seeded(seed).fork(index + 1), s: newState(), c: null, route, routeRound: null, hand: hand ?? { run: RUN_BEFORE, knife: 0 } };
+      bot.initiative = initiative(brain, id, bot.skill);
       bot.c = { brain, bot, skill: bot.skill, random: bot.random, every: (seconds) => (brain.tick + index) % Math.max(1, Math.round(seconds / brain.now.dt)) === 0 };
       brain.bots.set(id, bot);
       return bot;
@@ -190,12 +192,14 @@ export function createBrain({ map, ports, seed = 1 }) {
     },
 
     /**
-     * What a bot is doing, for a tool or a log: {goal, point, target, stuckFor, path (its floors), escape, route
+     * What a bot is doing, for a tool or a log: {role, partner, goal, point, target, stuckFor, path (its floors), escape, route
      * (null with none, 'on', or why the bot left it)}.
      */
     debug(id) {
-      const s = brain.bots.get(id)?.s;
-      return s ? { route: brain.bots.get(id).route ? s.routeOff ?? 'on' : null, goal: s.lastGoal ?? null, point: s.lastPoint ?? null, target: s.target?.id ?? null, stuckFor: s.stuckFor ?? 0, path: s.path ? s.path.map((n) => n.point) : null, escape: s.escape ?? null } : null;
+      const bot = brain.bots.get(id);
+      const s = bot?.s;
+      const job = brain.teams[bot?.side]?.plan?.roles?.get(id);
+      return s ? { role: job?.role ?? null, partner: job?.partner ?? null, route: bot.route ? s.routeOff ?? 'on' : null, goal: s.lastGoal ?? null, point: s.lastPoint ?? null, target: s.target?.id ?? null, stuckFor: s.stuckFor ?? 0, path: s.path ? s.path.map((n) => n.point) : null, escape: s.escape ?? null } : null;
     },
   };
   // The places are cut once a map, not in a tick of a round. So are the posts of each site with their timing and
@@ -308,7 +312,7 @@ function command(c) {
   }
   if (!feet && goal.point) {
     walkTo(c, cmd, goal.point, !fighting && !goal.look && !heard);
-    if (goal.walk && !fighting) cmd.walk = true;
+    if (!fighting && (goal.walk || (!cmd.jump && giveRoom(c, goal)))) cmd.walk = true;
   }
   // On the route of its player: that player's steps, and the gun that it held (no C4 before the site).
   if (!feet && goal.kind === 'route') {

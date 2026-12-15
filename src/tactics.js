@@ -321,8 +321,13 @@ function stageGoal(c) {
     if (free) s.eta = eta;
   }
   // A team does not go in on one tick: each player a moment after the call, the first at once.
-  s.goLag ??= c.random(0, GO_LAG);
-  s.killLag ??= c.random(KILL_LAG[0], KILL_LAG[1]);
+  if (s.goLag === undefined) {
+    const job = plan.roles?.get(me.id);
+    const lead = job?.role === 'entry';
+    const late = job?.role === 'lurker';
+    s.goLag = lead ? c.random(0, 0.5) : late ? c.random(2, 4) : c.random(job ? 1 : 0, GO_LAG);
+    s.killLag = c.random(late ? 6 : KILL_LAG[0], lead ? 4 : KILL_LAG[1]);
+  }
   const fought = team.firstKill !== null && time >= team.firstKill + s.killLag;
   if (fought || withCarrier(c, plan) || time - s.liveAt >= plan.te - eta + s.goLag || frame.round.timeLeft < eta + CLOCK_MARGIN) {
     s.go = true;
@@ -619,7 +624,9 @@ export function tradersOf(brain, side, death) {
     const d = flat(p.origin, death.at);
     if (d <= TRADE_REACH[side]) near.push([d, p.id]);
   }
-  near.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  // A partner gets first choice when the difference is less than a second of travel.
+  const cost = ([d, id]) => d - (brain.teams[side].plan?.roles?.get(id)?.partner === death.victim ? RUN_SPEED : 0);
+  near.sort((a, b) => cost(a) - cost(b) || a[1] - b[1]);
   return near.slice(0, TRADERS[side]).map((x) => x[1]);
 }
 

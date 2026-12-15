@@ -1,0 +1,136 @@
+// The jobs of a team on a level with two ways round a wall.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createBrain } from '../src/brain.js';
+import { distance } from '../src/geometry.js';
+import { siteInfo } from '../src/sites.js';
+import { tradersOf } from '../src/tactics.js';
+import { flatMap, flatPorts, frameAt, player } from './support/flat-host.js';
+
+const ids = [1, 2, 3, 4, 5];
+const sites = [{ mins: [1200, -50, 0], maxs: [1300, 50, 72] }];
+const make = (bots = ids, plans = null) => {
+  const map = flatMap({ sites, size: 96, spawns: [-1200, 1400], wall: 600 });
+  const brain = createBrain({ map: { ...map, plans }, ports: flatPorts({ half: 600 }), seed: 4 });
+  for (const id of bots) brain.join(id, { profile: { walkShare: 0, jumpRate: 0 } });
+  return brain;
+};
+const ts = () => ids.map((id) => player(id, 'T', [-1200, id * 40, 36], { own: true }));
+
+test('two pairs take different ways, each with room for the second player, and one T comes late', () => {
+  const brain = make();
+  brain.frame(frameAt(1, ts()));
+  for (const id of ids) brain.think(id);
+  const { spots } = brain.teams.T.plan;
+  assert.equal(new Set(spots.values()).size, 5);
+  const leads = ids.filter((i) => brain.debug(i).role === 'entry');
+  assert.equal(leads.length, 2);
+  assert.ok(spots.get(leads[0])[1] * spots.get(leads[1])[1] < 0, 'one pair at each end of the wall');
+  for (const id of leads) {
+    const mate = brain.debug(id).partner;
+    assert.equal(brain.debug(mate).role, 'support');
+    assert.equal(brain.debug(mate).partner, id);
+    const gap = distance(spots.get(id), spots.get(mate));
+    assert.ok(gap >= 240 && gap < 400);
+    assert.ok(brain.bots.get(id).s.goLag < brain.bots.get(mate).s.goLag);
+  }
+  const last = ids.find((i) => brain.debug(i).role === 'lurker');
+  assert.equal(brain.debug(last).partner, null);
+  assert.ok(brain.bots.get(last).s.goLag >= 2);
+});
+
+test('preferences stay with a player across joins and rounds, but the carrier always gets support duty', () => {
+  const brain = make();
+  brain.frame(frameAt(1, ts()));
+  const first = brain.teams.T.plan.roles;
+  for (const id of ids) brain.leave(id);
+  for (const id of [...ids].reverse()) brain.join(id);
+  brain.frame(frameAt(2, ts(), { number: 2 }));
+  assert.deepEqual(brain.teams.T.plan.roles, first);
+  for (const carrier of ids) {
+    brain.frame(frameAt(10 + carrier, ts(), { number: 10 + carrier, bomb: { state: 'carried', carrier } }));
+    assert.equal(brain.debug(carrier).role, 'support');
+    assert.equal(brain.debug(brain.debug(carrier).partner).role, 'entry');
+  }
+});
+
+test('a support player walks behind a running person and never waits for them', () => {
+  const brain = make([1]);
+  const step = (tick, x, vx, alive = true, left = 100) => {
+    const person = player(8, 'T', [x, 0, 36], { velocity: [vx, 0, 0], alive });
+    const frame = frameAt(tick, [player(1, 'T', [-1200, 0, 36], { own: true }), person]);
+    frame.round.timeLeft = left;
+    brain.frame(frame);
+    return !!brain.think(1).walk;
+  };
+  assert.equal(step(1, -1120, 240), true);
+  assert.equal(brain.debug(1).partner, 8);
+  assert.equal(step(2, -1120, 0), false);
+  assert.equal(step(3, -1120, -240), false);
+  assert.equal(step(4, -880, 240), false);
+  assert.equal(step(5, -1120, 240, true, 10), false);
+  assert.equal(step(6, -1120, 240, false), false);
+});
+
+test('a partner has first choice for a close trade only with a call and within reach', () => {
+  const brain = make();
+  const players = ts();
+  brain.frame(frameAt(1, players));
+  const victim = ids.find((id) => brain.debug(id).role === 'entry');
+  const mate = brain.debug(victim).partner;
+  const death = { victim, at: [-1200, 0, 36], time: 1, point: null };
+  const second = players.find((p) => p.id === mate);
+  second.origin = [-1200, 220, 36];
+  brain.frame(frameAt(100, players));
+  assert.deepEqual(tradersOf(brain, 'T', death), []);
+  death.point = [-1000, 20, 36];
+  assert.equal(tradersOf(brain, 'T', death)[0], mate);
+  second.origin = [-1200, 1100, 36];
+  brain.frame(frameAt(101, players));
+  assert.ok(!tradersOf(brain, 'T', death).includes(mate));
+});
+
+test('one CT keeps the site, one takes a wider post within reach, and a dead CT takes no post', () => {
+  const brain = make([1, 2, 3]);
+  const cts = [1, 2, 3].map((id) => player(id, 'CT', [1400, id * 50, 36], { own: true, alive: id !== 3 }));
+  brain.frame(frameAt(1, cts));
+  const posts = brain.teams.CT.plan.posts;
+  assert.equal(posts.size, 2);
+  const anchor = [1, 2].find((id) => brain.debug(id).role === 'anchor');
+  const rotate = 3 - anchor;
+  assert.equal(brain.debug(rotate).role, 'rotator');
+  assert.ok(siteInfo(brain, 0).outer.some((p) => p.point === posts.get(rotate).point));
+  assert.ok(distance(posts.get(anchor).point, posts.get(rotate).point) <= 960);
+  brain.think(rotate);
+  assert.deepEqual(brain.debug(rotate).point, posts.get(rotate).point);
+});
+
+test('a recorded formation keeps its own places and timing', () => {
+  const points = [[-640, 0, 36, 90], [-640, 96, 36, 180]];
+  const brain = make([1, 2], { T: [{ points, site: 0, share: 1, won: 1, te: 50 }] });
+  brain.frame(frameAt(1, ts().slice(0, 2)));
+  assert.equal(brain.debug(1).role, null);
+  assert.equal(brain.teams.T.plan.te, 50);
+  assert.deepEqual(new Set(brain.teams.T.plan.spots.values()), new Set(points));
+});
+
+test('the more aggressive profile takes the lead, and rotates first when the two ways are close', () => {
+  const sites = [{ mins: [450, 350, 0], maxs: [550, 450, 72] }, { mins: [450, -450, 0], maxs: [550, -350, 72] }];
+  const brain = createBrain({ map: flatMap({ sites, size: 56, spawns: [-800, 600] }), ports: flatPorts({ half: -1 }) });
+  const attack = make([]);
+  for (const [id, aggression] of [[1, 0], [2, 0.3], [3, 0.6]]) {
+    brain.join(id, { profile: { aggression } });
+    attack.join(id, { profile: { aggression } });
+  }
+  attack.frame(frameAt(1, ts().slice(0, 3)));
+  assert.equal(attack.debug(3).role, 'entry');
+  const players = [[500, 350, 36], [500, -400, 36], [500, 450, 36]].map((p, i) => player(i + 1, 'CT', p, { own: true, yaw: 180 }));
+  for (let tick = 1; tick <= 200; tick++) {
+    brain.frame(frameAt(tick, [...players, player(9, 'T', [200, -400, 36])]));
+    for (const p of players) brain.think(p.id);
+  }
+  assert.equal(brain.debug(1).role, 'anchor');
+  assert.equal(brain.debug(3).role, 'rotator');
+  assert.equal(brain.teams.CT.plan.leans.get(3)?.site, 1);
+  assert.equal(brain.teams.CT.plan.leans.has(1), false);
+});

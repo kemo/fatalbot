@@ -27,10 +27,18 @@ const BOMB_LATER = 10;
 const near = (p, site) => Math.hypot(p[0] - site.mid[0], p[1] - site.mid[1]) < SITE_NEAR && Math.abs(p[2] - site.mid[2]) < SITE_HIGH;
 const share = (n, of) => (of ? n / of : NaN);
 
+// Only compare complete sides at the same second. A player on another floor can be far above a teammate.
+function spacing(lanes) {
+  const players = lanes.map((l) => l[OUT_AT / STEP]).filter(Boolean);
+  if (players.length !== 5) return [];
+  return players.map((p, i) => Math.min(...players.map((q, j) => i === j ? Infinity : Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]))));
+}
+
 /**
  * The shape of one round: {winner, seconds, buy, first: {side, t} (the first death; 'both' when two sides lost a
  * player in one step), plant: {t, T, CT (alive)}, site, te, entry and later: {T, CT (alive), tAtSite, ctAtSite},
  * ctOut (the share of the living CTs out of the sites at second OUT_AT; null for a round that ends before it),
+ * spacing (distance to the nearest teammate for each player of a complete side at OUT_AT),
  * ahead ('CT', 'T' or null: the side that was first AHEAD players ahead from second AHEAD_FROM on, before a plant,
  * with both sides alive), quiet and loud ({T, CT}: [steps, stands, small steps] of the living players of a side
  * from second OUT_AT to the first death, and from the first death to the plant), saved (after a plant that the Ts
@@ -87,7 +95,7 @@ export function shapeOf(zones, round) {
     tsAtBomb = [ts.filter((p) => Math.hypot(p[0] - round.plant.at[0], p[1] - round.plant.at[1]) < BOMB_NEAR).length, ts.length];
   }
   return {
-    winner: round.winner, seconds: round.seconds, buy: round.buy, first, ctOut, ahead, quiet, loud, saved, tsAtBomb,
+    winner: round.winner, seconds: round.seconds, buy: round.buy, first, ctOut, spacing: { T: spacing(round.T), CT: spacing(round.CT) }, ahead, quiet, loud, saved, tsAtBomb,
     plant: round.plant ? { t: round.plant.t, T: alive('T', at(round.plant.t)), CT: alive('CT', at(round.plant.t)) } : null,
     site, te, entry: seen ? count(at(te)) : null, later: seen ? count(at(te + LATER)) : null,
   };
@@ -144,6 +152,15 @@ export function shapeTable(shapes) {
     [`${BOMB_LATER} s after the plant: the living Ts within ${BOMB_NEAR} units of the bomb`, share(planted.reduce((n, r) => n + (r.tsAtBomb?.[0] ?? 0), 0), planted.reduce((n, r) => n + (r.tsAtBomb?.[1] ?? 0), 0)), '%'],
     [`At second ${OUT_AT}: the CTs further than ${OUT} units from every site`, mean(shapes.filter((r) => r.ctOut !== null && r.ctOut !== undefined).map((r) => r.ctOut)), '%'],
   );
+  for (const side of ['T', 'CT']) {
+    const gaps = shapes.flatMap((r) => r.spacing?.[side] ?? []);
+    const label = `At second ${OUT_AT}: ${side} with five alive`;
+    rows.push(
+      [`${label}, rounds`, gaps.length / 5, ''],
+      [`${label}, median distance to nearest teammate`, Math.round(middle(gaps)), ''],
+      [`${label}, teammate within 400 units`, share(gaps.filter((d) => d <= 400).length, gaps.length), '%'],
+    );
+  }
   return rows;
 }
 

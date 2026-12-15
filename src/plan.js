@@ -11,6 +11,7 @@
 
 import { clamp, exp, flat } from './geometry.js';
 import { LADDER, canReach, nearestNode } from './nav.js';
+import { attackRoles, pairPlaces } from './roles.js';
 import { personWithBomb } from './senses.js';
 import { choosePost, nearestSite, siteMid, siteWay, siteWays, stagePlaces } from './sites.js';
 
@@ -142,12 +143,12 @@ function deal(bots, places, at) {
   return out;
 }
 
-/** Makes the plan of `side` for the round that starts: {site, goAt, te, spots} for the Ts, {posts, rotate} for the CTs. */
+/** Makes the plan of `side` for the round that starts: {site, goAt, te, spots} for the Ts, {posts, rotate} for the CTs. Each can have roles. */
 export function planRound(brain, side, time) {
   const { map, nav, random } = brain;
   const sites = map.bombSites;
   if (!sites.length) return null;
-  const bots = [...brain.bots.values()].filter((b) => b.side === side);
+  const bots = [...brain.bots.values()].filter((b) => b.side === side && brain.census.byId.get(b.id)?.alive);
   const at = (bot) => brain.census.byId.get(bot.id)?.origin ?? null;
   if (side === 'T') {
     const mined = map.plans?.T?.length ? draw(map.plans.T, random) : null;
@@ -155,9 +156,10 @@ export function planRound(brain, side, time) {
     // Without a mined plan: the Ts wait on their ways to the site, out of the sight of its posts, and the first
     // of them is in the site at a second drawn as the players' first T was (docs/measures/2026-11-11-night.md).
     const te = mined ? mined.te : clamp(TE_MIDDLE * exp(random.gauss() * TE_SPREAD), TE_FIRST, TE_LAST);
-    const places = mined ? floorsOf(brain, 'T', mined.points) : stagePlaces(brain, site);
+    const places = mined ? floorsOf(brain, 'T', mined.points) : stagePlaces(brain, site, brain.census.T.alive < 2);
     if (!places.length) return { site, goAt: time, te: null, spots: null };
-    const spots = deal(bots, places, at);
+    const roles = !mined && brain.census.T.alive >= 2 ? attackRoles(brain, bots) : null;
+    const spots = roles ? pairPlaces(brain, site, roles, places) : deal(bots, places, at);
     // A formation with fewer places than the team has bots: the others wait at the place nearest them, so that
     // no T goes to the site alone.
     for (const bot of bots) {
@@ -165,7 +167,7 @@ export function planRound(brain, side, time) {
       if (spots.has(bot.id) || !o || !places.length) continue;
       spots.set(bot.id, places.reduce((a, b) => (flat(b, o) < flat(a, o) ? b : a)));
     }
-    return { site, goAt: time, te, spots };
+    return { site, goAt: time, te, spots, roles };
   }
   const team = brain.teams.CT;
   const posts = new Map();
@@ -179,19 +181,25 @@ export function planRound(brain, side, time) {
     }
   }
   // Without a setup (or for a bot that it gave no floor): the sites in turn, each at a post that no teammate holds.
+  const roles = new Map();
+  const order = !mined && bots.length > sites.length ? [...bots].sort((a, b) => a.initiative - b.initiative) : bots;
   const taken = sites.map(() => []);
   let i = 0;
-  for (const bot of bots) {
+  for (const bot of order) {
     if (posts.has(bot.id)) continue;
     const k = i++ % sites.length;
-    const post = choosePost(brain, k, taken[k], random(), true) ?? { point: null, watch: null, site: k };
+    const rotate = i > sites.length;
+    if (!mined) roles.set(bot.id, { role: rotate ? 'rotator' : 'anchor' });
+    // One rotator per site can play further out. Leave room for the defenders of the other site too.
+    const wide = !mined && rotate && i <= 2 * sites.length;
+    const post = choosePost(brain, k, wide ? taken.flat() : taken[k], random(), true, wide) ?? { point: null, watch: null, site: k };
     if (post.point) {
       taken[k].push(post.point);
       team.take('post', bot.id, post.point);
     }
     posts.set(bot.id, post);
   }
-  return { posts, rotate: null };
+  return { posts, rotate: null, roles };
 }
 
 /**
@@ -268,6 +276,8 @@ function lean(brain, plan, counts, time) {
   const away = alive.filter((p) => siteOf(p) !== top);
   if (away.length < 2) return;
   const ways = new Map(away.map((p) => [p.id, siteWay(brain, top, p.origin)]));
-  away.sort((a, b) => ways.get(a.id) - ways.get(b.id) || a.id - b.id);
+  // Keep an anchor at home when a rotator can get there within one second of it.
+  const cost = (p) => ways.get(p.id) + (plan.roles?.get(p.id)?.role === 'anchor' ? 240 : 0);
+  away.sort((a, b) => cost(a) - cost(b) || a.id - b.id);
   leans.set(away[0].id, { site: top, at: time });
 }
