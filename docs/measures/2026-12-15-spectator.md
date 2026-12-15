@@ -16,6 +16,7 @@ outside a fight. The tests in test/spectator.test.js check the individual cases.
 | Start | 75.0% | 62.5% | 0.0% | 0.1% | 0.090 | 4.7% |
 | Incoming path | 70.8% | 77.1% | 0.2% | 0.1% | 0.083 | 4.3% |
 | Run and pickup | 66.7% | 77.1% | 0.2% | 0.1% | 0.086 | 4.2% |
+| Covered posts | 60.4% | 77.1% | 0.3% | 0.2% | 0.095 | 4.0% |
 
 ## Mark 6
 
@@ -30,3 +31,12 @@ at 2.81 s with the last T dead on the second tick. It holds use to the end. A vi
 96 units away stays on the floor in the old run. The CT takes it in the new run. The slot test
 checks a change, a lower value and a short deadline. G7 time on hidden players decreased
 slightly. Wins fell by two. This sample cannot show a gain in win rate.
+
+## Marks 2 and 5
+
+In the test of the lone player at 10 health, the rear and right rays at the final view
+reach 25 and 41 units. They reached 150 and 256 at the recorded stand. The test uses
+rounded start coordinates. The five players had one view point before. They now watch
+the plant and two entrances. Their assigned destinations stay at least 180 units apart
+in a 10 s test. This does not measure gaps during travel. Median G7 error at first sight
+fell from 8.8 to 7.4 degrees. There were three fewer wins, more stands and more wall time.

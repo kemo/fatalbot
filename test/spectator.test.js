@@ -70,3 +70,50 @@ test('a CT changes a full slot only at a visible upgrade with time left', { skip
     assert.equal(ct.guns.has('mp5'), !swap);
   }
 });
+
+function planted(origins, health, origin = [-1571, 2521, 0]) {
+  const { world, host, brain } = session();
+  world.bomb = { state: 'planted', origin, explodeAt: 35, plantedAt: 0, busy: null };
+  world.freezeUntil = 0;
+  const players = origins.map((origin, id) => {
+    const player = world.addPlayer({ id, team: 'T', origin, controller: host.controller(id) });
+    player.health = health;
+    return player;
+  });
+  host.heard([{ type: 'planted', at: world.bomb.origin }]);
+  world.step();
+  return { world, host, brain, players };
+}
+
+test('a lone wounded T keeps cover with a view of the plant', { skip }, () => {
+  const { world, brain, host } = planted([[-1570, 2530, 36]], 10, [-1570, 2530, 0]);
+  const post = brain.bots.get(0).s.post;
+  assert.equal(host.ports.traceLine([post.spot[0], post.spot[1], post.spot[2] + 17], [-1570, 2530, 8]), 1);
+  assert.ok(post.cover > 1);
+  for (let i = 0; i < 700; i++) {
+    world.step();
+    assert.deepEqual(brain.debug(0).point, post.spot);
+  }
+  const [x, y, z] = world.players.get(0).body.origin;
+  assert.ok(Math.hypot(x - post.spot[0], y - post.spot[1]) < 32);
+  const radians = world.players.get(0).yaw * Math.PI / 180;
+  const rays = [Math.PI, -Math.PI / 2, Math.PI / 2].map((turn) =>
+    192 * host.ports.traceLine([x, y, z + 17], [x + 192 * Math.cos(radians + turn), y + 192 * Math.sin(radians + turn), z + 17]));
+  assert.ok(rays[0] < 150 && Math.min(rays[1], rays[2]) < 150);
+});
+
+test('five Ts share the plant and both entrances and keep their steps apart', { skip }, () => {
+  const { world, brain, players } = planted([[-1571, 2521, 36], [-1617, 2722, 36], [-580, 2174, -92], [-1530, 2491, 36], [-509, 2110, -92]], 100);
+  for (let tick = 0; tick < 1000; tick++) {
+    if (tick % 25 === 0) {
+      const posts = players.map((p) => brain.bots.get(p.id).s.post);
+      const views = new Set(posts.map((p) => p.watch.join()));
+      assert.ok(views.has(world.bomb.origin.join()) && views.size >= 3);
+      const points = players.map((p) => brain.debug(p.id).point);
+      for (const [i, a] of points.entries()) for (const b of points.slice(i + 1)) {
+        assert.ok(Math.hypot(a[0] - b[0], a[1] - b[1]) >= 180, String(tick));
+      }
+    }
+    world.step();
+  }
+});

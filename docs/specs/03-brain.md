@@ -386,6 +386,10 @@ them to the brain as `map.plans` (spec 02). With them:
   after the plant step in the same way, with the view where the enemy comes into sight. A bot that waits plants
   its feet when a sign of that enemy is under 2 s old and within 700 units. The floors about a cover are out of the
   enemy's sight; the floors about a post after the plant see the bomb.
+- After a plant the Ts reserve views of the bomb and different ways in. Test the back and both sides
+  for nearby cover. Prefer posts at least 250 units apart. Reserve the next steps too, with 180 units
+  between steps. Keep the view of the plant and the assigned entrance. A lone T or a T with at most
+  30 health gives cover more weight and stays there between contacts.
 - Each place has its own stand: a T that waits for an enemy still has its waiting place of the plan.
 - **Free time** (`tactics.js freeGoal`): a round is the team's when no enemy is left alive after one lived, or
   when its clock ran out with no bomb down. Then a player runs to floors about it, with the knife out, and a run
