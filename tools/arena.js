@@ -5,7 +5,8 @@
 // `--stands n` gives the table of the stand spells (a living bot within 48 units for 6 s or more, with or without
 // a move key) by cause, and the n longest of them. tools/sum.js adds the `--json` files of several runs.
 // `--aim` prints the aim of each kind as tools/players.js measures the players: the crosshair error at the first
-// sight of the victim and the time to the first shot (gate G7).
+// sight of the victim and the time to the first shot (gate G7). It also counts steps out of cover and back
+// (hosts/csbih/peeks.js and docs/measures/2026-12-15-movement.md).
 // `--sum a.json,b.json` plays nothing: it prints the sum of the runs that wrote those files with `--json`, so the
 // maps of one measure can run as processes side by side.
 // Team A plays T then CT on each map and seed (`--sides both`), so a side's bias and a team's strength come apart.
