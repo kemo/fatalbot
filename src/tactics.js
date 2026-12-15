@@ -53,6 +53,8 @@ const FLEE_TRIES = 200;
 const ENTRY_DISTANCE = 550;
 const POST_NEAR = 300;
 const POST_FAR = 1200;
+// The 300 unit clearance of the original CT entry now applies to each approach.
+const ENTRY_ROOM = 300;
 const POST_EVERY = 2;
 const POST_TRIES = 80;
 const EYE = 17;
@@ -218,6 +220,12 @@ function roundDone(c, bomb) {
 
 /** What the bot does now. */
 export function decide(c) {
+  const goal = chooseGoal(c);
+  if (c.s.post && goal.task !== 'post') releasePost(c);
+  return goal;
+}
+
+function chooseGoal(c) {
   const { me, team, brain } = c;
   const { map } = brain;
   const bomb = bombFor(c);
@@ -500,7 +508,8 @@ function afterPlant(c, bomb) {
   if (!post.spots) {
     const at = [bomb.point[0], bomb.point[1], bomb.point[2] + 8];
     post.spots = post.hurt ? [] : spotsAbout(c.brain, spot, (p) =>
-      flat(p, bomb.point) >= POST_NEAR && ports.traceLine(eyeAt(p), at) >= 1 &&
+      flat(p, bomb.point) >= POST_NEAR && post.entries.every((e) => flat(p, e) >= ENTRY_ROOM) &&
+      ports.traceLine(eyeAt(p), at) >= 1 &&
       ports.traceLine(eyeAt(p), eyeAt(watch)) >= 1 && shelter(ports, p, watch) >= post.cover - 0.15);
   }
   let point = spot;
@@ -597,34 +606,42 @@ function postPlant(c, bomb) {
   const { nav, ports } = brain;
   const key = pointKey(bomb.point);
   const hurt = me.health <= 30 || c.mateCount === 1;
-  if (s.post?.key === key && s.post.hurt === hurt && time < s.post.until) return s.post;
+  // A vacant plant takes precedence over a cached entrance, including after a teammate leaves.
+  const watched = team.takenBy('watch', bot.id);
+  const guard = !watched.some((p) => flat(p, bomb.point) < 200);
+  if (s.post?.key === key && s.post.hurt === hurt && time < s.post.until &&
+      (!guard || flat(s.post.watch, bomb.point) < 200)) return s.post;
   const entry = ctEntry(c, bomb.point);
   const o = me.origin;
   const keep = s.post?.key === key ? s.post.spot : null;
   const taken = [...team.takenBy('post', bot.id), ...team.takenBy('shift', bot.id)];
-  const watched = team.takenBy('watch', bot.id);
   const site = bomb.site ?? nearestSite(brain, bomb.point);
-  const ways = site >= 0 ? siteInfo(brain, site).entries : [];
+  const ways = site >= 0 ? siteInfo(brain, site).retake : [];
   const targets = [bomb.point];
-  for (const p of [entry, ...ways]) if (p && targets.every((t) => flat(t, p) > 200)) targets.push(p);
-  const choices = targets.map((point, i) => ({
+  // Merge nearby views, but check clearance against every route.
+  const entries = entry ? [entry, ...ways] : ways;
+  for (const p of entries) if (targets.every((t) => flat(t, p) > 200)) targets.push(p);
+  const choices = (guard ? [bomb.point] : targets).map((point) => ({
     point,
-    // The first player watches the plant. With more players, cover each entrance before doubling up.
-    priority: (i === 0 && !watched.length ? 3 : point === entry ? 1 : 0) - 4 * watched.filter((p) => flat(p, point) < 200).length,
+    priority: (point === entry ? 1 : 0) - 4 * watched.filter((p) => flat(p, point) < 200).length,
   }));
   const plant = [bomb.point[0], bomb.point[1], bomb.point[2] + 8];
   let best = null;
   function rate(n) {
     const eye = eyeAt(n);
     if (ports.traceLine(eye, plant) < 1) return;
-    const room = taken.every((t) => flat(n, t) >= 250);
-    if (!room && best?.room) return;
-    const base = -abs(flat(n, bomb.point) - (POST_NEAR + POST_FAR) / 2) / 400 - flat(n, o) / (hurt ? 600 : 1600);
+    // Keep at least the spacing of a step. Then clear the approaches and prefer the full post spacing.
+    const gap = taken.reduce((d, t) => Math.min(d, flat(n, t)), Infinity);
+    const clearance = entries.reduce((d, e) => Math.min(d, flat(n, e)), ENTRY_ROOM);
+    const rank = (gap >= 180 ? 4 : 0) + (clearance >= ENTRY_ROOM ? 2 : 0) + (gap >= 250 ? 1 : 0);
+    if (best && rank < best.rank) return;
+    // If every floor is close to an entry, prefer the one further from it.
+    const base = -2 * (1 - clearance / ENTRY_ROOM) - abs(flat(n, bomb.point) - (POST_NEAR + POST_FAR) / 2) / 400 - flat(n, o) / (hurt ? 600 : 1600);
     for (const { point, priority } of choices) {
       if (point !== bomb.point && (flat(n, point) < 240 || ports.traceLine(eye, eyeAt(point)) < 1)) continue;
       const cover = shelter(ports, n, point);
       const score = base + priority + (hurt ? 3 : 1.2) * cover + (n === keep ? 0.5 : 0);
-      if (!best || (room && !best.room) || score > best.score) best = { spot: n, watch: point, score, cover, room };
+      if (!best || rank > best.rank || score > best.score) best = { spot: n, watch: point, score, cover, rank };
     }
   }
   if (keep) rate(keep);
@@ -638,11 +655,24 @@ function postPlant(c, bomb) {
     const n = nodePoint(nav, near[k]);
     if (reaches(nav, o, n)) rate(n);
   }
+  // A small area of cover can fall between samples. Check the gaps before settling for an exposed post.
+  if (step > 1 && (!best || best.rank < 6)) {
+    for (let k = 0; k < near.length; k++) {
+      if (k % step === 0) continue;
+      const n = nodePoint(nav, near[k]);
+      if (entries.some((e) => flat(n, e) < ENTRY_ROOM) || taken.some((t) => flat(n, t) < 180)) continue;
+      if (reaches(nav, o, n)) rate(n);
+      if (best?.rank >= 6) break;
+    }
+  }
   const { spot, watch, cover } = best ?? { spot: guardSpot(c, bomb.point), watch: bomb.point, cover: 0 };
   team.take('post', bot.id, spot);
   team.take('watch', bot.id, watch);
-  const spots = spot === keep && distance(s.post.watch, watch) < 1 && s.post.hurt === hurt ? s.post.spots : undefined;
-  s.post = { key, spot, watch, cover, hurt, spots, until: time + POST_EVERY };
+  // Recheck the nearby steps when the predicted route changes.
+  const unchanged = spot === keep && distance(s.post.watch, watch) < 1 && s.post.hurt === hurt &&
+    entries.length === s.post.entries.length && entries.every((p, i) => distance(p, s.post.entries[i]) < 1);
+  const spots = unchanged ? s.post.spots : undefined;
+  s.post = { key, spot, watch: [...watch], entries, cover, hurt, spots, until: time + POST_EVERY };
   return s.post;
 }
 
@@ -925,8 +955,13 @@ export function forgetGoal(c, goal = null) {
   s.shifts = null;
   s.task = null;
   s.seek = null;
-  s.post = null;
   s.flee = null;
+  releasePost(c);
+}
+
+function releasePost({ s, team, bot }) {
+  if (s.post) s.shifts?.delete(pointKey(s.post.spot));
+  s.post = null;
   team.take('post', bot.id, null);
   team.take('shift', bot.id, null);
   team.take('watch', bot.id, null);

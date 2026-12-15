@@ -3,6 +3,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { csbihMissing, loadCore, loadLevel } from '../hosts/csbih/load.js';
 import { csbihHost } from '../hosts/csbih/adapter.js';
+import { flat } from '../src/geometry.js';
+import { siteInfo } from '../src/sites.js';
 import { searchCount } from '../src/nav.js';
 import { noiseAim } from '../src/watch.js';
 
@@ -192,4 +194,50 @@ test('a CT keeps a visible item reserved through a jump and changes slots only o
   assert.ok(ct.guns.has('ak47'));
   world.step();
   assert.ok(!brain.teams.CT.pickups.has(1));
+});
+
+test('two Ts keep a plant watcher when they refresh their posts', { skip }, () => {
+  const { world, brain } = planted([[-1571, 2521, 36], [-1617, 2722, 36]], 100, [-1712, 2704, 0]);
+  for (let i = 0; i < 500; i++) {
+    const views = brain.teams.T.takenBy('watch');
+    assert.ok(views.some((p) => flat(p, world.bomb.origin) < 1), String(world.time));
+    world.step();
+  }
+});
+
+test('a T watching the plant leaves the CT approach clear', { skip }, () => {
+  const { world, brain } = planted([[-1571, 2521, 36], [-1617, 2722, 36]], 100, [-1648, 2704, 0]);
+  for (let i = 0; i < 500; i++) {
+    const guard = [...brain.bots.values()].find((bot) => flat(bot.s.post.watch, world.bomb.origin) < 1);
+    assert.ok(guard);
+    assert.ok(flat(guard.s.lastPoint, brain.teams.T.entry.point) >= 300, String(guard.s.lastPoint));
+    world.step();
+  }
+});
+
+test('post views use the CT routes, while the original site entries still start on the T side', { skip }, () => {
+  const { brain } = planted([[-1571, 2521, 36], [-1617, 2722, 36], [-580, 2174, -92]], 100);
+  const site = siteInfo(brain, brain.teams.T.bomb.site);
+  assert.ok(site.entries.some((p) => flat(p, [-1792, 2080]) < 1));
+  const views = brain.teams.T.takenBy('watch');
+  assert.ok(views.some((p) => flat(p, [-1760, 2048]) < 1));
+  assert.ok(views.every((p) => flat(p, [-1792, 2080]) > 1));
+});
+
+test('leaving a post releases the position, next step and view together', { skip }, () => {
+  for (const task of ['escape', 'stop-defuse', 'free']) {
+    const { world, brain, host } = planted([[-1571, 2521, 36], [-1617, 2722, 36]], 100);
+    const ct = world.addPlayer({ id: 9, team: 'CT', origin: [1300, 2600, 132] });
+    world.step();
+    const team = brain.teams.T;
+    const claims = () => ['post', 'shift', 'watch'].filter((k) => team.taken.get(k)?.has(0));
+    assert.equal(claims().length, 3);
+    if (task === 'escape') world.bomb.explodeAt = world.time + 10;
+    if (task === 'free') ct.alive = false;
+    if (task === 'stop-defuse') host.heard([{ type: 'defusing', player: 9 }]);
+    for (let i = 0; i < 100 && brain.debug(0).goal === 'post'; i++) world.step();
+    assert.equal(brain.debug(0).goal, task);
+    assert.deepEqual(claims(), []);
+    assert.equal(brain.bots.get(0).s.post, null);
+  }
 });

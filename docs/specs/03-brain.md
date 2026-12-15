@@ -393,7 +393,10 @@ them to the brain as `map.plans` (spec 02). With them:
   after the plant step in the same way, with the view where the enemy comes into sight. A bot that waits plants
   its feet when a sign of that enemy is under 2 s old and within 700 units. The floors about a cover are out of the
   enemy's sight; the floors about a post after the plant see the bomb.
-- After a plant the Ts reserve views of the bomb and different ways in. Test the back and both sides
+- After a plant, keep one T on the plant view at each refresh. The other Ts share routes from CT
+  spawn and the most recent CT call. Rate a position within 300 units of any approach lower for
+  every view. Keep the next step clear of these approaches. Release all three reservations when
+  the bot leaves the post. Test the back and both sides
   for nearby cover. Prefer posts at least 250 units apart. Reserve the next steps too, with 180 units
   between steps. Keep the view of the plant and the assigned entrance. A lone T or a T with at most
   30 health gives cover more weight and stays there between contacts.

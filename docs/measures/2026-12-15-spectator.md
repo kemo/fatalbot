@@ -76,3 +76,18 @@ The item test used to lose the reservation in the air. It now keeps it through l
 changes the occupied slot on the ground and releases the reservation. All 211 tests passed.
 Wins went from 37 to 38 of 48. Wall and stuck time stayed at 0.2% and 0.1%.
 Time per tick of ten bots went from 0.104 to 0.084 ms. A single win is within sampling noise.
+
+The post changes keep the plant assigned at 2.01 s in the two-player test. A second T takes
+the view when the first leaves. Escape, a defuse check and free time release all three claims.
+The test at B uses the routes from the CT spawn. The plant watcher's post moved from 163
+to 458 units from the predicted approach in the clearance test. If the level has no clear
+post with enough space, a position near an approach still takes a penalty.
+
+After 24fb300, the post changes kept 38 wins in 48 rounds on seeds 1 and 2. Wall time went
+from 0.2% to 0.1%, stuck time from 0.1% to 0.2% and plants from 75.0% to 72.9%.
+All 217 tests passed with the local levels.
+
+The same repeat with seeds 3 and 4 gives 96 rounds per build. Relative to 982c077, the
+review changes moved wins from 78 to 74, plants from 75.0% to 69.8% and stands of at least
+six seconds from 11.4% to 12.9%. Wall and stuck time each stayed at 0.1%. Time per tick
+of ten bots went from 0.106 to 0.086 ms. The sample does not establish a change in strength.
