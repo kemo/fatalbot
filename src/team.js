@@ -34,9 +34,9 @@ export class Team {
     // place -> [times] of the teammates who died there.
     this.deaths = new Map();
     // The deaths of the round as the team learned of them, the freshest last: [{id, victim, at, place, time, killer,
-    // point, drift, traders, avenged}]. `at` is where the teammate died. `point` and `drift` are one call of the
-    // place where its killer stood at that moment (null when the victim could not tell); read it with `where`.
-    // It does not follow the killer. `traders` are the teammates that go for the trade (tactics.js tradersOf).
+    // point, drift, traders, avenged}]. `at` is where the teammate died. `point` is the team's last estimate of
+    // the killer's place, or null without a recent call. Use `where` to let it age from the time of death.
+    // `traders` are the teammates that go for the trade (tactics.js tradersOf).
     this.fallen = [];
     // The bomb as the team knows it: {state, point, site, time}. `point` is null until a player saw or heard it;
     // `site` is the index of the bomb site, or null while the team does not know it.

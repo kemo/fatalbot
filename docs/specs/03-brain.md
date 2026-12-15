@@ -29,11 +29,16 @@ Ported from `bot.js look` and `hear`, with these rules made strict:
   clear line to the head or the chest, no smoke between, within the reach of its gun. A sound near it draws the eye
   to its maker at once inside that field. Out of it the sound turns the view after the bot's reaction, and gives no
   target (2026-12-12; before: 70 degrees, and a shot from behind up to 1400 units was seen in the same look).
+- With zoom, the angle from the centre must also fit in half the field of the current zoom level. This check
+  uses both yaw and pitch for an enemy and for a bomb on the floor.
+- Between looks the target moves at its last visible velocity. The kill feed can end the fight.
 - Seen is not noticed: an enemy at the edge of the view or far away takes longer, as in csbih-player.
 - **New:** an enemy that the bot cannot see or hear changes no command. The reference bot draws its gun for an
   enemy within 2000 units inside the view cone, through walls. Test: gate G6 in `test/brain.test.js`.
 - A hit whose shot the bot did not hear turns its eyes to the side of the hit, as the HUD shows it: the bearing
   with an error of 15 degrees, at a guessed 600 units. A grenade's hit tells no side.
+- A shot or reload gives a sound once, in the frame of the event. The bots in range estimate its place then.
+  A hit gives its direction once. Later silent movement cannot change either estimate.
 - A sound gives the place of its maker at most each 0.3 s (the step of a run), each time with a new error of 8% of
   the distance. Between two the bot keeps the last place: it does not track a runner through a wall.
 - **New (2026-12-02):** the height of a heard place has an error of 15% of the distance, and the place takes the
@@ -45,16 +50,17 @@ Ported from `bot.js look` and `hear`, with these rules made strict:
 - **New:** a CT learns where the planted bomb lies by a look at it, by the beep within 1000 units, or by standing in
   a site that has none. The reference bot reads the bomb's place from the world.
 - A T knows its team's bomb, as the radar shows it. Every player counts the bomb's seconds from the call.
+  A T within 2,000 units hears a defuse start. After its reaction time it checks the bomb. The check ends when
+  the bot sees the place empty, all CTs die, 10 s pass, or the plant ends. A silent stop gives no information.
 - **New (2026-12-02):** an enemy that a player sees goes to its team as a call (`senses.js callOut`, `team.js`): a
   rough place, as a voice or the radar gives it. The place is a floor of the graph, with a mean miss of 75 units
   for an enemy beside the caller and 150 units for a far one. A player that still sees the enemy says the place
   again at most once a second. The place that the team holds lies 30 units further off for each second of the
   call's age (`team.js where`). The exact place of an enemy stays with the bot that sees it.
 - The deaths and the places found empty go to the team at once.
-- **New (2026-12-02):** a kill of the feed gives the victim's team one record (`team.js fallen`): the place of
-  death, and one call of the place where the killer stood at that moment. The call is rough and ages as every
-  call does, and it does not follow the killer. A kill by a grenade tells no place of the thrower. Section 6 says
-  what the teammates do with it.
+- The kill feed names the killer. The victim's team keeps the place of death from the radar. For a trade it
+  uses a call of the killer less than 1 s old, with the error and age of that call. A death does not refresh
+  the call. Without a recent call, or for a grenade kill, the record has no place for a trade.
 
 ## 3. The hand (`aim.js`, `fight.js`)
 
@@ -277,13 +283,13 @@ New. The reference bots have no team plan.
 - A CT with a post holds it on a contact, and watches where the enemy comes into sight. The one CT that trades
   the death of a teammate leaves its post for the time of the trade.
 - The CTs rotate to a site when the team saw 60% of the living Ts near it within 6 s.
-- Before that, a part of the team goes: the first T that the team sees at a site (or the killer of a teammate
-  there) brings the defenders of the other site over, the nearest first and one a second, and one of them stays.
+- Before that, a part of the team goes: the first T that the team sees at a site
+  brings the defenders of the other site over, the nearest first and one a second, and one of them stays.
   They go back when no T was seen at that site for 20 s, or when the team sees an attack at another site
   (`plan.js lean`). The recorded CTs travel after the first death of a round; the bots held their posts
   (docs/measures/2026-11-12-night.md).
-- **New (2026-12-02): the death of a teammate** (`tactics.js deathToAnswer`, `tradersOf`). Each living teammate
-  within 1,200 units of the place of death answers it after its reaction time, over the task that it has. The
+- **New (2026-12-02): the death of a teammate** (`tactics.js deathToAnswer`, `tradersOf`). With a recent call of the
+  killer, each living teammate within 1,200 units answers the death after its reaction time. The
   nearest free teammates within reach go for the trade: two Ts within 1,000 units, one CT within 700. Free is: a
   bot of this brain, not the bomb carrier, not under 35 of health, with no enemy in its own sight. They are chosen
   once, at the death. A trader runs for the killer's place, and holds its angle once it has a line to that place.

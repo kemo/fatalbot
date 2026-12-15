@@ -3,7 +3,7 @@
 // The rules of sight and hearing are ported from csbih-player (bot.js look and hear, senses.js noiseOf): the view
 // field, the line to the head or the chest, the smoke, the time to notice, the earshot of each sound.
 
-import { RAD, abs, cos, eyeOf, hypot, max, min, sin, toward, turn } from './geometry.js';
+import { RAD, abs, cos, distance, eyeOf, flat, hypot, max, min, sin, toward, turn } from './geometry.js';
 import { ENGAGE, ENGAGE_DEFAULT, bestGun, isGrenade } from './weapons.js';
 import { placeAt } from './places.js';
 import { nearestNode, nodePoint } from './nav.js';
@@ -18,7 +18,6 @@ const SHOT_EARSHOT = 2000;
 const SILENCED_EARSHOT = 500;
 const SHOT_FRESH = 0.5;
 const RELOAD_EARSHOT = 500;
-const RELOAD_SECONDS = 1.5;
 const LADDER_EARSHOT = 900;
 const BOMB_EARSHOT = 900;
 // The C4 beeps: this near, a CT knows where it is without a look.
@@ -27,6 +26,10 @@ const BEEP_EARSHOT = 1000;
 const BOMB_SIGHT = 1500;
 // A T hears a defuse this far off (the official CS bot).
 export const DEFUSE_HEARD = 2000;
+// A defuse without a kit takes 10 s (csbih-player bomb.js). A T hears the start only.
+const DEFUSE_SECONDS = 10;
+// The field of view of each zoom level (csbih-player weapons.js ZOOM).
+const ZOOM = { awp: [40, 10], scout: [40, 15], g3sg1: [40, 15], sg550: [40, 15], aug: [55], sg552: [55] };
 // A CT this near the middle of a site that hears no beep knows that no bomb lies there.
 const SITE_CHECK = 400;
 
@@ -87,7 +90,7 @@ export function census(frame) {
 }
 
 /**
- * The sounds of a frame's events that every player in earshot hears, kept on the brain: who fired and who reloads.
+ * Give each bot the sounds of this frame in earshot. Keep each estimate on the bot.
  * Also the facts that the game tells a whole team: a kill (the feed), a plant (the call to everybody), the bomb to
  * the Ts (their radar).
  */
@@ -95,24 +98,40 @@ export function listen(brain, frame) {
   const { time } = frame;
   const { nav, map, teams } = brain;
   for (const e of frame.events) {
-    if (e.type === 'shot') brain.shots.set(e.player, { at: time, silenced: Boolean(e.silenced) });
-    else if (e.type === 'hurt') brain.hits.set(e.player, e.weapon ?? null);
-    else if (e.type === 'reload') brain.reloads.set(e.player, time);
+    if (e.type === 'shot' || e.type === 'reload') {
+      const source = brain.census.byId.get(e.player);
+      if (!source) continue;
+      const radius = e.type === 'reload' ? RELOAD_EARSHOT : e.silenced ? SILENCED_EARSHOT : SHOT_EARSHOT;
+      // A sound happens once. Each listener in range gets its own estimate in this frame.
+      for (const bot of brain.bots.values()) {
+        const me = brain.census.byId.get(bot.id);
+        if (!me?.alive || me.team === source.team) continue;
+        const d = distance(eyeOf(me), source.origin);
+        if (d <= radius) hear(bot, source, { kind: e.type, radius }, d);
+      }
+    } else if (e.type === 'defusing' && frame.bomb?.state === 'planted') {
+      for (const me of brain.census.T.players) {
+        const bot = brain.bots.get(me.id);
+        if (!me.alive || !bot || !frame.bomb.origin || flat(me.origin, frame.bomb.origin) >= DEFUSE_HEARD) continue;
+        bot.s.defuse = { reactAt: time + bot.skill.reaction * bot.random(0.7, 1.3), until: time + DEFUSE_SECONDS };
+      }
+    } else if (e.type === 'hurt') brain.hits.set(e.player, e.weapon ?? null);
     else if (e.type === 'kill') {
       const victim = brain.census.byId.get(e.victim);
       if (!victim) continue;
       const own = teams[victim.team];
       const other = teams[victim.team === 'T' ? 'CT' : 'T'];
       for (const team of [own, other]) if (team) team.firstKill ??= time;
-      // The team learns where the teammate died (the radar showed it), and the victim says where its killer stood
-      // at that moment: one call, which does not follow the killer. A grenade tells no place of its thrower.
+      // The feed names the killer. Only a recent sighting gives the team a place for a trade.
       const death = { victim: e.victim, at: [...victim.origin], place: placeAt(nav, map, victim.origin), time, killer: null, point: null, drift: [0, 0], traders: null, avenged: false };
       const killer = brain.census.byId.get(e.killer);
       if (own && killer && killer.alive && killer.team !== victim.team && !isGrenade(e.weapon)) {
-        const call = callOut(brain, own, killer, victim.origin, time);
         death.killer = killer.id;
-        death.point = [...call.point];
-        death.drift = [...call.drift];
+        if (own.calledLately(killer.id, time)) {
+          const call = own.enemies.get(killer.id);
+          death.point = own.where(call, time);
+          death.drift = [...call.drift];
+        }
       }
       own?.died(death.place, time, death);
       own?.free(e.victim);
@@ -125,12 +144,23 @@ export function listen(brain, frame) {
     } else if (e.type === 'dropped') teams.T.bomb = { state: 'dropped', point: [...e.at], site: null, time };
     else if (e.type === 'picked') teams.T.bomb = { state: 'carried', point: null, site: null, time };
   }
+  // The HUD gives a direction at the hit, even between looks. Keep that direction once.
+  for (const { id, s } of brain.bots.values()) {
+    const me = brain.census.byId.get(id);
+    const hurt = me?.own?.hurt;
+    if (!hurt || hurt.at === s.hitAt || time - hurt.at > frame.dt * 1.5) continue;
+    s.hitAt = hurt.at;
+    const source = brain.census.byId.get(hurt.by);
+    if (source && source.team !== me.team && !isGrenade(brain.hits.get(id))) {
+      s.hit = { at: hurt.at, id: source.id, yaw: toward(eyeOf(me), source.origin).yaw };
+    }
+  }
 }
 
 /**
  * A player at `from` calls the enemy `other` to its team: the place of the call is rough (CALL_ERROR), and it is a
  * floor of the graph where one is near. The team keeps no exact place of an enemy. The miss comes from the team's
- * own stream, so a call is the same whatever its caller drew for its own hand. Returns the call: {point, drift}.
+ * own stream, so a call is the same whatever its caller drew for its own hand.
  */
 function callOut(brain, team, other, from, time) {
   const { nav, map } = brain;
@@ -148,8 +178,7 @@ function callOut(brain, team, other, from, time) {
     else if (k === 0.25 || !nav) point = rough;
   }
   const drift = miss > 0 ? [off[0] / miss, off[1] / miss] : [0, 0];
-  team.call(other.id, point, placeAt(nav, map, o), time, drift);
-  return { point, drift };
+  team.call(other.id, point, placeAt(nav, map, point), time, drift);
 }
 
 /** The player that carries the bomb, as the radar of the Ts shows it to them, or null. */
@@ -166,24 +195,23 @@ export function siteOf(brain, point) {
   return inside >= 0 ? inside : nearestSite(brain, point);
 }
 
-/** The loudest sound that a player makes now: {radius, kind}, or null. */
+/** A step or the sound of a plant. The other sounds come from events in listen. */
 function noiseOf(c, other) {
-  const { time, brain, frame } = c;
   const v = other.velocity;
-  let radius = 0;
-  let kind = null;
-  const louder = (r, k) => {
-    if (r > radius) [radius, kind] = [r, k];
-  };
   const speed = hypot(v[0], v[1]);
-  if (other.onGround && !other.ducked && speed > STEP_SPEED) louder(STEP_EARSHOT * min(1, speed / FULL_RUN), 'step');
-  if (other.onLadder && abs(v[2]) > 50) louder(LADDER_EARSHOT, 'step');
-  const shot = brain.shots.get(other.id);
-  if (shot && time - shot.at < SHOT_FRESH) louder(shot.silenced ? SILENCED_EARSHOT : SHOT_EARSHOT, 'shot');
-  const reload = brain.reloads.get(other.id);
-  if (reload !== undefined && time - reload < RELOAD_SECONDS) louder(RELOAD_EARSHOT, 'reload');
-  if (frame.bomb && (frame.bomb.defuser === other.id || frame.bomb.arming === other.id)) louder(BOMB_EARSHOT, 'bomb');
-  return kind ? { radius, kind } : null;
+  let radius = 0;
+  if (other.onGround && !other.ducked && speed > STEP_SPEED) radius = STEP_EARSHOT * min(1, speed / FULL_RUN);
+  if (other.onLadder && abs(v[2]) > 50) radius = max(radius, LADDER_EARSHOT);
+  if (c.frame.bomb?.arming === other.id && radius < BOMB_EARSHOT) return { radius: BOMB_EARSHOT, kind: 'bomb' };
+  return radius ? { radius, kind: 'step' } : null;
+}
+
+/** Through a scope the picture is smaller. Check its height as well as its width. */
+function inView(c, dir) {
+  const yaw = abs(turn(dir.yaw - c.me.yaw));
+  if (yaw > c.skill.fov) return false;
+  const fov = ZOOM[c.me.weapon]?.[c.own.zoom - 1];
+  return !fov || hypot(yaw, dir.pitch - c.me.pitch) <= fov / 2;
 }
 
 /**
@@ -219,9 +247,13 @@ function noticeDelay(off, distance, drawn, random) {
 }
 
 /** An enemy within earshot: the nearest one holds the bot's attention (`s.noise`). */
-function hear(c, other, sound, distance) {
-  const { s, skill, time, random, brain } = c;
-  const { nav } = brain;
+function hear(bot, other, sound, distance) {
+  const { s, skill, random } = bot;
+  const { nav, now } = bot.c.brain;
+  const { time } = now;
+  if (sound.kind === 'shot' && distance <= skill.hearing * (sound.radius === SHOT_EARSHOT ? 4 : 1)) {
+    (s.shots ??= new Map()).set(other.id, time);
+  }
   s.alertAt = time;
   const n = s.noise;
   const live = n && time - n.at < NOISE_KEEP;
@@ -287,23 +319,25 @@ export function look(c) {
   visible.clear();
   let best = null;
   let bestD = Infinity;
+  const check = s.defuse && time >= s.defuse.reactAt && time < s.defuse.until && frame.bomb?.state === 'planted' ? frame.bomb.origin : null;
+  let occupied = false;
   for (const other of frame.players) {
     if (!other.alive || other.team === me.team || !brain.teams[other.team]) continue;
     const chest = [other.origin[0], other.origin[1], other.origin[2] + (other.ducked ? 4 : 10)];
     const dir = toward(eye, chest);
     const sound = noiseOf(c, other);
-    if (sound && dir.distance <= sound.radius) hear(c, other, sound, dir.distance);
+    if (sound && dir.distance <= sound.radius) hear(c.bot, other, sound, dir.distance);
     // A sound this near draws the eye: in the view field its maker is noticed at once. Out of it the sound turns the
     // view (s.noise, watch.js noiseAim) and gives no target: a player does not see what is behind them.
-    const shot = sound?.kind === 'shot';
-    const heard = sound && (sound.kind === 'step' || shot) && dir.distance <= skill.hearing * (shot && sound.radius === SHOT_EARSHOT ? 4 : 1);
-    if (abs(turn(dir.yaw - me.yaw)) > skill.fov) continue;
+    const heard = (sound?.kind === 'step' && dir.distance <= min(sound.radius, skill.hearing)) || time - (s.shots?.get(other.id) ?? -Infinity) < SHOT_FRESH;
+    if (!inView(c, dir)) continue;
     // Beyond the reach of its gun a player opens no fight, unless that enemy hit it a moment ago.
     const hitBy = own.hurt?.by === other.id && time - own.hurt.at < 3;
     if (dir.distance > reach && !hitBy) continue;
     if (!clear(eye, eyeOf(other)) && !clear(eye, chest)) continue;
     if (smoked(frame.smokes, eye, chest)) continue;
     visible.add(other.id);
+    if (check && distance(other.origin, check) <= 96) occupied = true;
     s.alertAt = time;
     // Seen is not noticed: an enemy near the crosshair at once, one at the edge of the view later.
     let seen = exposed.get(other.id);
@@ -322,14 +356,18 @@ export function look(c) {
   for (const id of exposed.keys()) if (!visible.has(id)) exposed.delete(id);
   ageNoise(c);
   // Hit by an enemy it does not see or hear: the eyes go to the side of the hit at once.
-  const hurt = own.hurt && time - own.hurt.at < 0.5 ? brain.census.byId.get(own.hurt.by) : null;
-  if (hurt && hurt.team !== me.team && !visible.has(hurt.id) && (s.noise?.id !== hurt.id || time - s.noise.at > 0.5)) {
+  const hit = s.hit;
+  s.hit = null;
+  if (hit && time - hit.at < 0.5 && !visible.has(hit.id) && (s.noise?.id !== hit.id || time - s.noise.at > 0.5)) {
     s.alertAt = time;
-    if (!isGrenade(brain.hits.get(me.id))) {
-      const yaw = (toward(eye, hurt.origin).yaw + random.gauss() * HIT_SIDE_ERROR) * RAD;
-      const point = [me.origin[0] + cos(yaw) * HIT_GUESS, me.origin[1] + sin(yaw) * HIT_GUESS, me.origin[2]];
-      s.noise = { id: hurt.id, at: time, distance: HIT_GUESS, point, kind: 'hit', reactAt: time + skill.reaction * 0.5, attends: true };
-    }
+    const yaw = (hit.yaw + random.gauss() * HIT_SIDE_ERROR) * RAD;
+    const point = [me.origin[0] + cos(yaw) * HIT_GUESS, me.origin[1] + sin(yaw) * HIT_GUESS, me.origin[2]];
+    s.noise = { id: hit.id, at: time, distance: HIT_GUESS, point, kind: 'hit', reactAt: time + skill.reaction * 0.5, attends: true };
+  }
+  // End a check when the bot sees an empty place at the bomb. The release of the use key makes no sound.
+  if (check && !occupied) {
+    const at = [check[0], check[1], check[2] + 18];
+    if (inView(c, toward(eye, at)) && clear(eye, at) && !smoked(frame.smokes, eye, at)) s.defuse = null;
   }
   if (me.team === 'CT') bombLook(c, eye, clear);
   if (!best) {
@@ -349,12 +387,12 @@ export function look(c) {
 
 /** A CT learns of the bomb by its eyes and ears: where it lies, or that a site holds none. */
 function bombLook(c, eye, clear) {
-  const { me, skill, frame, team, time, brain } = c;
+  const { me, frame, team, time, brain } = c;
   const bomb = frame.bomb;
   if (!bomb || (bomb.state !== 'planted' && bomb.state !== 'dropped')) return;
   if (team.bomb?.state === bomb.state && team.bomb.point) return;
   const to = toward(eye, bomb.origin);
-  const sees = to.distance < BOMB_SIGHT && abs(turn(to.yaw - me.yaw)) <= skill.fov && clear(eye, [bomb.origin[0], bomb.origin[1], bomb.origin[2] + 4]);
+  const sees = to.distance < BOMB_SIGHT && inView(c, to) && clear(eye, [bomb.origin[0], bomb.origin[1], bomb.origin[2] + 4]);
   const hears = bomb.state === 'planted' && to.distance < BEEP_EARSHOT;
   if (sees || hears) {
     team.bomb = { state: bomb.state, point: [...bomb.origin], site: bomb.state === 'planted' ? siteOf(brain, bomb.origin) : null, time };
@@ -371,29 +409,18 @@ function bombLook(c, eye, clear) {
   if (open.length === 1) team.bomb.site = open[0];
 }
 
-/**
- * Each tick: the target of the fight follows the enemy while the last look saw it, and ends with its death (the
- * kill feed shows it to every player).
- */
+/** Between looks, use only the last velocity in sight. The feed tells when the target dies. */
 export function track(c) {
   const { s, time, brain } = c;
   if (!s.target) return;
-  const p = brain.census.byId.get(s.target.id);
-  if (!p || !p.alive) {
+  if (!brain.census.byId.get(s.target.id)?.alive) {
     s.target = null;
     s.lastSeen = null;
     return;
   }
-  if (time - s.seenAt > c.lookEvery * 1.5) return;
-  const t = s.target;
-  t.origin[0] = p.origin[0];
-  t.origin[1] = p.origin[1];
-  t.origin[2] = p.origin[2];
-  t.velocity[0] = p.velocity[0];
-  t.velocity[1] = p.velocity[1];
-  t.velocity[2] = p.velocity[2];
-  t.eye = p.eye;
-  t.ducked = p.ducked;
+  const age = time - s.seenAt;
+  if (!s.lastSeen || age <= 0 || age > c.lookEvery * 1.5) return;
+  for (let k = 0; k < 3; k++) s.target.origin[k] = s.lastSeen[k] + s.target.velocity[k] * age;
 }
 
 /**
@@ -407,10 +434,11 @@ export function bombFor(c) {
   if (!bomb) return null;
   if (me.team === 'T') {
     if (bomb.state !== 'carried' && bomb.state !== 'dropped' && bomb.state !== 'planted') return null;
-    const near = bomb.origin ? hypot(bomb.origin[0] - me.origin[0], bomb.origin[1] - me.origin[1]) : Infinity;
+    const check = c.s.defuse;
+    const defuseHeard = Boolean(check && bomb.state === 'planted' && c.enemyCount && c.time >= check.reactAt && c.time < check.until);
     return {
       state: bomb.state, point: bomb.origin, site: bomb.state === 'planted' ? team.bomb?.site ?? null : null, mine: bomb.carrier === me.id,
-      carrier: bomb.carrier, explodeAt: bomb.explodeAt ?? null, defuser: null, defuseHeard: bomb.defuser !== null && bomb.defuser !== undefined && near < DEFUSE_HEARD,
+      carrier: bomb.carrier, explodeAt: bomb.explodeAt ?? null, defuser: null, defuseHeard,
     };
   }
   const known = team.bomb;
