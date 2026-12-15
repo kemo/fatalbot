@@ -67,6 +67,8 @@ Players are never in a trace: the level and its solid brush models only.
 | Field | Meaning | csbih | goldsrc |
 |-------|---------|-------|---------|
 | `time`, `dt` | The clock of the match and the step | `world.time`, `world.tickSeconds` | `gpGlobals->time`, `gpGlobals->frametime` |
+| `restartAt` (optional) | Next round time after a defuse | Match restart or the default 5 s after the defuse | Server round restart time |
+| `drops` (optional) | Items at rest after a defuse, by id, name and point. Only the senses check them. | Landed guns in `world.items` | Weapon box entity index, model and origin |
 | `round.number` | Counts the rounds; a change starts a new round in the brain | `match.number` | the `HLTV` or `RoundTime` message at a round start, counted |
 | `round.phase` | `freeze`, `live` or `over` | `world.freezeUntil`, `match.result` | `mp_freezetime` from the round start; the `SendAudio` round end calls |
 | `round.timeLeft` | Seconds on the round clock | `match.clock()` | the `RoundTime` message and the time since it |

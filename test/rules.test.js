@@ -36,10 +36,10 @@ test('the trigonometry of the brain goes through geometry.js', () => {
 test('only the senses read the players and the bomb of a frame', () => {
   for (const { name, text } of files) {
     if (name === 'senses.js' || name === 'contract.js') continue;
-    assert.doesNotMatch(code(text), /frame\.(players|bomb|smokes|events)\b/, `${name} reads the frame's raw state`);
+    assert.doesNotMatch(code(text), /frame\.(players|bomb|smokes|events|drops)\b/, `${name} reads the frame's raw state`);
     // The same state by another way: the frame that the brain keeps (brain.now), and a frame taken apart.
-    assert.doesNotMatch(code(text), /\bnow\.(players|bomb|smokes|events)\b/, `${name} reads the kept frame's raw state`);
-    assert.doesNotMatch(code(text), /\{[^}]*\b(players|bomb|smokes|events)\b[^}]*\}\s*=\s*[\w.]*\b(frame|now)\b/, `${name} takes the raw state out of a frame`);
+    assert.doesNotMatch(code(text), /\bnow\.(players|bomb|smokes|events|drops)\b/, `${name} reads the kept frame's raw state`);
+    assert.doesNotMatch(code(text), /\{[^}]*\b(players|bomb|smokes|events|drops)\b[^}]*\}\s*=\s*[\w.]*\b(frame|now)\b/, `${name} takes the raw state out of a frame`);
   }
 });
 

@@ -132,6 +132,7 @@ export function csbihHost(core, world, level, { seed = 1, lineups = [], plans = 
   // True when a frame took the events of the last step.
   let took = false;
 
+  let defusedAt = null;
   const host = {
     brain,
     ports,
@@ -155,6 +156,13 @@ export function csbihHost(core, world, level, { seed = 1, lineups = [], plans = 
         });
       }
       const b = world.bomb;
+      // With no match clock use the five seconds of match.js MATCH_DEFAULTS.
+      if (b?.state === 'defused') defusedAt ??= time;
+      else defusedAt = null;
+      const restartAt = defusedAt === null ? null : host.restartAt?.() ?? defusedAt + 5;
+      const drops = restartAt === null ? [] : (world.items ?? [])
+        .filter((i) => i.gun && !i.taken && time >= (i.landAt ?? 0))
+        .map((i) => ({ id: i.id, name: i.key, point: i.pos }));
       const smokes = [];
       for (const g of world.grenades) if (g.kind === 'smoke' && g.burst !== null && !g.done) smokes.push({ origin: g.cloud ?? g.pos, radius: SMOKE_RADIUS });
       const events = pending;
@@ -165,7 +173,7 @@ export function csbihHost(core, world, level, { seed = 1, lineups = [], plans = 
         time,
         dt: world.tickSeconds,
         round: { number: host.round, phase: time < world.freezeUntil ? 'freeze' : left <= 0 || host.over?.() ? 'over' : 'live', timeLeft: Math.max(0, left), c4Timer: world.c4Timer ?? core.bomb.C4_SECONDS, knives: Boolean(world.knifeRound), score: scoreNow() },
-        players,
+        players, drops, restartAt,
         bomb: b ? {
           state: b.state, carrier: b.carrier ?? null, origin: b.origin ?? null, explodeAt: b.explodeAt ?? null,
           defuser: b.busy?.kind === 'defuse' ? b.busy.player : null, arming: b.busy?.kind === 'arm' ? b.busy.player : null,

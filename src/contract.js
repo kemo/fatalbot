@@ -66,6 +66,8 @@
  * @property {{number: number, phase: 'freeze'|'live'|'over', timeLeft: number, c4Timer: number, knives: boolean, score?: ({T: number, CT: number}|null)}} round
  *   `score`: the rounds that each side won, as the scoreboard shows them; null or absent when the host has none.
  * @property {Player[]} players
+ * @property {number|null} [restartAt] World time of the next round after a defuse.
+ * @property {{id: number, name: string, point: Vec3}[]} [drops] Items at rest after a defuse.
  * @property {{state: 'carried'|'dropped'|'planted'|'defused'|'exploded', carrier: (number|string|null), origin: (Vec3|null), explodeAt: (number|null), defuser: (number|string|null), arming: (number|string|null)}|null} bomb
  *   `defuser` and `arming` name the player who defuses or arms the bomb now.
  * @property {{origin: Vec3, radius: number}[]} smokes The smoke clouds that stand now.
@@ -143,6 +145,8 @@ export function checkFrame(frame) {
   const bad = [];
   if (!num(frame?.time)) bad.push('frame.time');
   if (!num(frame?.dt) || frame.dt <= 0) bad.push('frame.dt');
+  if (frame?.restartAt != null && !num(frame.restartAt)) bad.push('frame.restartAt');
+  if (frame?.drops !== undefined && (!Array.isArray(frame.drops) || !frame.drops.every((d) => num(d?.id) && typeof d.name === 'string' && vec(d.point)))) bad.push('frame.drops');
   const r = frame?.round;
   if (!r || !num(r.number) || !PHASES.includes(r.phase) || !num(r.timeLeft) || !num(r.c4Timer) || !bool(r.knives)) bad.push('frame.round');
   else if (r.score !== undefined && r.score !== null && !(num(r.score.T) && num(r.score.CT))) bad.push('frame.round.score');
