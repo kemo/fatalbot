@@ -17,6 +17,7 @@ outside a fight. The tests in test/spectator.test.js check the individual cases.
 | Incoming path | 70.8% | 77.1% | 0.2% | 0.1% | 0.083 | 4.3% |
 | Run and pickup | 66.7% | 77.1% | 0.2% | 0.1% | 0.086 | 4.2% |
 | Covered posts | 60.4% | 77.1% | 0.3% | 0.2% | 0.095 | 4.0% |
+| Shared walk | 77.1% | 75.0% | 0.2% | 0.1% | 0.104 | 4.0% |
 
 ## Mark 6
 
@@ -40,3 +41,26 @@ rounded start coordinates. The five players had one view point before. They now 
 the plant and two entrances. Their assigned destinations stay at least 180 units apart
 in a 10 s test. This does not measure gaps during travel. Median G7 error at first sight
 fell from 8.8 to 7.4 degrees. There were three fewer wins, more stands and more wall time.
+
+## Mark 4
+
+In the first 0.35 s of the test on the B ramp, the three followers used up to 60 units
+across the path. The same test on d6f9e16 gave 17 units. This excludes the leader who
+started to turn. All four passed the bend. The test of a path with no floor at either
+side checks that the follower waits for a gap and resumes. Stuck time fell from 0.2%
+to 0.1% in the arena.
+
+## Repeat with two more seeds
+
+At the start and with all changes, repeat the arena command for seeds 3 and 4.
+Save each run with `--json` and combine each pair with
+`node tools/arena.js --sum seeds12.json,seeds34.json --stands 2`.
+
+| 96 rounds per version | Wins | Plants | Wall | Stuck | Stand | ms per 10 bots |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Start | 66 | 67.7% | 0.1% | 0.2% | 6.8% | 0.087 |
+| All changes | 78 | 75.0% | 0.1% | 0.1% | 11.4% | 0.106 |
+
+The win share increased in this sample. The plant rate moved away from the G4 target.
+Most of the extra stand time came from posts. Time in stands of at least 6 seconds
+at a post rose from 2.8% to 7.1% of time alive. Watch for long holds in more games.

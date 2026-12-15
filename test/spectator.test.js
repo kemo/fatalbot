@@ -117,3 +117,30 @@ test('five Ts share the plant and both entrances and keep their steps apart', { 
     world.step();
   }
 });
+
+test('a group on the B ramp spreads before the bend and keeps moving', { skip }, () => {
+  const { world, host, brain } = session();
+  const starts = [[-1275, 2202, 36], [-1222, 2208, 36], [-1176, 2209, 36], [-1135, 2209, 30]];
+  const points = [[-1977, 1545, 68], [-2080, 2112, 36], [-2115, 2852, 68], [-2091, 2095, 36]];
+  const group = starts.map((origin, id) => {
+    const p = world.addPlayer({ id, team: 'T', origin, controller: host.controller(id), weapon: 'ak47', yaw: -174 });
+    p.body.velocity = [-221, 0, 0];
+    p.body.onGround = true;
+    return p;
+  });
+  world.addPlayer({ id: 9, team: 'CT', origin: [1200, 2600, 132] });
+  world.freezeUntil = 0;
+  world.bomb = { state: 'dropped', origin: [-1977, 1545, 32], busy: null };
+  brain.frame(host.frame());
+  for (const [i, point] of points.entries()) brain.bots.get(i).s.task = { kind: 'hunt', point, watch: point, until: 20 };
+  let width = 0;
+  for (let i = 0; i < 240; i++) {
+    world.step();
+    // The lead has already started the turn. Measure only the three followers.
+    const ys = group.slice(1).map((p) => p.body.origin[1]);
+    if (i < 35) width = Math.max(width, Math.max(...ys) - Math.min(...ys));
+    if (i === 10) assert.deepEqual(group.map((p) => p.controller.state.lastGoal), ['fetch', 'hunt', 'hunt', 'hunt']);
+  }
+  assert.ok(width >= 42, String(width));
+  assert.ok(group.every((p) => p.body.origin[0] < -1340));
+});

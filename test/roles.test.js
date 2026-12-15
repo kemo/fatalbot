@@ -134,3 +134,27 @@ test('the more aggressive profile takes the lead, and rotates first when the two
   assert.equal(brain.teams.CT.plan.leans.get(3)?.site, 1);
   assert.equal(brain.teams.CT.plan.leans.has(1), false);
 });
+
+test('a follower with no floor beside the path leaves a gap and resumes when the leader clears', () => {
+  const brain = createBrain({
+    map: flatMap({ size: 64, wall: 64 }),
+    ports: flatPorts({ half: 64, floor: (x, y) => Math.abs(y) < 24 }),
+  });
+  brain.join(1);
+  const step = (tick, x, speed) => {
+    const players = [
+      player(1, 'T', [128, 0, 36], { own: true }),
+      player(2, 'T', [x, 0, 36], { velocity: [speed, 0, 0] }),
+      player(3, 'CT', [800, 0, 36]),
+    ];
+    brain.frame(frameAt(tick, players));
+    const point = [768, 0, 36];
+    brain.bots.get(1).s.task = { kind: 'hunt', point, watch: point, until: 10 };
+    const cmd = brain.think(1);
+    return Math.hypot(cmd.forward, cmd.side);
+  };
+  for (let i = 1; i <= 3; i++) step(i, 180, 200);
+  assert.equal(step(4, 180, 200), 0);
+  assert.ok(step(5, 268, 200) > 0.9);
+  assert.ok(step(20, 180, 0) > 0.9);
+});

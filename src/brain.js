@@ -313,7 +313,8 @@ function command(c) {
     if (jumpOut(c)) cmd.jump = true;
   }
   if (!feet && goal.point) {
-    walkTo(c, cmd, goal.point, !fighting && !goal.look && !heard);
+    const share = !fighting && !rush && !pickup && !c.free && c.enemyCount > 0 && goal.task !== 'escape' && goal.kind !== 'defuse';
+    walkTo(c, cmd, goal.point, !fighting && !goal.look && !heard, share);
     if (!fighting && (goal.walk || (!cmd.jump && giveRoom(c, goal)))) cmd.walk = true;
   }
   // On the route of its player: that player's steps, and the gun that it held (no C4 before the site).

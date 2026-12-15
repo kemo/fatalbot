@@ -189,6 +189,11 @@ round a teammate, the jump of a stuck bot, the island of the graph.
   profile's `jumpRate` and less often over it.
 - **New:** where a bot comes no nearer to its point for 0.5 s, within 64 units of it, it stands. The point can lie
   between two floors, or a teammate can stand on it.
+- Near a bend with a hidden path or a blocked forward view, a follower within 160 units of a moving
+  teammate takes a separate line. Check the box, the floor and other players' steps. With no space,
+  leave a 96 unit gap while the leader moves. A stopped player uses the usual recovery below.
+  This applies across roles, including a hunt and a run to a dropped bomb. Exclude fights, jumps,
+  ladders, the defuse run and escape.
 - **New:** a bot that a standing teammate holds up for 0.4 s asks for the way (`team.way`, a call on the radio).
   The teammate steps 72 units aside where it has room and a floor under the step, else on ahead, and stays out of
   the way for 2.5 s (`makeWay`). Only a bot that waits makes way: a T at its place of the formation, a CT at its
