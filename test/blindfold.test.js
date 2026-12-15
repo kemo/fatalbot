@@ -1,6 +1,5 @@
 // Gate G6, the blindfold tests of what a bot knows of an enemy that it does not see (spec 01, section 4): the call
-// of a teammate, a sound, an enemy that comes back into sight, and the death of a teammate. Each of them failed
-// before the change of 2026-12-02 that it holds (docs/measures/2026-12-02-knowledge.md).
+// of a teammate, a sound, the field of view and the last sight of a player.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -164,39 +163,134 @@ test('G6: an enemy that comes back into sight is not shot in the look that sees 
 const DIED_AT = [WALL_X + 200, 100, 36];
 const KILLER = [WALL_X + 200, -150, 36];
 const MATES = { 2: [100, 0, 36], 3: [0, 300, 36], 4: [-300, -200, 36] };
-const kill = (seed, killerAt, seen = null) => {
+const kill = (seed, killerAt, sees = false) => {
   const brain = walled(seed, [1, 2, 3, 4]);
   const commands = runAll(brain, [2, 3, 4], 600, (tick) => [
-    player(1, 'T', DIED_AT, { own: true, alive: tick < 50 }),
+    player(1, 'T', DIED_AT, { own: true, yaw: sees ? -90 : 90, alive: tick < 50 }),
     ...Object.entries(MATES).map(([id, at]) => player(Number(id), 'T', at, { own: true, yaw: 180 })),
     player(9, 'CT', killerAt(tick)),
-  ], (tick) => (tick === 50 ? { events: [{ type: 'kill', killer: 9, victim: 1, weapon: 'm4a1' }] } : {}), seen ? (tick) => seen(brain, tick) : null);
+  ], (tick) => (tick === 50 ? { events: [{ type: 'kill', killer: 9, victim: 1, weapon: 'm4a1' }] } : {}), (tick) => {
+    if (tick === 45) brain.think(1);
+  });
   return { brain, commands };
 };
 
-test('G6: the death of a teammate gives no teammate the exact place of the killer', () => {
+test('G6: the feed gives the place of death but no place for an unseen killer', () => {
   for (let seed = 1; seed <= 6; seed++) {
-    let held = 0;
-    kill(seed, () => KILLER, (brain, tick) => {
-      const call = brain.teams.T.enemies.get(9);
-      if (tick < 50) return assert.equal(call, undefined, 'nobody saw the killer before');
-      held++;
-      assert.ok(flat(call.point, KILLER) > 4, `seed ${seed}: the team holds the killer's own place`);
-      for (const id of [2, 3, 4]) {
-        const { s } = brain.bots.get(id);
-        for (const p of [s.task?.watch, s.task?.point]) assert.ok(!p || flat(p, KILLER) > 4, `seed ${seed}: the task of T ${id} holds the killer's own place`);
-      }
-    });
-    assert.ok(held > 500);
+    const { brain, commands } = kill(seed, () => KILLER);
+    const death = brain.teams.T.fallen[0];
+    assert.deepEqual(death.at, DIED_AT);
+    assert.equal(death.killer, 9);
+    assert.equal(death.point, null);
+    assert.deepEqual(death.traders, []);
+    assert.equal(brain.teams.T.enemies.has(9), false);
+    const moved = kill(seed, () => [WALL_X + 300, -50, 36]);
+    assert.deepEqual(moved.commands, commands, `seed ${seed}: neither place was seen`);
   }
 });
 
-test('G6: what the killer does after the kill, unseen and unheard, changes no command of a teammate', () => {
+test('G6: a kill cannot update a recent call with the hidden position of the killer', () => {
   for (let seed = 1; seed <= 4; seed++) {
-    const stays = kill(seed, () => KILLER);
-    // The killer walks off to the east, in the shadow of the wall, at 100 units a second: no step sounds.
-    const goes = kill(seed, (tick) => [KILLER[0] + Math.min(300, Math.max(0, tick - 50)), KILLER[1], 36]);
+    const play = (y) => kill(seed, (tick) => tick <= 45 ? KILLER : [KILLER[0], y, 36], true);
+    const stays = play(KILLER[1]);
+    const goes = play(-50);
     assert.deepEqual(goes.commands, stays.commands, `seed ${seed}`);
-    assert.ok(stays.brain.teams.T.fallen[0].traders.length > 0, 'and the teammates acted on the death');
+    const team = stays.brain.teams.T;
+    const call = team.enemies.get(9);
+    assert.equal(call.time, 0.45);
+    assert.ok(flat(call.point, KILLER) > 4);
+    assert.deepEqual(team.fallen[0].point, team.where(call, 0.5));
+    assert.ok(team.fallen[0].traders.length > 0, 'the teammates acted on the call');
+  }
+});
+
+test('G6: a shot, reload or hit between looks does not follow a silent player', () => {
+  for (const type of ['shot', 'reload', 'hurt']) {
+    const play = (sign) => {
+      const brain = walled(5, [2]);
+      const commands = run(brain, 2, 180, (tick) => {
+        const me = mate();
+        if (type === 'hurt' && tick >= 12) me.own.hurt = { at: 0.12, by: 9 };
+        const y = sign * Math.min(100, Math.max(0, tick - 12));
+        return [me, player(9, 'CT', [520, y, 36])];
+      }, (tick) => ({ events: tick === 12 ? [{ type, player: type === 'hurt' ? 2 : 9, by: 9, weapon: 'usp' }] : [] }));
+      const noise = brain.bots.get(2).s.noise;
+      assert.equal(noise?.kind, type === 'hurt' ? 'hit' : type);
+      return { commands, noise };
+    };
+    assert.deepEqual(play(1), play(-1), type);
+  }
+});
+
+test('G6: the last sight gives the same commands for two silent paths behind a wall', () => {
+  const play = (side) => {
+    const brain = walled(4, [1]);
+    return run(brain, 1, 140, (tick) => [
+      player(1, 'T', [100, 0, 36], { own: true }),
+      player(9, 'CT', tick <= 100 ? [310, 0, 36] : [330, side * 90, 36]),
+    ]);
+  };
+  const commands = play(1);
+  assert.ok(commands.slice(0, 100).some((c) => c.attack));
+  assert.deepEqual(commands, play(-1));
+});
+
+test('G6: a scope limits what a bot can see to the side and above it', () => {
+  const sees = (zoom, at) => {
+    const brain = openFloor(4);
+    for (let tick = 1; tick <= 200; tick++) {
+      const me = player(1, 'CT', [0, 0, 36], { own: true, weapon: 'awp' });
+      me.own.zoom = zoom;
+      me.own.weapons = { awp: { clip: 10, reserve: 30 } };
+      brain.frame(frameAt(tick, [me, player(9, 'T', at)]));
+      brain.think(1);
+    }
+    return brain.debug(1).target;
+  };
+  for (const at of [[500, 120, 36], [500, 0, 156]]) {
+    assert.equal(sees(1, at), 9);
+    assert.equal(sees(2, at), null);
+  }
+  assert.equal(sees(2, [500, 0, 36]), 9);
+});
+
+test('G6: the sound of a defuse starts a check after a delay and a silent stop does not end it', () => {
+  const play = (release, showEmpty = false, ticks = 150) => {
+    const brain = walled(7, [2]);
+    const goals = [];
+    const at = [520, 0, 0];
+    const commands = runAll(brain, [2], ticks, (tick) => [
+      showEmpty && tick >= 110 ? player(2, 'T', [470, 0, 36], { own: true }) : mate(),
+      player(9, 'CT', showEmpty && tick >= 110 ? [100, 0, 36] : [520, 0, 36]),
+    ], (tick) => ({
+      bomb: { state: 'planted', origin: at, explodeAt: 35, defuser: tick >= 20 && tick < release ? 9 : null },
+      events: tick === 1 ? [{ type: 'planted', at }] : tick === 20 ? [{ type: 'defusing', player: 9 }] : [],
+    }), (tick) => { goals[tick] = brain.debug(2).goal; });
+    return { commands, goals };
+  };
+  const held = play(Infinity);
+  assert.deepEqual(held, play(60));
+  assert.ok(held.goals.indexOf('stop-defuse') > 20);
+  assert.equal(held.goals[150], 'stop-defuse');
+  assert.notEqual(play(60, true).goals[150], 'stop-defuse');
+  assert.notEqual(play(60, false, 1030).goals[1030], 'stop-defuse');
+});
+
+test('G6: a bot that comes into range late cannot hear an earlier sound', () => {
+  for (const type of ['shot', 'reload', 'defusing']) {
+    const play = (sound) => {
+      const brain = walled(12, [2]);
+      const at = [520, 0, 0];
+      const goals = [];
+      const commands = runAll(brain, [2], 130, (tick) => [
+        player(2, 'T', tick <= 12 ? [-1600, 0, 36] : [100, 0, 36], { own: true, yaw: 180 }),
+        player(9, 'CT', [520, 0, 36]),
+      ], (tick) => ({
+        bomb: type === 'defusing' ? { state: 'planted', origin: at, explodeAt: 35, defuser: sound && tick >= 12 ? 9 : null } : null,
+        events: sound && tick === 12 ? [{ type, player: 9 }] : [],
+      }), (tick) => { goals.push(brain.debug(2).goal); });
+      return { commands, goals, noise: brain.bots.get(2).s.noise };
+    };
+    assert.deepEqual(play(true), play(false), type);
   }
 });

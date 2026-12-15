@@ -430,7 +430,7 @@ function afterPlant(c, bomb) {
   const o = me.origin;
   const left = (bomb.explodeAt ?? Infinity) - time;
   const toBomb = flat(o, bomb.point);
-  // A CT at the bomb is the round: every T goes there.
+  // Check a defuse that this bot heard, even if the CT could have stopped it.
   if (bomb.defuseHeard) return { kind: 'goto', task: 'stop-defuse', point: over(bomb.point) };
   // Once on the run from this bomb, a T stays on it: out of the range it took a post again and walked back in.
   if (left < T_LEAVES && (toBomb < T_LEAVES_RANGE || s.flee?.key === pointKey(bomb.point))) return { kind: 'goto', task: 'escape', point: fleeSpot(c, bomb) };

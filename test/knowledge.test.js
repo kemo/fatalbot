@@ -154,7 +154,7 @@ test('an enemy that comes back into sight within a second gets a short new react
   assert.ok(back(1, 8).again < 0.08, 'a blink of the line of sight costs no reaction');
 });
 
-// A kill behind the wall: T 1 dies east of it at tick 50, by the CT 9 that stands there, silent. The Ts 2 to 5
+// T 1 sees CT 9 on its last look before it dies at tick 50. The Ts 2 to 5
 // stand west of the wall, with no line to the killer: 420, 557, 873 and 1561 units from the place of death.
 const DIED_AT = [WALL_X + 200, 100, 36];
 const KILLER = [WALL_X + 200, -150, 36];
@@ -162,14 +162,17 @@ const MATES = { 2: [100, 0, 36], 3: [0, 300, 36], 4: [-300, -200, 36], 5: [-850,
 const killBehindWall = (seed, { ticks = 400, killerAt = () => KILLER, seen = null } = {}) => {
   const brain = walled(seed, [1, 2, 3, 4, 5]);
   const commands = runAll(brain, [2, 3, 4, 5], ticks, (tick) => [
-    player(1, 'T', DIED_AT, { own: true, alive: tick < 50 }),
+    player(1, 'T', DIED_AT, { own: true, yaw: -90, alive: tick < 50 }),
     ...Object.entries(MATES).map(([id, at]) => player(Number(id), 'T', at, { own: true, yaw: 180 })),
     player(9, 'CT', killerAt(tick)),
-  ], (tick) => (tick === 50 ? { events: [{ type: 'kill', killer: 9, victim: 1, weapon: 'm4a1' }] } : {}), seen ? (tick) => seen(brain, tick) : null);
+  ], (tick) => (tick === 50 ? { events: [{ type: 'kill', killer: 9, victim: 1, weapon: 'm4a1' }] } : {}), (tick) => {
+    if (tick === 45) brain.think(1);
+    seen?.(brain, tick);
+  });
   return { brain, commands };
 };
 
-test('a teammate dies: the team learns the place of death and where the killer stood at that moment, as one call', () => {
+test('a teammate dies: the team keeps the place of death and its last call of the killer', () => {
   const places = [];
   // After the kill the killer walks away behind the wall, with no sound.
   const { brain } = killBehindWall(4, { killerAt: (tick) => [KILLER[0] + Math.max(0, tick - 50), KILLER[1] - Math.max(0, tick - 50), 36], seen: (b, tick) => {
@@ -216,8 +219,8 @@ test('a trader with no way to the place where the killer stood watches for it', 
   // The wall cuts the graph in two: T 2 is chosen for the trade, and the graph has no way to the killer's side.
   const brain = createBrain({ map: flatMap({ sites: SITES, size: 56, spawns: [-700, 700], wall: 5000 }), ports: flatPorts(), seed: 4 });
   for (const id of [1, 2]) brain.join(id);
-  runAll(brain, [2], 200, (tick) => [player(1, 'T', DIED_AT, { own: true, alive: tick < 50 }), player(2, 'T', MATES[2], { own: true, yaw: 180 }), player(9, 'CT', KILLER)],
-    (tick) => (tick === 50 ? { events: [{ type: 'kill', killer: 9, victim: 1, weapon: 'm4a1' }] } : {}));
+  runAll(brain, [2], 200, (tick) => [player(1, 'T', DIED_AT, { own: true, yaw: -90, alive: tick < 50 }), player(2, 'T', MATES[2], { own: true, yaw: 180 }), player(9, 'CT', KILLER)],
+    (tick) => (tick === 50 ? { events: [{ type: 'kill', killer: 9, victim: 1, weapon: 'm4a1' }] } : {}), (tick) => { if (tick === 45) brain.think(1); });
   assert.deepEqual(brain.teams.T.fallen[0].traders, [2]);
   assert.equal(brain.debug(2).goal, 'ambush');
 });
@@ -227,11 +230,11 @@ test('a CT dies: one near CT leaves its post for the trade, and the others watch
   const sites = [{ mins: [-500, 300, 0], maxs: [-400, 400, 72] }, { mins: [-500, -400, 0], maxs: [-400, -300, 72] }];
   const brain = createBrain({ map: flatMap({ sites, size: 56, spawns: [700, -700], wall: 200 }), ports: flatPorts(), seed: 4 });
   for (const id of [1, 2, 3]) brain.join(id);
-  const at = { 1: [200, 0, 36], 2: [100, 100, 36], 3: [-200, -100, 36] };
+  const at = { 1: [360, 0, 36], 2: [100, 100, 36], 3: [-200, -100, 36] };
   runAll(brain, [2, 3], 200, (tick) => [
-    ...[1, 2, 3].map((id) => player(id, 'CT', at[id], { own: true, yaw: 180, alive: id !== 1 || tick < 50 })),
+    ...[1, 2, 3].map((id) => player(id, 'CT', at[id], { own: true, yaw: id === 1 ? 0 : 180, alive: id !== 1 || tick < 50 })),
     player(9, 'T', [WALL_X + 200, 0, 36]),
-  ], (tick) => (tick === 50 ? { events: [{ type: 'kill', killer: 9, victim: 1, weapon: 'ak47' }] } : {}));
+  ], (tick) => (tick === 50 ? { events: [{ type: 'kill', killer: 9, victim: 1, weapon: 'ak47' }] } : {}), (tick) => { if (tick === 45) brain.think(1); });
   const death = brain.teams.CT.fallen[0];
   assert.deepEqual(death.traders, [2], 'one CT, the nearest');
   assert.equal(brain.debug(2).goal, 'trade');

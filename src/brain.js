@@ -113,10 +113,7 @@ export function createBrain({ map, ports, seed = 1 }) {
     lastWinner: null,
     now: null,
     census: null,
-    // Who fired and who reloads, by player: what every player in earshot hears (senses.js listen).
-    shots: new Map(),
-    reloads: new Map(),
-    // The weapon of the last hit that each player took: a bot reads its own (senses.js look).
+    // The weapon of the last hit that each player took: a bot reads its own (senses.js listen).
     hits: new Map(),
     spawnMid: { T: midOf(map.spawns, 'T'), CT: midOf(map.spawns, 'CT') },
 
@@ -152,8 +149,6 @@ export function createBrain({ map, ports, seed = 1 }) {
       }
       if (frame.round.number !== brain.round) {
         brain.round = frame.round.number;
-        brain.shots.clear();
-        brain.reloads.clear();
         brain.hits.clear();
         for (const side of ['T', 'CT']) {
           brain.teams[side].reset();
