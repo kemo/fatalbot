@@ -3,7 +3,7 @@
 // approach areas and the hiding spots of the official CS bot's nav mesh; the mined places of the demos can replace
 // the posts later (spec 01, section 6).
 
-import { PI, abs, cos, flat, hypot, sin, yawTo, turn } from './geometry.js';
+import { PI, abs, cos, distance, flat, hypot, sin, yawTo, turn } from './geometry.js';
 import { WALK, distancesFrom, findPath, nearestNode, nodePoint, pathLength, reaches } from './nav.js';
 
 // A way in is named by the point of the attackers' path this far from the site's middle.
@@ -42,7 +42,9 @@ const BACK_REACH = 1600;
 // The attackers wait out of the sight of the posts within this distance, so many on each way in, this far apart.
 const STAGE_SIGHT = 2000;
 const STAGE_EACH = 3;
-const STAGE_APART = 90;
+// A step about the place can bring a pair closer than this (docs/measures/2026-12-15-team-roles.md).
+const STAGE_APART = 320;
+const SOLO_APART = 90;
 
 // A player that holds a place steps between floors this near it and at its height, so many of them, this far apart.
 const SPOT_REACH = 176;
@@ -102,14 +104,14 @@ export function touches(site, origin) {
 /** True when the box of a player at `origin` touches a bomb site of the map. */
 export const inBombSite = (map, origin) => map.bombSites.some((site) => touches(site, origin));
 
-/** The ways in and the posts of site `k` (cached on the brain): {mid, entries: [point], posts: [{point, sees, score}]}. */
+/** The ways in and the posts of site `k` (cached on the brain): {mid, entries, posts, outer}. */
 export function siteInfo(brain, k) {
   const cache = (brain.nav.sites ??= []);
   if (cache[k]) return cache[k];
   const site = brain.map.bombSites[k];
   const mid = siteMid(site);
   const entries = entriesOf(brain, mid);
-  cache[k] = { mid, entries, posts: postsOf(brain, mid, entries) };
+  cache[k] = { mid, entries, ...postsOf(brain, mid, entries) };
   return cache[k];
 }
 
@@ -189,7 +191,10 @@ function inTime(brain, runs, node, step = 1) {
  */
 function postsOf(brain, mid, entries) {
   const { nav, ports } = brain;
-  if (!entries.length) return [];
+  const kept = [];
+  const outer = [];
+  const result = { posts: kept, outer };
+  if (!entries.length) return result;
   const home = brain.spawnMid.CT ?? mid;
   /** The value of a floor as a post, or null: {node, point, sees, score}. `back`: a floor that sees the site counts too. */
   const rate = (node, back) => {
@@ -225,16 +230,31 @@ function postsOf(brain, mid, entries) {
     if (post) scored.push(post);
   }
   scored.sort(byScore);
-  const kept = [];
   for (const s of scored) {
     if (kept.length === POSTS_KEPT) break;
     if (!kept.some((q) => flat(q.point, s.point) < POST_APART)) kept.push(s);
   }
   const runs = runsOf(brain);
-  if (!runs) return kept;
+  if (!runs) return result;
+  // A rotator can watch a way in from outside the site. Keep the same checks for cover, timing and reach.
+  const mids = brain.map.bombSites.map(siteMid);
+  const wide = [];
+  const stride = Math.max(1, Math.floor(nav.count / 800));
+  for (let i = 0; i < nav.count; i += stride) {
+    const p = nodePoint(nav, i);
+    if (abs(p[2] - mid[2]) > 160 || flat(p, mid) > 1400 || mids.some((m) => flat(p, m) < 900)) continue;
+    if (runs.CT[i] + POST_LEAD * RUN > runs.T[i]) continue;
+    const post = rate(i, false);
+    if (post) wide.push(post);
+  }
+  wide.sort(byScore);
+  for (const post of wide.slice(0, POSTS_KEPT)) {
+    if (outer.length >= 4) break;
+    if (inTime(brain, runs, post.node)) outer.push(post);
+  }
   for (const post of kept) post.late = !inTime(brain, runs, post.node);
   let found = kept.filter((p) => !p.late).length;
-  if (found >= POSTS_IN_TIME) return kept;
+  if (found >= POSTS_IN_TIME) return result;
   // Too few in time: the floors out to BACK_REACH that are no further from the defenders' spawn than the site is,
   // and that see a way in or the site itself. Of those in time, the nearer to the site is the better.
   const midNode = nearestNode(nav, mid, 8, 200);
@@ -262,7 +282,7 @@ function postsOf(brain, mid, entries) {
     kept.push(s);
     found++;
   }
-  return kept;
+  return result;
 }
 
 /**
@@ -299,13 +319,18 @@ export function spotsAbout(brain, point, good = () => true) {
   return kept;
 }
 
+function postAt(info, point) {
+  const near = (p) => flat(p.point, point) < 8 && abs(p.point[2] - point[2]) < 8;
+  return info.posts.find(near) ?? info.outer.find(near);
+}
+
 /**
  * The floors about a post of site `k` that watch what the post watches: a way in that it sees, or the site for a
  * post further back. Found once for each post; empty for a place that is no post of the site.
  */
 export function postSpots(brain, k, point) {
   const info = siteInfo(brain, k);
-  const post = info.posts.find((p) => flat(p.point, point) < 8);
+  const post = postAt(info, point);
   if (!post) return [];
   if (post.spots) return post.spots;
   const { ports } = brain;
@@ -328,11 +353,10 @@ function hiddenFrom(brain, info, p) {
 /** The floors about a waiting place of the attackers of site `k` that are as hidden as it. Found once for each place. */
 export function stageSpots(brain, k, place) {
   const info = siteInfo(brain, k);
-  const index = (info.stage ?? []).findIndex((p) => flat(p, place) < 8);
-  if (index < 0) return [];
+  if (!info.stage?.includes(place) && !info.solo?.includes(place)) return [];
   const known = (info.stageSpots ??= new Map());
-  if (!known.has(index)) known.set(index, spotsAbout(brain, info.stage[index], (p) => hiddenFrom(brain, info, p)));
-  return known.get(index);
+  if (!known.has(place)) known.set(place, spotsAbout(brain, place, (p) => hiddenFrom(brain, info, p)));
+  return known.get(place);
 }
 
 /**
@@ -340,45 +364,57 @@ export function stageSpots(brain, k, place) {
  * floors short of the way in that no post of the site sees and that do not see the site, STAGE_EACH a way,
  * STAGE_APART from each other. Empty when the site has no way in or no such floor.
  */
-export function stagePlaces(brain, k) {
+export function stagePlaces(brain, k, solo = false) {
   const info = siteInfo(brain, k);
-  if (info.stage) return info.stage;
+  const places = solo ? info.solo : info.stage;
+  if (places) return places;
   const { nav } = brain;
   info.stage = [];
+  info.solo = [];
   const from = brain.spawnMid.T ? nearestNode(nav, brain.spawnMid.T, 8, 200) : -1;
-  if (from < 0) return info.stage;
-  const hidden = (p) => hiddenFrom(brain, info, p);
+  // A lone T can wait near the way in. Only a team needs room for a second player.
+  const add = (list, p, apart) => {
+    if (list.some((q) => flat(q, p) < apart)) return;
+    list.push(p);
+  };
+  if (from < 0) return solo ? info.solo : info.stage;
   for (const entry of info.entries) {
     const path = findPath(nav, from, nearestNode(nav, entry, 4, 64), nav.count + 1);
     if (!path) continue;
-    let n = 0;
-    let last = null;
-    for (let i = path.length - 1; i > 0 && n < STAGE_EACH; i--) {
+    const groupEnd = info.stage.length + STAGE_EACH;
+    const soloEnd = info.solo.length + STAGE_EACH;
+    for (let i = path.length - 1; i > 0; i--) {
+      if (info.stage.length === groupEnd && info.solo.length === soloEnd) break;
       const p = path[i].point;
-      if (!hidden(p) || (last && flat(last, p) < STAGE_APART) || info.stage.some((q) => flat(q, p) < STAGE_APART)) continue;
-      info.stage.push(p);
-      last = p;
-      n++;
+      if (!hiddenFrom(brain, info, p)) continue;
+      if (info.stage.length < groupEnd) add(info.stage, p, STAGE_APART);
+      if (info.solo.length < soloEnd) add(info.solo, p, SOLO_APART);
     }
   }
-  return info.stage;
+  return solo ? info.solo : info.stage;
 }
 
 /**
  * A post of site `k` for a defender: the best one that no teammate holds (`taken`: points), by the ways in that are
  * not watched yet and by the angle to the teammates that watch the same way (a crossfire). `pick` is a number in
  * [0, 1) that chooses among the best few, so a team does not stand the same every round. Null when the site has none.
+ * `wide`: prefer a post outside all sites for a rotator.
  * `fromSpawn`: the defender runs there from its spawn at the round's start, so the post must be one in time.
  */
-export function choosePost(brain, k, taken, pick, fromSpawn = false) {
+export function choosePost(brain, k, taken, pick, fromSpawn = false, wide = false) {
   const info = siteInfo(brain, k);
-  const mates = taken.map((t) => info.posts.find((p) => flat(p.point, t) < 8)).filter(Boolean);
+  const mates = taken.map((t) => postAt(info, t)).filter(Boolean);
   // The posts further back are for the round's start only: later in a round nobody races for a post.
   const free = info.posts.filter((post) => (fromSpawn || !post.back) && !taken.some((t) => flat(t, post.point) < POST_APART * 1.5));
   // A post that the attackers see before a defender gets there is taken only when no other is left.
   const inTime = fromSpawn ? free.filter((post) => !post.late) : [];
+  // Keep a teammate within reach. The middle distance of the CTs in the demos is about 600 units.
+  const outer = wide ? info.outer.filter((p) => {
+    const gap = Math.min(...taken.map((q) => distance(p.point, q)));
+    return gap >= 240 && gap <= 960;
+  }) : [];
   const rated = [];
-  for (const post of inTime.length ? inTime : free) {
+  for (const post of outer.length ? outer : inTime.length ? inTime : free) {
     let bonus = 0;
     post.sees.forEach((yes, i) => {
       if (!yes) return;

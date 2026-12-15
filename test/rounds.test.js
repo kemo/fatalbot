@@ -100,3 +100,15 @@ test('the buys of a side: by the result of the round before, and a new half star
   assert.deepEqual([row('T', 'after 1 loss').rounds, row('T', 'after 1 loss').full, row('T', 'after 1 loss').pistol], [2, 0.5, 0.5]);
   assert.equal(row('T', 'after a win').rounds, 3);
 });
+
+test('the nearest teammate at second 16 counts height and needs all five players', () => {
+  const r = round('T', null, [], [5]);
+  const points = [[0, 0, 36], [300, 0, 436], [800, 0, 436], [900, 0, 436], [1200, 0, 436]];
+  r.T.forEach((lane, i) => { lane[16 / STEP] = points[i]; });
+  const shape = shapeOf(zones, r);
+  assert.deepEqual(shape.spacing, { T: [500, 500, 100, 100, 300], CT: [] });
+  const table = Object.fromEntries(shapeTable([shape]));
+  assert.equal(table['At second 16: T with five alive, median distance to nearest teammate'], 300);
+  assert.equal(table['At second 16: T with five alive, teammate within 400 units'], 0.6);
+  assert.equal(table['At second 16: CT with five alive, rounds'], 0);
+});

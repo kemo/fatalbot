@@ -3,6 +3,7 @@
 // command, events), never the state of a bot, so they count the same for every kind.
 
 import { burstSteps, groupOf, gunKill, shotsBy, shotsOfKill, turnsBySight } from './players.js';
+import { samplePeek } from './peeks.js';
 import { roundSampler } from './rounds.js';
 import { restLevel } from './adapter.js';
 
@@ -75,6 +76,7 @@ const blank = () => ({
   chained: 0,
   // The feet of a fight: the seconds with a step to a side, and the changes of that side.
   sideSeconds: 0, sideTurns: 0,
+  peeks: 0, peekSide: 0, peekBack: 0, peekAgain: 0,
   // The body in a fight (roadmap C3). Here a fight is the FIGHT_MEMORY seconds after an own shot of a gun: a
   // recording has no hit taken. The seconds in a fight, on the floor, with a step to a side and ducked there, and the jumps
   // that start in one; the fights, and those with STEP_FIGHT seconds of side steps; the rests between two own
@@ -190,6 +192,10 @@ const AIM_TICKS = 5;
 export function gauge(core, world, kindOf, names, aimStats = null, { zoomOf = null } = {}) {
   const { HULL_POINT, newTrace, traceBox } = core.hull;
   const tr = newTrace();
+  const clear = (a, b) => {
+    traceBox(world.level, HULL_POINT, a, b, tr);
+    return tr.fraction >= 1;
+  };
   const measure = Object.fromEntries(names.map((n) => [n, blank()]));
   const watch = new Map();
   const of = (id) => {
@@ -601,6 +607,7 @@ export function gauge(core, world, kindOf, names, aimStats = null, { zoomOf = nu
         liveAt = world.time;
         round++;
       }
+      if (!live && wasLive) for (const w of watch.values()) w.peeking = null;
       wasLive = live;
       if (aimStats && ticks % AIM_TICKS === 0) {
         for (const p of world.players.values()) {
@@ -714,6 +721,10 @@ export function gauge(core, world, kindOf, names, aimStats = null, { zoomOf = nu
         const w = of(p.id);
         const goal = p.controller?.state?.lastGoal ?? null;
         standOf(p, m, w, live, dt);
+        if (aimStats && live && p.alive) {
+          if (w.peeking?.measure !== m) w.peeking = { measure: m };
+          samplePeek(w.peeking, m, p, world, clear);
+        } else w.peeking = null;
         if (!live || !p.alive || world.time - w.fightAt < FIGHT_MEMORY) {
           end('wall', p, w.wallSince, w.wallGoal);
           end('stuck', p, w.stuckSince, w.stuckGoal);
@@ -997,7 +1008,8 @@ export function styleLine(kind, m) {
   const minutes = Math.max(1, m.alive / 60);
   const rate = (n) => (n / minutes).toFixed(2);
   const beat = m.sideTurns ? `${(m.sideSeconds / m.sideTurns).toFixed(2)} s of side steps for each change of side (${m.sideTurns} changes)` : 'no change of side';
-  return `${kind.padEnd(8)} G7 taps of the duck a minute: ${rate(m.taps)} (on a run ${rate(m.tapsRun)}, from a stand ${rate(m.tapsStand)}, in a fight ${rate(m.tapsFight)}); flat jumps in a chain: ${pct(m.chained, m.jumpsFlat)} of ${m.jumpsFlat}; in a fight: ${beat}`;
+  const peek = m.peeks ? `  |  ${m.peeks} openings, ${pct(m.peekSide, m.peeks)} with a side step, ${pct(m.peekBack, m.peeks)} back in cover by 0.6 s, ${pct(m.peekAgain, m.peeks)} out again by 1.5 s` : '';
+  return `${kind.padEnd(8)} G7 taps of the duck a minute: ${rate(m.taps)} (on a run ${rate(m.tapsRun)}, from a stand ${rate(m.tapsStand)}, in a fight ${rate(m.tapsFight)}); flat jumps in a chain: ${pct(m.chained, m.jumpsFlat)} of ${m.jumpsFlat}; in a fight: ${beat}${peek}`;
 }
 
 /**
