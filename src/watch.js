@@ -33,7 +33,7 @@ const KEPT = 3;
 const APART = 25;
 
 /**
- * Where an enemy at `point`, out of sight, comes into the bot's view: the furthest point of the way between them
+ * Where an enemy at `point`, out of sight, comes into the bot's view: the first point on the incoming path
  * that the bot's eye sees. The eye sees the point itself: that point. Null when the graph gives no way.
  */
 export function approachPoint(c, eye, point) {
@@ -56,9 +56,10 @@ export function approachPoint(c, eye, point) {
   else if (nav) {
     const from = nearestNode(nav, me.origin, 3, 48);
     const to = nearestNode(nav, point, 4, 96);
-    const path = from >= 0 && to >= 0 ? findPath(nav, from, to, 8000) : null;
+    // A drop has only one direction. A path out can lead to a ledge that the other player cannot climb.
+    const path = from >= 0 && to >= 0 ? findPath(nav, to, from, 8000) : null;
     if (path) {
-      for (let i = Math.min(path.length, APPROACH_NODES) - 1; i >= 0 && !aim; i--) {
+      for (let i = Math.max(0, path.length - APPROACH_NODES); i < path.length && !aim; i++) {
         const p = path[i].point;
         if (hypot(p[0] - eye[0], p[1] - eye[1]) < APPROACH_NEAR) continue;
         const q = [p[0], p[1], p[2] + STANDING_EYE];
