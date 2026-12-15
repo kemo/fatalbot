@@ -144,3 +144,52 @@ test('a group on the B ramp spreads before the bend and keeps moving', { skip },
   assert.ok(width >= 42, String(width));
   assert.ok(group.every((p) => p.body.origin[0] < -1340));
 });
+
+test('the last kill cannot make a late defuse possible, but a kit can', { skip }, () => {
+  for (const [seconds, kit, goal] of [[3, false, 'escape'], [3, true, 'escape'], [8, false, 'escape'], [8, true, 'defuse']]) {
+    const { world, host, brain } = session();
+    const ct = world.addPlayer({ id: 1, team: 'CT', origin: [-1570, 2360, 36], yaw: 90, kit, controller: host.controller(1) });
+    const t = world.addPlayer({ id: 2, team: 'T', origin: [1200, 2600, 132] });
+    world.freezeUntil = 0;
+    world.bomb = { state: 'planted', origin: [-1570, 2530, 0], explodeAt: seconds + 0.1, plantedAt: seconds - 34.9, busy: null };
+    host.heard([{ type: 'planted', at: world.bomb.origin }]);
+    for (let i = 0; i < 10; i++) world.step();
+    t.alive = false;
+    world.step();
+    assert.equal(brain.debug(1).goal, goal);
+    while (world.bomb.state === 'planted' && world.time < seconds + 1) {
+      if (goal === 'escape') assert.ok(!ct.lastCmd.use);
+      world.step();
+    }
+    assert.equal(world.bomb.state, goal === 'escape' ? 'exploded' : 'defused');
+  }
+});
+
+test('a CT keeps a visible item reserved through a jump and changes slots only on the ground', { skip }, () => {
+  const { world, host, brain } = session();
+  const controller = host.controller(1);
+  const ct = world.addPlayer({ id: 1, team: 'CT', origin: [-1572, 2539, 36], yaw: -90, weapon: 'mp5', weapons: ['knife'], controller });
+  world.freezeUntil = 0;
+  world.bomb = { state: 'defused' };
+  world.items.push({ id: 42, key: 'ak47', gun: { clip: 30, reserve: 0 }, pos: [-1580, 2444, 2], by: 2, t0: 0 });
+  // Carry the last jump from free time into the pickup.
+  const command = controller.command.bind(controller);
+  let jumped = false;
+  controller.command = (w, me) => {
+    const cmd = command(w, me);
+    if (!jumped && me.body.onGround) jumped = cmd.jump = true;
+    return cmd;
+  };
+  let peak = 0;
+  for (let i = 0; i < 200 && !ct.guns.has('ak47'); i++) {
+    world.step();
+    peak = Math.max(peak, ct.body.origin[2]);
+    assert.equal(brain.debug(1).goal, 'pickup');
+    assert.equal(brain.teams.CT.pickups.get(1), 42);
+    if (!ct.body.onGround) assert.ok(!ct.lastCmd.drop);
+  }
+  assert.ok(peak > 60);
+  assert.ok(ct.guns.has('ak47'));
+  world.step();
+  assert.ok(!brain.teams.CT.pickups.has(1));
+});

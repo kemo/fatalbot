@@ -84,7 +84,7 @@ const RUN_BEFORE = 15;
 // On the route of a player a bot holds the knife as that player did, but not this soon after a sign of an enemy near.
 const ALERT_SECONDS = 8;
 // The tasks that the round waits for, and the seconds of the round clock under which every run is one.
-const HURRY = new Set(['fetch', 'search', 'escape', 'stop-defuse', 'guard', 'lineup']);
+const HURRY = new Set(['fetch', 'search', 'escape', 'stop-defuse', 'guard', 'lineup', 'pickup']);
 const HURRY_CLOCK = 30;
 // A bot buys this long after the round's start, as a hand goes through the menu.
 const BUY_AFTER = [0.4, 2.5];
@@ -262,6 +262,7 @@ function command(c) {
   if (goal.task !== 'lineup' && goal.point) s.goingTo = goal.point;
   const rush = me.team === 'CT' && c.team.enemiesLived && !c.enemyCount && (goal.kind === 'defuse' || goal.task === 'search');
   const pickup = goal.task === 'pickup';
+  if (pickup) s.hop = null;
   const fighting = !rush && !pickup && Boolean(s.target) && time - s.seenAt < MEMORY;
   if (giveUp(c, fighting)) {
     forgetGoal(c, goal);
@@ -301,7 +302,7 @@ function command(c) {
   // for, the run of a trade, or the route of a recorded player.
   c.wary = !c.hurry && goal.task !== 'trade' && goal.task !== 'route';
   // The dropped bomb is taken by touch: near it is not there (walk.js walkTo).
-  c.grab = goal.task === 'fetch';
+  c.grab = goal.task === 'fetch' || pickup;
   // The hands or the feet have a task that no reflex of the body takes: the bomb, a ladder, a recorded route.
   const bound = rush || pickup || goal.kind === 'plant' || goal.kind === 'defuse' || goal.kind === 'route' || me.onLadder || frame.round.phase !== 'live';
   // Hit by a shooter that it does not see: off the line of the shot at once (moves.js flinch).

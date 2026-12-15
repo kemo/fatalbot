@@ -175,6 +175,18 @@ function upgrade(c) {
   const left = frame.restartAt - time;
   const claims = team.pickups;
   claims.delete(me.id);
+  // Compare the item to the floor under a jump. A normal jump rises about 45 units.
+  const floor = [...me.origin];
+  if (me.ducked) floor[2] += 18;
+  if (!me.onGround) {
+    const down = [floor[0], floor[1], floor[2] - 72];
+    const fraction = brain.ports.traceHull(floor, down, false);
+    if (fraction >= 1) {
+      s.pickup = undefined;
+      return null;
+    }
+    floor[2] -= 72 * fraction;
+  }
   const held = Object.keys(own.weapons);
   let best = null;
   for (const item of seenDrops(c)) {
@@ -186,15 +198,15 @@ function upgrade(c) {
     // At a shared touch the engine can award the item to another player first.
     if (swap && c.mates.some((m) => m.id !== me.id && m.alive && flat(m.origin, point) < 40)) continue;
     const at = [point[0], point[1], point[2] + 34];
-    if (left < 0.25 + d / 200 || abs(me.origin[2] - at[2]) > 18) continue;
-    if (brain.ports.traceHull(me.origin, at, false) < 1 || !reaches(brain.nav, me.origin, at)) continue;
+    if (left < 0.25 + d / 200 || abs(floor[2] - at[2]) > 18) continue;
+    if (brain.ports.traceHull(floor, at, false) < 1 || !reaches(brain.nav, floor, at)) continue;
     const score = value(name) - d;
     if (!best || score > best.score) best = { id, score, swap, at, d };
   }
   s.pickup = best?.id;
   if (!best) return null;
   claims.set(me.id, best.id);
-  const near = best.d <= 28;
+  const near = me.onGround && best.d <= 28;
   return { kind: 'goto', task: 'pickup', point: near ? null : best.at, swap: best.swap, near };
 }
 
@@ -424,6 +436,8 @@ function retake(c, bomb) {
   // With no T left alive and a teammate at the bomb, the others have nobody to guard it from: their time is free.
   const alone = c.team.enemiesLived && !c.enemyCount;
   if (alone && bomb.defuser !== null && bomb.defuser !== me.id) return freeGoal(c);
+  const useTime = own.kit ? DEFUSE_KIT : DEFUSE_BARE;
+  if (!bomb.point && bomb.defuser === null && left < useTime) return saveGoal(c, bomb);
   if (bomb.defuser === null && (!bomb.point || flat(o, bomb.point) > SAVE_COMMITTED) && saves(c)) return saveGoal(c, bomb);
   if (!bomb.point) {
     // Not seen yet: to the site that the team knows, else the nearest one that nobody found empty.
@@ -435,8 +449,9 @@ function retake(c, bomb) {
   }
   const toBomb = flat(o, bomb.point);
   const mine = bomb.defuser === me.id;
-  const need = (own.kit ? DEFUSE_KIT : DEFUSE_BARE) + (mine ? -Infinity : (toBomb * PATH_STRETCH) / RUN_SPEED);
-  if (!alone && !mine && left < need) return { kind: 'goto', task: 'escape', point: fleeSpot(c, bomb) };
+  // The last kill changes the pace of the run. Only a defuse already in progress skips the time check.
+  const need = useTime + (toBomb * PATH_STRETCH) / RUN_SPEED;
+  if (!mine && left < need) return { kind: 'goto', task: 'escape', point: fleeSpot(c, bomb) };
   if (bomb.defuser !== null && !mine && toBomb < GUARD * 2) {
     const at = guardSpot(c, bomb.point);
     return { kind: 'hold', task: 'guard', point: at, look: flat(at, o) < 32 ? { yaw: me.yaw, pitch: 0 } : null, rest: true };

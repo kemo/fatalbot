@@ -64,3 +64,15 @@ Save each run with `--json` and combine each pair with
 The win share increased in this sample. The plant rate moved away from the G4 target.
 Most of the extra stand time came from posts. Time in stands of at least 6 seconds
 at a post rose from 2.8% to 7.1% of time alive. Watch for long holds in more games.
+
+## Review of PR 4, 2026-12-15
+
+Use the same arena command above with seeds 1 and 2. The baseline is 982c077, the shared walk row.
+Each test uses the same local level as the earlier spectator tests.
+
+With three seconds left, the CT used to cancel its escape when the last T died.
+It now keeps the escape goal. At eight seconds it finishes with a kit and leaves without one.
+The item test used to lose the reservation in the air. It now keeps it through landing,
+changes the occupied slot on the ground and releases the reservation. All 211 tests passed.
+Wins went from 37 to 38 of 48. Wall and stuck time stayed at 0.2% and 0.1%.
+Time per tick of ten bots went from 0.104 to 0.084 ms. A single win is within sampling noise.
