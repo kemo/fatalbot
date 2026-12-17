@@ -9,6 +9,8 @@
 //   FATALBOT_ROUNDS   a file that takes one JSON line for each round (default: none)
 //   FATALBOT_SKIP     maps on which the bots do not play, split by commas (default cs_assault: the brain has no
 //                     hostages)
+//   FATALBOT_RETAKE   1 for a retake server: every round starts with the bomb planted, and a CT never gives the
+//                     round up (default 0)
 //
 // Use: node hosts/goldsrc/service.js
 
@@ -25,6 +27,7 @@ const PORT = Number(process.env.FATALBOT_PORT ?? 27600);
 const CSBIH = resolve(process.env.CSBIH_PLAYER ?? join(HERE, '..', '..', '..', 'csbih-player'));
 const LEVELS = resolve(process.env.FATALBOT_LEVELS ?? join(CSBIH, 'assets'));
 const ROUNDS = process.env.FATALBOT_ROUNDS ?? null;
+const RETAKE = process.env.FATALBOT_RETAKE === '1';
 const SKIP = new Set((process.env.FATALBOT_SKIP ?? 'cs_assault').split(',').map((m) => m.trim()).filter(Boolean));
 // FATALBOT_TRACE=<id>: prints the state and the command of that player each 0.1 s, to find a fault of the wire.
 const TRACE = process.env.FATALBOT_TRACE ? Number(process.env.FATALBOT_TRACE) : null;
@@ -71,7 +74,7 @@ socket.on('message', (msg, from) => {
   if (map && `${map} ${session}` !== mapName) {
     mapName = `${map} ${session}`;
     const level = SKIP.has(map) ? null : loadLevel(map);
-    host = level ? goldsrcHost(core, level, { seed: Date.now() & 0xffff, onRound }) : null;
+    host = level ? goldsrcHost(core, level, { seed: Date.now() & 0xffff, onRound, retake: RETAKE }) : null;
     log(level ? `map ${map}: level loaded` : `map ${map}: ${SKIP.has(map) ? 'skipped' : 'no level'}, the bots leave it to the server's bots`);
   }
   if (!host) {
@@ -98,4 +101,4 @@ socket.on('error', (e) => {
   log(`socket: ${e.message}`);
   process.exit(1);
 });
-socket.bind(PORT, ADDRESS, () => log(`fatalbot service on ${ADDRESS}:${PORT}, levels ${LEVELS}`));
+socket.bind(PORT, ADDRESS, () => log(`fatalbot service on ${ADDRESS}:${PORT}, levels ${LEVELS}${RETAKE ? ', retakes' : ''}`));

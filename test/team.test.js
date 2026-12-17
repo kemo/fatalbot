@@ -374,6 +374,29 @@ test('after a plant the CTs give the retake up by the count of players: a team c
   for (const seed of seeds) assert.notEqual(play(seed, 1).goal, 'save');
 });
 
+test('in retakes a CT never gives the round up: no save against three Ts, no run from a bomb it cannot reach', () => {
+  const bombAt = [500, 400, 36];
+  /** One CT 1300 units from the bomb against `ts` Ts, the bomb `left` s from its blast. Returns its goal after 3 s. */
+  const play = (seed, ts, left, retake) => {
+    const brain = createBrain({ map: map(), ports: open(), seed, retake });
+    brain.join(1);
+    for (let tick = 1; tick <= 400; tick++) {
+      const late = tick > 100;
+      const players = [player(1, 'CT', [600, -900, 36], { own: true, yaw: 90 }), ...Array.from({ length: ts }, (_, i) => player(7 + i, 'T', [1400, 900 + 64 * i, 36]))];
+      const bomb = late ? { state: 'planted', carrier: null, origin: bombAt, explodeAt: 1 + left, defuser: null, arming: null } : null;
+      brain.frame(frameAt(tick, players, { bomb, events: tick === 101 ? [{ type: 'planted', at: bombAt }] : [] }));
+      brain.think(1);
+    }
+    return brain.debug(1);
+  };
+  const seeds = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+  assert.ok(seeds.some((seed) => play(seed, 3, 40, false).goal === 'save'), 'without the option some teams save');
+  for (const seed of seeds) assert.notEqual(play(seed, 3, 40, true).goal, 'save');
+  // 4 s to the blast: not enough for a defuse from 1300 units away.
+  assert.equal(play(1, 1, 4, false).goal, 'escape');
+  assert.equal(play(1, 1, 4, true).goal, 'defuse');
+});
+
 test('a round that is over is free time, and a round with no enemy from its start is not', () => {
   const brain = fresh([1, 2]);
   const at = (tick, phase) => brain.frame(frameAt(tick, [...cts(), player(9, 'T', [850, -800, 36])], { phase }));
