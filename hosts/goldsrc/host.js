@@ -23,7 +23,7 @@ const inBox = (p, b) => p[0] >= b.mins[0] && p[0] <= b.maxs[0] && p[1] >= b.mins
  * is {map, hulls, nav, rules}. Use: `take(text)` for each datagram of the plugin; it returns the datagram of the
  * commands ('' when no bot plays). `onRound(record)` hears the end of each round (service.js logs it).
  */
-export function goldsrcHost(core, level, { seed = 1, onRound = () => {} } = {}) {
+export function goldsrcHost(core, level, { seed = 1, onRound = () => {}, retake = false } = {}) {
   const { HULL_STAND, HULL_DUCK, newTrace, traceBox } = core.hull;
   restLevel(level);
   const hulls = level.hulls;
@@ -52,7 +52,7 @@ export function goldsrcHost(core, level, { seed = 1, onRound = () => {} } = {}) 
     },
   };
   const map = mapOf(core, level);
-  const brain = createBrain({ map, ports, seed });
+  const brain = createBrain({ map, ports, seed, retake });
   const mine = new Set();
   const reloading = new Map();
   let smokes = [];

@@ -31,6 +31,9 @@ human, so `bot_quota 10` with `bot_quota_mode fill` gives five zBots against fiv
   hostages): the bots leave, and one bot watches as a spectator so that the map clock runs. An empty GoldSrc server
   runs no frames.
 - `gamerz_fatalbot 0` (the default) makes no bot and does no work.
+- On a retake server of gamerz.ba (`gamerz_fatalbot_side 3`) the bots play both teams, and the service runs with
+  `FATALBOT_RETAKE=1`: each round starts with the bomb planted and nobody buys, so a CT never saves and never runs
+  from the blast. A service plays one game at a time: a second game server needs a service of its own.
 
 ## The levels
 

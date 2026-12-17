@@ -445,8 +445,9 @@ function retake(c, bomb) {
   const alone = c.team.enemiesLived && !c.enemyCount;
   if (alone && bomb.defuser !== null && bomb.defuser !== me.id) return freeGoal(c);
   const useTime = own.kit ? DEFUSE_KIT : DEFUSE_BARE;
-  if (!bomb.point && bomb.defuser === null && left < useTime) return saveGoal(c, bomb);
-  if (bomb.defuser === null && (!bomb.point || flat(o, bomb.point) > SAVE_COMMITTED) && saves(c)) return saveGoal(c, bomb);
+  // In retakes there is no next round to save a gun for: the CTs always play the retake (brain.retake).
+  if (!brain.retake && !bomb.point && bomb.defuser === null && left < useTime) return saveGoal(c, bomb);
+  if (!brain.retake && bomb.defuser === null && (!bomb.point || flat(o, bomb.point) > SAVE_COMMITTED) && saves(c)) return saveGoal(c, bomb);
   if (!bomb.point) {
     // Not seen yet: to the site that the team knows, else the nearest one that nobody found empty.
     const open = (k) => !c.team.noBomb.has(k);
@@ -459,7 +460,7 @@ function retake(c, bomb) {
   const mine = bomb.defuser === me.id;
   // The last kill changes the pace of the run. Only a defuse already in progress skips the time check.
   const need = useTime + (toBomb * PATH_STRETCH) / RUN_SPEED;
-  if (!mine && left < need) return { kind: 'goto', task: 'escape', point: fleeSpot(c, bomb) };
+  if (!mine && left < need && !brain.retake) return { kind: 'goto', task: 'escape', point: fleeSpot(c, bomb) };
   if (bomb.defuser !== null && !mine && toBomb < GUARD * 2) {
     const at = guardSpot(c, bomb.point);
     return { kind: 'hold', task: 'guard', point: at, look: flat(at, o) < 32 ? { yaw: me.yaw, pitch: 0 } : null, rest: true };
