@@ -104,21 +104,21 @@ export function touches(site, origin) {
 /** True when the box of a player at `origin` touches a bomb site of the map. */
 export const inBombSite = (map, origin) => map.bombSites.some((site) => touches(site, origin));
 
-/** The ways in and the posts of site `k` (cached on the brain): {mid, entries, posts, outer}. */
+/** The ways in and the posts of site `k` (cached on the brain): {mid, entries, retake, posts, outer}. */
 export function siteInfo(brain, k) {
   const cache = (brain.nav.sites ??= []);
   if (cache[k]) return cache[k];
   const site = brain.map.bombSites[k];
   const mid = siteMid(site);
-  const entries = entriesOf(brain, mid);
-  cache[k] = { mid, entries, ...postsOf(brain, mid, entries) };
+  const entries = entriesOf(brain, mid, brain.spawnMid.T);
+  const retake = entriesOf(brain, mid, brain.spawnMid.CT);
+  cache[k] = { mid, entries, retake, ...postsOf(brain, mid, entries) };
   return cache[k];
 }
 
-/** The points where the attackers' shortest ways from their spawn come within ENTRY_DISTANCE of the site. */
-function entriesOf(brain, mid) {
+/** Where the routes from one team's spawn come within ENTRY_DISTANCE of the site. */
+function entriesOf(brain, mid, start) {
   const { nav } = brain;
-  const start = brain.spawnMid.T;
   if (!start) return [];
   const from = nearestNode(nav, start, 8, 200);
   const to = nearestNode(nav, mid, 8, 200);

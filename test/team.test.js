@@ -472,3 +472,49 @@ test('the post of a dead CT is free: a CT that chooses a post later can take its
   assert.equal(plan.posts.get(3).site, 0);
   assert.ok(flat(plan.posts.get(3).point, dead) < 180, `a post near the one of the dead CT (${plan.posts.get(3).point} and ${dead})`);
 });
+
+test('a T takes the vacant plant view before the next refresh when the watcher leaves', () => {
+  const sites = [{ mins: [700, -80, 0], maxs: [900, 80, 72] }];
+  const brain = createBrain({ map: flatMap({ sites, size: 96, spawns: [1400, -1200] }), ports: open() });
+  brain.join(1);
+  brain.join(2);
+  const players = [
+    player(1, 'T', [600, 0, 36], { own: true }),
+    player(2, 'T', [-1400, 0, 36], { own: true }),
+    player(9, 'CT', [-800, 1400, 36]),
+  ];
+  const bomb = { state: 'planted', origin: [800, 0, 0], explodeAt: 35, defuser: null };
+  function step(tick, events) {
+    brain.frame(frameAt(tick, players, { bomb, events }));
+    brain.think(1);
+    brain.think(2);
+    return brain.teams.T.taken.get('watch');
+  }
+  const views = step(1, [{ type: 'planted', at: bomb.origin }]);
+  assert.deepEqual(views.get(1), bomb.origin);
+  assert.ok(views.get(2)[0] < bomb.origin[0] - 500, 'the second T watches the CT side');
+  // Only the first bot is close enough to hear the event.
+  step(2, [{ type: 'defusing', player: 9 }]);
+  step(80, []);
+  assert.equal(brain.debug(1).goal, 'stop-defuse');
+  assert.ok(!views.has(1));
+  assert.deepEqual(views.get(2), bomb.origin);
+});
+
+test('a CT with no time to finish stops searching and keeps an active defuse', () => {
+  const brain = fresh([1]);
+  const players = [player(1, 'CT', [500, 400, 36], { own: true }), player(9, 'T', [-800, -800, 36])];
+  const bomb = { state: 'planted', origin: [500, 400, 0], explodeAt: 3, defuser: null };
+  brain.frame(frameAt(1, players, { bomb, events: [{ type: 'planted', at: bomb.origin }] }));
+  brain.think(1);
+  players[1].alive = false;
+  for (let i = 2; i <= 10; i++) {
+    brain.frame(frameAt(i, players, { bomb }));
+    assert.ok(!brain.think(1).use);
+    assert.notEqual(brain.debug(1).goal, 'search');
+  }
+  assert.equal(brain.debug(1).goal, 'escape');
+  // A host can also join a CT that is already holding use, with only its last second left.
+  brain.frame(frameAt(11, players, { bomb: { ...bomb, defuser: 1 } }));
+  assert.ok(brain.think(1).use);
+});

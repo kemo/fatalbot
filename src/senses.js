@@ -409,6 +409,20 @@ function bombLook(c, eye, clear) {
   if (open.length === 1) team.bomb.site = open[0];
 }
 
+/** Floor items in view after a defuse. Keep a known item in view at the feet during the last step. */
+export function seenDrops(c) {
+  const { me, own, frame, time, brain, s } = c;
+  if (frame.bomb?.state !== 'defused' || own.blindUntil > time || !frame.drops?.length) return [];
+  const eye = eyeOf(me);
+  return frame.drops.filter(({ point, id }) => {
+    const dir = toward(eye, point);
+    if (dir.distance > 450 || abs(dir.pitch - me.pitch) > 50 || !inView(c, dir)) {
+      if (s.pickup !== id || flat(me.origin, point) > 64) return false;
+    }
+    return brain.ports.traceLine(eye, point) >= 1 && !smoked(frame.smokes, eye, point);
+  });
+}
+
 /** Between looks, use only the last velocity in sight. The feed tells when the target dies. */
 export function track(c) {
   const { s, time, brain } = c;

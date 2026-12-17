@@ -44,11 +44,20 @@ Ported from `bot.js look` and `hear`, with these rules made strict:
 - **New (2026-12-02):** the height of a heard place has an error of 15% of the distance, and the place takes the
   height of the floor of the graph nearest to it: a sound from the floor above can seem to come from the bot's own
   floor. After the last sound the place lies 30 units further off for each second (`senses.js ageNoise`). The view
-  goes to where the maker of the sound comes into sight (`watch.js noiseAim`). With no such place the bot keeps
+  goes to where the maker of the sound comes into sight (`watch.js noiseAim`). Follow the path from the
+  estimated place to the listener. A drop from the listener can have no return path. Check the last 60 nodes
+  in the direction of approach. With no such place the bot keeps
   its view: it never looks at the hidden place itself. A hit is the exception, because it tells a side and no place:
   with no such place for its guess, the view turns to the side of the hit.
 - **New:** a CT learns where the planted bomb lies by a look at it, by the beep within 1000 units, or by standing in
   a site that has none. The reference bot reads the bomb's place from the world.
+- When the last T dies with a plant, CTs run with the knife if the travel and defuse time fit.
+  Keep an active defuse. If time is too short to start, leave the blast area. Search only while there is time.
+  Use takes priority in reach. The other CTs have free time once a teammate starts the defuse.
+  After the defuse with no enemy left, take a visible upgrade within 450 units on a clear walk if
+  there is time before restart. Prefer a primary, then rifles and sniper rifles. Use price within a group.
+  Reserve each item for one CT. End a chain of jumps and check the floor under a jump for the item height.
+  Change an occupied slot only on the ground within touch range.
 - A T knows its team's bomb, as the radar shows it. Every player counts the bomb's seconds from the call.
   A T within 2,000 units hears a defuse start. After its reaction time it checks the bomb. The check ends when
   the bot sees the place empty, all CTs die, 10 s pass, or the plant ends. A silent stop gives no information.
@@ -182,6 +191,11 @@ round a teammate, the jump of a stuck bot, the island of the graph.
   profile's `jumpRate` and less often over it.
 - **New:** where a bot comes no nearer to its point for 0.5 s, within 64 units of it, it stands. The point can lie
   between two floors, or a teammate can stand on it.
+- Near a bend with a hidden path or a blocked forward view, a follower within 160 units of a moving
+  teammate takes a separate line. Check the box, the floor and other players' steps. With no space,
+  leave a 96 unit gap while the leader moves. A stopped player uses the usual recovery below.
+  This applies across roles, including a hunt and a run to a dropped bomb. Exclude fights, jumps,
+  ladders, the defuse run and escape.
 - **New:** a bot that a standing teammate holds up for 0.4 s asks for the way (`team.way`, a call on the radio).
   The teammate steps 72 units aside where it has room and a floor under the step, else on ahead, and stays out of
   the way for 2.5 s (`makeWay`). Only a bot that waits makes way: a T at its place of the formation, a CT at its
@@ -379,6 +393,13 @@ them to the brain as `map.plans` (spec 02). With them:
   after the plant step in the same way, with the view where the enemy comes into sight. A bot that waits plants
   its feet when a sign of that enemy is under 2 s old and within 700 units. The floors about a cover are out of the
   enemy's sight; the floors about a post after the plant see the bomb.
+- After a plant, keep one T on the plant view at each refresh. The other Ts share routes from CT
+  spawn and the most recent CT call. Rate a position within 300 units of any approach lower for
+  every view. Keep the next step clear of these approaches. Release all three reservations when
+  the bot leaves the post. Test the back and both sides
+  for nearby cover. Prefer posts at least 250 units apart. Reserve the next steps too, with 180 units
+  between steps. Keep the view of the plant and the assigned entrance. A lone T or a T with at most
+  30 health gives cover more weight and stays there between contacts.
 - Each place has its own stand: a T that waits for an enemy still has its waiting place of the plan.
 - **Free time** (`tactics.js freeGoal`): a round is the team's when no enemy is left alive after one lived, or
   when its clock ran out with no bomb down. Then a player runs to floors about it, with the knife out, and a run

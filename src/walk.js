@@ -126,7 +126,7 @@ export function pointKey(p) {
  * Without a graph it walks straight. `facing` turns the view along the way. Returns true while it walks, false
  * when the bot is there.
  */
-export function walkTo(c, cmd, point, facing) {
+export function walkTo(c, cmd, point, facing, share = false) {
   const { me, own, s, skill, time, random, brain } = c;
   const { nav, ports } = brain;
   const o = me.origin;
@@ -230,6 +230,8 @@ export function walkTo(c, cmd, point, facing) {
   if (facing && !c.free && cmd.weapon === undefined) runHand(c, cmd, left, path?.[s.pathIndex]?.node ?? -1);
   // A jammed bot steps back first (jam).
   if (stepBack(c, cmd)) return true;
+  if (share && kind === WALK && left > 100 && me.onGround && !me.onLadder && !s.escape && !s.hop &&
+      spread(c, cmd, dx / distance, dy / distance)) return true;
   // A long straight run with nothing to fear: a jump, or a chain of bunny hops, as the player's habit has it.
   if (facing && calm && !cmd.walk && hop(c, cmd, path, target, run, distance, kind)) return true;
   if (!me.onGround) {
@@ -244,6 +246,67 @@ export function walkTo(c, cmd, point, facing) {
   const held = kind === null || slowFor(c, cmd) > HELD_UP;
   if (fresh && ((kind === JUMP && distance < 48) || (held && ledgeAhead(c, dx / distance, dy / distance)))) cmd.jump = true;
   stuckCheck(c, cmd, fresh, dx / distance, dy / distance);
+  return true;
+}
+
+// Local spacing on a shared walk. Mark 4 showed four players within 140 units on one line.
+// Look one bend ahead (12 grid steps). Leave at least one player's width between lines.
+function spread(c, cmd, dx, dy) {
+  const { s, time, me, mates, brain } = c;
+  const o = me.origin;
+  const { ports } = brain;
+  if (s.space?.until > time && s.space.path === s.path) {
+    if (s.space.to) keysAlong(cmd, s.space.to[0] - o[0], s.space.to[1] - o[1]);
+    return s.space.to !== null;
+  }
+  s.space = { path: s.path, until: time + 0.08, to: null };
+  let lead = null;
+  let gap = 160;
+  let side = 0;
+  for (const p of mates) {
+    if (p === me || !p.alive || !p.onGround || p.onLadder || abs(p.origin[2] - o[2]) > 48) continue;
+    const x = p.origin[0] - o[0];
+    const y = p.origin[1] - o[1];
+    const ahead = x * dx + y * dy;
+    const off = x * dy - y * dx;
+    if (ahead < 16 || ahead >= gap || abs(off) > 42 || p.velocity[0] * dx + p.velocity[1] * dy < 60) continue;
+    if (ports.traceLine([o[0], o[1], o[2] + me.eye], [p.origin[0], p.origin[1], p.origin[2] + p.eye]) < 1) continue;
+    gap = ahead;
+    lead = p;
+    side = off;
+  }
+  if (!lead) return false;
+  const eye = [o[0], o[1], o[2] + me.eye];
+  const next = s.path[min(s.path.length - 1, s.pathIndex + 12)].point;
+  if (ports.traceLine(eye, [next[0], next[1], next[2] + 17]) >= 1 &&
+      ports.traceLine(eye, [eye[0] + 224 * dx, eye[1] + 224 * dy, eye[2]]) >= 1) return false;
+  // Prefer the side away from the player ahead. Count the step another bot has already chosen.
+  const first = side > 0 ? -1 : 1;
+  for (const k of [first, -first]) {
+    const to = [o[0] + dx * 32 + dy * k * 44, o[1] + dy * 32 - dx * k * 44, o[2]];
+    if (abs(side - k * 44) < 36) continue;
+    // Lift the hull one step for a ramp. Check the floor halfway across and at the end.
+    const up = [to[0], to[1], to[2] + STEP];
+    if (ports.traceHull(o, up, me.ducked) < 1) continue;
+    if (ports.traceHull(up, [to[0], to[1], to[2] - STEP], me.ducked) >= 1) continue;
+    const mid = [(o[0] + to[0]) / 2, (o[1] + to[1]) / 2, up[2]];
+    if (ports.traceHull(mid, [mid[0], mid[1], o[2] - STEP], me.ducked) >= 1) continue;
+    if (mates.some((p) => {
+      if (p === me || !p.alive || abs(p.origin[2] - o[2]) > 48) return false;
+      const other = brain.bots.get(p.id)?.s.space;
+      const at = other?.until > time && other.to ? other.to : p.origin;
+      return hypot(at[0] - to[0], at[1] - to[1]) < 44;
+    })) continue;
+    s.space.to = to;
+    keysAlong(cmd, to[0] - o[0], to[1] - o[1]);
+    return true;
+  }
+  // A narrow entrance. Leave a short gap as long as the lead moves. A stopped lead uses normal jam recovery.
+  if (gap > 96) return false;
+  cmd.forward = cmd.side = 0;
+  s.space.until = time;
+  s.stuckSince = null;
+  s.jamAt = null;
   return true;
 }
 
