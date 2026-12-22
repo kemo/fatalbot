@@ -346,6 +346,20 @@ test('G6: an enemy over or under the picture of a player is no target until the 
   }
 });
 
+test('G6: a player that looks down does not see a ducked enemy past the edge of its picture', () => {
+  // The feet of the enemy, 120 units ahead on the same floor, lie 24 degrees under the eye.
+  for (const [pitch, sees] of [[66, false], [55, true]]) {
+    for (let seed = 1; seed <= 4; seed++) {
+      const brain = openFloor(seed);
+      for (let tick = 1; tick <= 200; tick++) {
+        brain.frame(frameAt(tick, [player(1, 'CT', [0, 0, 36], { own: true, pitch }), player(9, 'T', [120, 0, 18], { ducked: true, eye: 12 })]));
+        brain.think(1);
+      }
+      assert.equal(Boolean(brain.bots.get(1).s.target), sees, `seed ${seed}: ${pitch} degrees down`);
+    }
+  }
+});
+
 test('a sound changes no command before the reaction time of the bot ends', () => {
   let answered = 0;
   for (let seed = 1; seed <= 12; seed++) {

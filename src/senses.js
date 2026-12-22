@@ -39,6 +39,7 @@ const ZOOM = { awp: [40, 10], scout: [40, 15], g3sg1: [40, 15], sg550: [40, 15],
 // picture of a 16:9 screen.
 const VIEW_UP = 37;
 const BODY_HALF = 36;
+const DUCKED_HALF = 18;
 // A CT this near the middle of a site that hears no beep knows that no bomb lies there.
 const SITE_CHECK = 400;
 
@@ -219,12 +220,11 @@ function noiseOf(c, other) {
  * The picture has a width and a height, and a scope makes both smaller. `half` is half the height of the thing (units):
  * near the edge of the picture a part of it is enough.
  */
-function inView(c, dir, half = 0) {
+function inView(c, dir, top = dir.pitch, foot = dir.pitch) {
   const yaw = abs(turn(dir.yaw - c.me.yaw));
   if (yaw > c.skill.fov) return false;
-  const pitch = abs(dir.pitch - c.me.pitch);
   const fov = ZOOM[c.me.weapon]?.[c.own.zoom - 1];
-  return fov ? hypot(yaw, pitch) <= fov / 2 : pitch <= VIEW_UP + atan2(half, dir.distance) / RAD;
+  return fov ? hypot(yaw, dir.pitch - c.me.pitch) <= fov / 2 : top <= c.me.pitch + VIEW_UP && foot >= c.me.pitch - VIEW_UP;
 }
 
 /**
@@ -341,7 +341,9 @@ export function look(c) {
     // A sound this near draws the eye: in the view field its maker is noticed at once. Out of it the sound turns the
     // view (s.noise, watch.js noiseAim) and gives no target: a player does not see what is behind them.
     const heard = (sound?.kind === 'step' && dir.distance <= min(sound.radius, skill.hearing)) || time - (s.shots?.get(other.id) ?? -Infinity) < SHOT_FRESH + skill.reaction;
-    if (!inView(c, dir, BODY_HALF)) continue;
+    const half = other.ducked ? DUCKED_HALF : BODY_HALF;
+    const at = (z) => toward(eye, [other.origin[0], other.origin[1], other.origin[2] + z]).pitch;
+    if (!inView(c, dir, at(half), at(-half))) continue;
     // Beyond the reach of its gun a player opens no fight, unless that enemy hit it a moment ago.
     const hitBy = own.hurt?.by === other.id && time - own.hurt.at < 3;
     if (dir.distance > reach && !hitBy) continue;
@@ -432,7 +434,7 @@ export function seenDrops(c, range = 450) {
   return frame.drops.filter(({ point, id }) => {
     const dir = toward(eye, point);
     // A glance down at an item near the feet is no turn of the head: 50 degrees in place of the picture's height.
-    if (dir.distance > range || abs(dir.pitch - me.pitch) > 50 || !inView(c, dir, Infinity)) {
+    if (dir.distance > range || abs(dir.pitch - me.pitch) > 50 || !inView(c, dir, -Infinity, Infinity)) {
       if (s.pickup !== id || flat(me.origin, point) > 64) return false;
     }
     return brain.ports.traceLine(eye, point) >= 1 && !smoked(frame.smokes, eye, point);
