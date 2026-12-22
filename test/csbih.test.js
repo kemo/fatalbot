@@ -199,6 +199,12 @@ test('on de_nuke the brain sees through each window, and no body passes one', { 
   assert.ok(passed >= 7, `${passed} of ${windows.length} windows are free to the eye`);
 });
 
+test('the host gives the option of a retake server to the brain, and the default is a normal match', { skip }, () => {
+  const world = new core.world.World(level.hulls, { seed: 1, rules: level.rules, nav: level.nav });
+  assert.equal(csbihHost(core, world, level, { retake: true }).brain.retake, true);
+  assert.equal(csbihHost(core, world, level).brain.retake, false);
+});
+
 test('a bot that leaves the brain at a round and joins again keeps the count of its runs with the knife', { skip }, () => {
   const world = new core.world.World(level.hulls, { seed: 1, rules: level.rules, nav: level.nav });
   const host = csbihHost(core, world, level);

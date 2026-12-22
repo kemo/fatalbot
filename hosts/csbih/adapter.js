@@ -82,12 +82,12 @@ export function mapOf(core, level, { lineups = [], plans = null } = {}) {
 
 /**
  * The host of one world. `level` is {map, nav, rules}; `seed` gives the brain's random; `lineups` are the map's
- * throws (load.js loadMapData).
+ * throws (load.js loadMapData); `retake` a retake server (brain.js createBrain).
  * Use: `host.controller(id)` as the controller of each bot's player. The host reads the world's events by itself.
  * A match tells the clock with `host.clock = () => secondsLeft`, its end with `host.over = () => boolean` and its
  * score with `host.score = () => ({T, CT})`, and sets `host.round` at each round's start.
  */
-export function csbihHost(core, world, level, { seed = 1, lineups = [], plans = null } = {}) {
+export function csbihHost(core, world, level, { seed = 1, lineups = [], plans = null, retake = false } = {}) {
   const { HULL_STAND, HULL_DUCK, newTrace, traceBox } = core.hull;
   const hulls = world.level;
   const tr = newTrace();
@@ -123,7 +123,7 @@ export function csbihHost(core, world, level, { seed = 1, lineups = [], plans = 
       return fraction;
     },
   };
-  const brain = createBrain({ map: mapOf(core, level, { lineups, plans }), ports, seed });
+  const brain = createBrain({ map: mapOf(core, level, { lineups, plans }), ports, seed, retake });
   const mine = new Set();
   // What a bot carries over a release into the next round (brain.js join `hand`), by its player.
   const hands = new Map();
