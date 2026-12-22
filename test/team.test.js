@@ -494,6 +494,35 @@ test('a guard stays with a defuser that can end in time, and leaves one that can
   assert.ok(play(10.5, false).slice(20).every((g) => g === 'guard'), 'and has them here');
 });
 
+test('after a plant one T keeps a line to the bomb, and the others watch the ways in with no need of one', () => {
+  const sites = [{ mins: [450, -80, 0], maxs: [600, 80, 72] }];
+  const bomb = { state: 'planted', origin: [520, 0, 0], explodeAt: 35, defuser: null };
+  const at = [520, 0, 8];
+  let hidden = 0;
+  for (let seed = 1; seed <= 6; seed++) {
+    // A second wall, north of the bomb: the floors behind it have a line to the northern way in and none to the bomb.
+    const flats = flatPorts({ half: 300 });
+    const ports = { ...flats, traceLine: (a, b, out) => {
+      const t = (420 - a[1]) / (b[1] - a[1]);
+      const x = a[0] + (b[0] - a[0]) * t;
+      return t > 0 && t < 1 && x > 340 && x < 1100 ? t : flats.traceLine(a, b, out);
+    } };
+    const brain = createBrain({ map: flatMap({ sites, size: 96, spawns: [1400, -1400], wall: 300 }), ports, seed });
+    for (const id of [1, 2, 3]) brain.join(id);
+    const players = [player(1, 'T', [600, 60, 36], { own: true }), player(2, 'T', [560, -300, 36], { own: true }), player(3, 'T', [560, 620, 36], { own: true }), player(9, 'CT', [-1200, 0, 36])];
+    for (let tick = 1; tick <= 20; tick++) {
+      brain.frame(frameAt(tick, players, { bomb, events: tick === 1 ? [{ type: 'planted', at: bomb.origin }] : [] }));
+      for (const id of [1, 2, 3]) brain.think(id);
+    }
+    const posts = [1, 2, 3].map((id) => brain.bots.get(id).s.post);
+    const line = (p) => ports.traceLine([p.spot[0], p.spot[1], p.spot[2] + 28], at) >= 1;
+    const guards = posts.filter((p) => flat(p.watch, bomb.origin) < 200);
+    assert.ok(guards.length >= 1 && guards.every(line), `seed ${seed}: the guard of the bomb sees it`);
+    hidden += posts.filter((p) => !line(p)).length;
+  }
+  assert.ok(hidden > 0, 'a T holds a way in from a place with no line to the bomb');
+});
+
 test('a T takes the vacant plant view before the next refresh when the watcher leaves', () => {
   const sites = [{ mins: [700, -80, 0], maxs: [900, 80, 72] }];
   const brain = createBrain({ map: flatMap({ sites, size: 96, spawns: [1400, -1200] }), ports: open() });

@@ -535,9 +535,10 @@ function afterPlant(c, bomb) {
   const { ports } = c.brain;
   if (!post.spots) {
     const at = [bomb.point[0], bomb.point[1], bomb.point[2] + 8];
+    const guards = flat(watch, bomb.point) < 200;
     post.spots = post.hurt ? [] : spotsAbout(c.brain, spot, (p) =>
       flat(p, bomb.point) >= POST_NEAR && post.entries.every((e) => flat(p, e) >= ENTRY_ROOM) &&
-      ports.traceLine(eyeAt(p), at) >= 1 &&
+      (!guards || ports.traceLine(eyeAt(p), at) >= 1) &&
       ports.traceLine(eyeAt(p), eyeAt(watch)) >= 1 && shelter(ports, p, watch) >= post.cover - 0.15);
   }
   let point = spot;
@@ -628,7 +629,10 @@ function shelter(ports, p, watch) {
   return cover(-x, -y) + Math.max(cover(y, -x), cover(-y, x));
 }
 
-/** Share the bomb and the visible ways in. Reserve both the post and the next step. */
+/**
+ * Share the bomb and the visible ways in. Reserve both the post and the next step. One T watches the bomb. The others
+ * need no line to it: after a plant the recorded Ts have one in 16% to 19% of their time.
+ */
 function postPlant(c, bomb) {
   const { me, bot, s, time, team, brain } = c;
   const { nav, ports } = brain;
@@ -657,7 +661,8 @@ function postPlant(c, bomb) {
   let best = null;
   function rate(n) {
     const eye = eyeAt(n);
-    if (ports.traceLine(eye, plant) < 1) return;
+    const sees = ports.traceLine(eye, plant) >= 1;
+    if (guard && !sees) return;
     // Keep at least the spacing of a step. Then clear the approaches and prefer the full post spacing.
     const gap = taken.reduce((d, t) => Math.min(d, flat(n, t)), Infinity);
     const clearance = entries.reduce((d, e) => Math.min(d, flat(n, e)), ENTRY_ROOM);
@@ -666,7 +671,7 @@ function postPlant(c, bomb) {
     // If every floor is close to an entry, prefer the one further from it.
     const base = -2 * (1 - clearance / ENTRY_ROOM) - abs(flat(n, bomb.point) - (POST_NEAR + POST_FAR) / 2) / 400 - flat(n, o) / (hurt ? 600 : 1600);
     for (const { point, priority } of choices) {
-      if (point !== bomb.point && (flat(n, point) < 240 || ports.traceLine(eye, eyeAt(point)) < 1)) continue;
+      if (point === bomb.point ? !sees : flat(n, point) < 240 || ports.traceLine(eye, eyeAt(point)) < 1) continue;
       const cover = shelter(ports, n, point);
       const score = base + priority + (hurt ? 3 : 1.2) * cover + (n === keep ? 0.5 : 0);
       if (!best || rank > best.rank || score > best.score) best = { spot: n, watch: point, score, cover, rank };
