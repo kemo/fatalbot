@@ -312,3 +312,18 @@ test('G6: hidden enemies that look for their way do not delay the way of a bot',
   };
   for (let seed = 1; seed <= 12; seed++) assert.deepEqual(play(seed, true), play(seed, false), `seed ${seed}`);
 });
+
+test('G6: a CT does not see the planted bomb through smoke, and hears its beep through smoke', () => {
+  const knows = (x, smokes) => {
+    const brain = createBrain({ map: flatMap({ size: 90, sites: SITES, spawns: [1000, -1200] }), ports: flatPorts({ half: -1 }), seed: 3 });
+    brain.join(1);
+    const at = [x, 0, 0];
+    runAll(brain, [1], 60, () => [player(1, 'CT', [-600, 0, 36], { own: true }), player(9, 'T', [-1300, 600, 36])],
+      (tick) => ({ bomb: { state: 'planted', origin: at, explodeAt: 35, defuser: null }, smokes, events: tick === 1 ? [{ type: 'planted', at }] : [] }));
+    return Boolean(brain.teams.CT.bomb.point);
+  };
+  const smoke = [{ origin: [0, 0, 36], radius: 115 }];
+  assert.equal(knows(600, []), true, '1200 units, a clear line');
+  assert.equal(knows(600, smoke), false, '1200 units, smoke on the line');
+  assert.equal(knows(200, smoke), true, '800 units: the beep');
+});

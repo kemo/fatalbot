@@ -392,7 +392,7 @@ function bombLook(c, eye, clear) {
   if (!bomb || (bomb.state !== 'planted' && bomb.state !== 'dropped')) return;
   if (team.bomb?.state === bomb.state && team.bomb.point) return;
   const to = toward(eye, bomb.origin);
-  const sees = to.distance < BOMB_SIGHT && inView(c, to) && clear(eye, [bomb.origin[0], bomb.origin[1], bomb.origin[2] + 4]);
+  const sees = to.distance < BOMB_SIGHT && inView(c, to) && clear(eye, [bomb.origin[0], bomb.origin[1], bomb.origin[2] + 4]) && !smoked(frame.smokes, eye, bomb.origin);
   const hears = bomb.state === 'planted' && to.distance < BEEP_EARSHOT;
   if (sees || hears) {
     team.bomb = { state: bomb.state, point: [...bomb.origin], site: bomb.state === 'planted' ? siteOf(brain, bomb.origin) : null, time };
