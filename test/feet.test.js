@@ -4,6 +4,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createBrain } from '../src/brain.js';
+import { distance } from '../src/geometry.js';
+import { openAngle } from '../src/moves.js';
 import { flatMap, flatPorts, frameAt, player, run } from './support/flat-host.js';
 
 const SEEDS = Array.from({ length: 30 }, (_, i) => i + 1);
@@ -143,7 +145,7 @@ function hands(brain, at, ticks, frame = () => ({}), weapon = 'ak47', guns = nul
   const out = [];
   let yaw = 0;
   for (let tick = 1; tick <= ticks; tick++) {
-    const { enemy = player(2, 'CT', [1100, 900, 36]), events = [] } = frame(tick);
+    const { enemy = player(2, 'CT', [1100, 900, 6000]), events = [] } = frame(tick);
     const me = player(1, 'T', at, { own: true, yaw, weapon });
     if (guns) me.own.weapons = { knife: { clip: 0, reserve: 0 }, ...structuredClone(guns) };
     me.own.weapons.c4 = { clip: 0, reserve: 0 };
@@ -162,8 +164,8 @@ test('on a long calm run a bot takes the knife as its profile has it, and a shot
     assert.equal(calm[10], 'knife', `seed ${seed}: the knife is out on the run`);
     assert.ok(calm.slice(10).every((w) => w === 'knife'), `seed ${seed}: the knife stays out`);
     assert.ok(hands(brainOf(seed, { knifeRun: 0 }, LONG), [-1100, 0, 36], 300).every((w) => w === 'ak47'), `seed ${seed}: a player of no knife runs with the gun`);
-    // A fight 1800 units away: the bot hears the shots, and they are somebody else's.
-    const far = hands(brainOf(seed, {}, LONG), [-1100, 0, 36], 300, (tick) => ({ enemy: player(2, 'CT', [700, 0, 36]), events: tick >= 100 && tick % 10 === 0 ? [{ type: 'shot', player: 2 }] : [] }));
+    // A fight 1900 units away, on a floor over the picture: the bot hears the shots, and they are somebody else's.
+    const far = hands(brainOf(seed, {}, LONG), [-1100, 0, 36], 300, (tick) => ({ enemy: player(2, 'CT', [400, 0, 1250]), events: tick >= 100 && tick % 10 === 0 ? [{ type: 'shot', player: 2 }] : [] }));
     assert.ok(far.slice(10).every((w) => w === 'knife'), `seed ${seed}: the knife stays out under shots far away`);
   }
 });
@@ -175,7 +177,8 @@ test('the gun is back in the hand at a sign of an enemy near, and before the bot
     const shooter = (tick) => ({ enemy: player(2, 'CT', [400, 0, 36]), events: tick >= 100 && tick < 200 && tick % 10 === 0 ? [{ type: 'shot', player: 2 }] : [] });
     const near = hands(brainOf(seed, {}, { ...LONG, wall: 300 }), [-700, 0, 36], 2500, shooter);
     assert.equal(near[98], 'knife', `seed ${seed}: the knife is out before the shots`);
-    assert.ok(near.slice(110, 950).every((w) => w === 'ak47'), `seed ${seed}: the gun is out from the first shot on, and for 8 s after the last`);
+    assert.equal(near[110], 'knife', `seed ${seed}: no answer before a reaction`);
+    assert.ok(near.slice(160, 950).every((w) => w === 'ak47'), `seed ${seed}: the gun is out from the reaction to the first shot on, and for 8 s after the last`);
     // The shots gave the bot a task for some seconds. Then it runs on, and it is calm again.
     assert.ok(near.slice(1000).includes('knife'), `seed ${seed}: the knife comes back on a later calm run`);
     // 350 units before the bomb site with the knife in the hand: the draw of the rifle takes 0.75 s of that run.
@@ -237,4 +240,58 @@ test('a sniper that meets an enemy near with the pistol in its hand fights with 
     assert.ok(!near.asked.includes('awp') && near.fired, `seed ${seed}: at 300 units the pistol fires (asked for ${near.asked[0] ?? 'nothing'})`);
     assert.equal(meet(1000).asked[0], 'awp', `seed ${seed}: at 1000 units the rifle comes out`);
   }
+});
+
+test('the line to a known place opens with a side step: to the side that opens it, once, and never off a ledge', () => {
+  const place = [600, 0, 36];
+  const c = (y, over = {}) => ({ me: player(1, 'T', [200, y, 36], { velocity: [250, 0, 0] }), s: {}, time: 1, tick: 100, every: () => true, brain: { ports: flatPorts({ half: 200 }) }, ...over });
+  const step = (ctx) => {
+    const cmd = { yaw: 0, forward: 0, side: 0 };
+    return openAngle(ctx, cmd, place) ? cmd : null;
+  };
+  // The end of the wall is at y = 200. With the eye at y = 270 a step of 40 opens the line, at y = 220 one of 72.
+  for (const [y, reach] of [[270, 40], [220, 72]]) {
+    const ctx = c(y);
+    const cmd = step(ctx);
+    assert.ok(cmd && cmd.side < -0.8, `y ${y}: across the line`);
+    assert.ok(Math.abs(distance(ctx.s.angle.to, ctx.me.origin) - reach) < 1, `y ${y}: ${reach} units`);
+    // Past the end of the step, and with nobody to ask for the place: no step back.
+    const { to } = ctx.s.angle;
+    const from = ctx.me.origin;
+    ctx.time += 0.1;
+    ctx.me.origin = [0, 1, 2].map((i) => to[i] + (to[i] - from[i]) * 14 / reach);
+    assert.equal(step(ctx), null, 'the step is done');
+    ctx.me.origin = from;
+    ctx.time += 0.7;
+    assert.equal(step(ctx), null, 'no second step at once');
+  }
+  assert.equal(step(c(0)), null, 'too deep behind the wall for one step');
+  assert.equal(step(c(400)), null, 'the line is open');
+  assert.equal(step(c(270, { brain: { ports: flatPorts({ half: 200, floor: (x, y) => y < 290 }) } })), null, 'no floor at the end of the step');
+});
+
+test('a bot that runs with no enemy known looks at the way of the enemy for most of the time, and keeps its course', () => {
+  let watched = 0;
+  let all = 0;
+  for (let seed = 1; seed <= 6; seed++) {
+    const sites = [{ mins: [-60, 1200, 0], maxs: [60, 1300, 72] }];
+    const brain = createBrain({ map: flatMap({ sites, size: 90, spawns: [0, 900] }), ports: flatPorts({ half: -1 }), seed });
+    brain.join(1);
+    // The spawn of the CTs lies to the right of the run to the north.
+    const at = [0, -600, 36];
+    let view = { yaw: 90, pitch: 0 };
+    for (let tick = 1; tick <= 400; tick++) {
+      brain.frame(frameAt(tick, [player(1, 'T', at, { own: true, ...view, velocity: [0, 250, 0] }), player(9, 'CT', [1400, -1400, 36])]));
+      const cmd = brain.think(1);
+      view = { yaw: cmd.yaw, pitch: cmd.pitch };
+      if (brain.debug(1).goal !== 'carry' && brain.debug(1).goal !== 'site') continue;
+      const course = cmd.yaw + Math.atan2(-cmd.side, cmd.forward) * 180 / Math.PI;
+      assert.ok(Math.abs(course - 90) < 20, `seed ${seed}: it runs north (${course.toFixed(0)})`);
+      at[1] += 2.5;
+      const spawn = Math.atan2(-at[1], 900 - at[0]) * 180 / Math.PI;
+      all++;
+      if (Math.abs(cmd.yaw - spawn) < 15) watched++;
+    }
+  }
+  assert.ok(all > 1000 && watched / all > 0.5 && watched / all < 0.95, `${watched} of ${all} ticks`);
 });

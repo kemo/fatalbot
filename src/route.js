@@ -115,7 +115,7 @@ export function routeGoal(c, bomb) {
   // The bot's own contacts: from here on its round is not the recording's.
   if (s.target && time - s.seenAt < IN_SIGHT && time >= s.reactAt) leaveRoute(c, 'fight');
   else if (own.hurt && time - own.hurt.at < HIT) leaveRoute(c, 'hit');
-  else if (s.noise?.attends && time - s.noise.at < HEARD && flat(s.noise.point, me.origin) < skill.hearing) leaveRoute(c, 'heard');
+  else if (s.noise?.attends && time >= s.noise.reactAt && time - s.noise.at < HEARD && flat(s.noise.point, me.origin) < skill.hearing) leaveRoute(c, 'heard');
   const here = routeHere(c);
   if (!here) return null;
   const route = routeOf(c);

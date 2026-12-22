@@ -25,8 +25,7 @@ test('a sound below A comes from the incoming path, even with a shorter drop fro
     [[718, 2515, 132], [-595, 2130, -92]],
   ]) {
     const s = { noise: { point, kind: 'step', at: 1, reactAt: 1, attends: true } };
-    brain.searchAt = searchCount(brain.nav);
-    const view = noiseAim({ brain, s, me: { origin, eye: 17 }, searchAt: brain.searchAt, time: 1 });
+    const view = noiseAim({ brain, s, me: { origin, eye: 17 }, team: brain.teams.CT, tick: 1, searchAt: searchCount(brain.nav), time: 1 });
     assert.ok(view && view.pitch >= 0 && view.pitch < 15);
   }
 });

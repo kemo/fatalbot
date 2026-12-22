@@ -21,6 +21,8 @@ export class Team {
   constructor(side, random = null) {
     this.side = side;
     this.random = random;
+    // The tick of the last path search of a bot of the team (nav.js searchFree).
+    this.searched = -1;
     this.reset();
   }
 
@@ -41,7 +43,8 @@ export class Team {
     // The bomb as the team knows it: {state, point, site, time}. `point` is null until a player saw or heard it;
     // `site` is the index of the bomb site, or null while the team does not know it.
     this.bomb = null;
-    // The dropped bomb that the bots try to take: {key (its place), tried (seconds near it)} (tactics.js beyondReach).
+    // The dropped bomb that the bots try to take: {key (its place), tried (seconds near it), by (the bot that gets it),
+    // tick} (tactics.js fetcher, beyondReach).
     this.fetch = null;
     // The sites that a CT checked after a plant and found empty.
     this.noBomb = new Set();
@@ -63,6 +66,10 @@ export class Team {
     this.pickups = new Map();
     // The time of the first kill of the round that the feed showed, or null.
     this.firstKill = null;
+    // The defuse that runs: {by, since} (tactics.js defuseEnd).
+    this.defuse = null;
+    // The CT that gets the defuse: {key (the bomb's place), by, tick} (tactics.js defuserOf).
+    this.retake = null;
   }
 
   /**

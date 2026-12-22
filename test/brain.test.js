@@ -1,10 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createBrain } from '../src/brain.js';
-import { canReach, navOf, nearestNode, noWayBack, reaches, waysTo } from '../src/nav.js';
+import { refills } from '../src/fight.js';
+import { canReach, distancesFrom, distancesTo, navOf, nearestNode, noWayBack, reaches, wayBack, waysTo } from '../src/nav.js';
 import { checkCommand, checkFrame, checkMap } from '../src/contract.js';
 import { turn } from '../src/geometry.js';
-import { WALL_X, flatMap, flatPorts, frameAt, player, run } from './support/flat-host.js';
+import { WALL_X, flatMap, flatPorts, frameAt, player, run, twoFloors } from './support/flat-host.js';
 
 const fresh = (seed = 7, wall = {}) => {
   const brain = createBrain({ map: flatMap(), ports: flatPorts(wall), seed });
@@ -468,7 +469,7 @@ test('one command of a bot makes one path search at most: a second one waits a t
   assert.ok(searches > 50, `the searches still happen (${searches})`);
 });
 
-test('the bots of one tick share two searches, and each has its way a few ticks later', () => {
+test('each team makes one search a tick, and each bot has its way a few ticks later', () => {
   // Ten bots with a plan of the round, all far from their goals: at the round's start each asks in the same tick.
   const brain = createBrain({ map: flatMap({ size: 40, sites: [{ mins: [-500, -50, 0], maxs: [-400, 50, 72] }] }), ports: flatPorts({ half: 0 }), seed: 3 });
   const players = Array.from({ length: 10 }, (_, k) => player(k + 1, k < 5 ? 'T' : 'CT', [k < 5 ? 400 : 560, -500 + 40 * k, 36], { own: true }));
@@ -730,6 +731,92 @@ test('a jam near the point of a bot does not let its goal go: after three jams t
   const first = still.indexOf(true);
   assert.ok(first > 400 && still.slice(first, first + 390).every(Boolean), `it stands 4 s after the third jam (from tick ${first})`);
   assert.ok(still.slice(first + 410).some((v) => !v), 'then it walks again');
+});
+
+test('a fight does not clear the count of the duck taps of the round', () => {
+  const brain = createBrain({ map: flatMap(), ports: flatPorts(), seed: 2 });
+  brain.join(1, { profile: { duckInFight: 0 } });
+  run(brain, 1, 10, () => [player(1, 'T', [0, 0, 36], { own: true }), player(2, 'CT', [WALL_X + 100, 0, 36])]);
+  const { s } = brain.bots.get(1);
+  s.taps = 3;
+  for (let tick = 11; tick <= 100; tick++) {
+    brain.frame(frameAt(tick, [player(1, 'T', [0, 0, 36], { own: true }), player(2, 'CT', [250, 0, 36])]));
+    brain.think(1);
+  }
+  assert.ok(s.target, 'a fight runs');
+  assert.equal(s.taps, 3);
+});
+
+test('the bot with the shortest way gets the dropped bomb, not the one on the floor over it', () => {
+  const map = twoFloors(flatMap({ size: 60, sites: [{ mins: [500, -50, 0], maxs: [600, 50, 72] }] }), 200);
+  const brain = createBrain({ map, ports: flatPorts({ half: 0 }), seed: 3 });
+  for (const id of [1, 2, 3]) brain.join(id);
+  const bomb = { state: 'dropped', carrier: null, origin: [0, 0, 0], explodeAt: null, defuser: null, arming: null };
+  for (let tick = 1; tick <= 1200; tick++) {
+    brain.frame(frameAt(tick, [player(1, 'T', [0, 0, 236], { own: true }), player(2, 'T', [-400, 0, 36], { own: true }), player(3, 'T', [-600, 0, 36], { own: true }), player(9, 'CT', [800, 800, 36])],
+      { bomb, events: tick === 1 ? [{ type: 'dropped', at: [0, 0, 0] }] : [] }));
+    for (const id of [1, 2, 3]) brain.think(id);
+    // 12 s of T 1 over the bomb are no try to take it.
+    assert.deepEqual([1, 2, 3].filter((id) => brain.debug(id).goal === 'fetch'), [2], `tick ${tick}`);
+  }
+});
+
+test('in a pause of the fight a bot fills its clip as often as the players do: more often the emptier it is', () => {
+  // The share of 60 seeds with a reload in the 4 s after the last sight of an enemy that then dies, and its first tick.
+  const play = (weapon, clip) => {
+    const firsts = [];
+    for (let seed = 1; seed <= 60; seed++) {
+      const brain = createBrain({ map: flatMap({ size: 40 }), ports: flatPorts({ half: -1 }), seed });
+      brain.join(1);
+      let first = null;
+      for (let tick = 1; tick <= 440; tick++) {
+        const me = player(1, 'CT', [0, 0, 36], { own: true, weapon });
+        me.own.weapons = { knife: { clip: 0, reserve: 0 }, [weapon]: { clip, reserve: 60 } };
+        brain.frame(frameAt(tick, [me, player(9, 'T', [500, 0, 36], { alive: tick <= 40 })]));
+        const cmd = brain.think(1);
+        if (tick > 40 && cmd.reload) first ??= tick - 40;
+      }
+      if (first !== null) firsts.push(first);
+    }
+    firsts.sort((a, b) => a - b);
+    return { share: firsts.length / 60, middle: firsts[Math.floor(firsts.length / 2)] / 100 };
+  };
+  const rifle = play('ak47', 20);
+  assert.ok(rifle.share > 0.08 && rifle.share < 0.35, `a rifle with 20 of 30: ${rifle.share}`);
+  assert.ok(rifle.middle > 0.2 && rifle.middle < 1.2, `the middle delay is ${rifle.middle} s`);
+  assert.ok(play('ak47', 29).share < 0.35, 'one shot out of the clip');
+  assert.ok(play('ak47', 14).share > rifle.share + 0.1, 'a clip at half');
+  assert.ok(play('ak47', 5).share > 0.5, 'a clip that is nearly empty');
+  assert.ok(play('usp', 8).share > 0.65, 'a pistol');
+  assert.ok(play('awp', 8).share < 0.15, 'a sniper rifle');
+});
+
+test('each pause has its own draw for the reload, also when the shot of a kill was not counted', () => {
+  const random = Object.assign(() => 0.99, { gauss: () => 0 });
+  const c = { me: { weapon: 'ak47' }, own: { weapons: { ak47: { clip: 29, reserve: 90 } }, reloading: false }, s: { seenAt: 0, firedAt: 0 }, time: 1, random };
+  assert.equal(refills(c), false);
+  // The clip falls with no count of the shots. The next draw says yes.
+  Object.assign(c, { time: 3, random: Object.assign(() => 0, { gauss: () => 0 }) });
+  c.s.seenAt = 2;
+  assert.equal(refills(c), false, 'the draw of the pause stays');
+  c.own.weapons.ak47.clip = 20;
+  assert.equal(refills(c), true);
+});
+
+test('wayBack follows the shortest way, with the cost of a jump', () => {
+  // Floor 0 is the start. Floor 3 has a jump from floor 1 and a walk from floor 2.
+  const nav = navOf({ count: 4, xyz: new Float32Array([0, 0, 36, 40, 0, 36, 40, 40, 36, 80, 0, 36]), offsets: new Int32Array([0, 2, 3, 4, 4]), to: new Int32Array([1, 2, 3, 3]), kinds: new Uint8Array([0, 0, 2, 0]) });
+  assert.ok(distancesFrom(nav, 0)[1] < distancesFrom(nav, 0)[2]);
+  assert.deepEqual(wayBack(nav, 0, 3, 10), [2, 0]);
+});
+
+test('distancesTo gives the length of the way from each floor, also where a way goes in one direction', () => {
+  // 0 > 1 > 2, and back only from 1 to 0.
+  const nav = navOf({ count: 3, xyz: new Float32Array([0, 0, 0, 24, 0, 0, 48, 0, 0]), offsets: new Int32Array([0, 1, 3, 3]), to: new Int32Array([1, 0, 2]), kinds: new Uint8Array(3) });
+  const to = distancesTo(nav, 2);
+  assert.ok(to[2] === 0 && to[1] > 0 && to[0] > to[1]);
+  assert.equal(to[0], distancesFrom(nav, 0)[2]);
+  assert.deepEqual([...distancesTo(nav, 0)].map(Number.isFinite), [true, true, false]);
 });
 
 test('a bot goes on to a dropped bomb that something holds it from, and leaves one that it does not get', () => {

@@ -67,7 +67,7 @@
  *   `score`: the rounds that each side won, as the scoreboard shows them; null or absent when the host has none.
  * @property {Player[]} players
  * @property {number|null} [restartAt] World time of the next round after a defuse.
- * @property {{id: number, name: string, point: Vec3}[]} [drops] Items at rest after a defuse.
+ * @property {{id: number, name: string, point: Vec3}[]} [drops] Guns at rest on the floor.
  * @property {{state: 'carried'|'dropped'|'planted'|'defused'|'exploded', carrier: (number|string|null), origin: (Vec3|null), explodeAt: (number|null), defuser: (number|string|null), arming: (number|string|null)}|null} bomb
  *   `defuser` and `arming` name the player who defuses or arms the bomb now.
  * @property {{origin: Vec3, radius: number}[]} smokes The smoke clouds that stand now.

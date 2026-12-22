@@ -1,7 +1,7 @@
 // The fight: the gun, the point of the aim, the trigger and the feet, with the reaction, the aim and the recoil
 // control of the bot's profile. Ported from csbih-player (bot.js fight); the feet are new (moves.js fightStep).
 
-import { PI, RAD, atan2, cos, eyeOf, forwardOf, hypot, max, min, sin, toward } from './geometry.js';
+import { PI, RAD, atan2, cos, exp, eyeOf, forwardOf, hypot, max, min, sin, toward } from './geometry.js';
 import { hand, startHand } from './aim.js';
 import { approachPoint } from './watch.js';
 import { dodge, fightStep, reloadStep } from './moves.js';
@@ -92,7 +92,7 @@ export function startFight(c) {
   s.runGun = s.strafe && random() < RUN_GUN;
   s.crouch = random() < skill.duckInFight;
   s.strafeTurn = 0;
-  s.taps = undefined;
+  s.pistolRow = undefined;
   // A sniper that meets an enemy near with the pistol in the hand fights with the pistol: the draw of the rifle
   // takes longer than that fight.
   const t = s.target;
@@ -110,6 +110,34 @@ export function startFight(c) {
 export function seeAgain(c) {
   const { s, skill, time, random } = c;
   s.reactAt = max(s.reactAt, time + skill.reaction * random(AGAIN[0], AGAIN[1]));
+}
+
+// The share of the pauses after shots at an enemy in view in which the recorded players fill the clip again, by the part
+// of the clip that is left (up to the first number), and the seconds from the last shot to that reload: the middle and
+// the spread of its logarithm (docs/measures/2026-12-22-audit.md).
+const REFILL = {
+  sniper: [[1, 0.02]],
+  pistol: [[0.2, 0.98], [0.6, 0.88], [0.8, 0.77], [1, 0.47]],
+  gun: [[0.2, 0.68], [0.4, 0.62], [0.6, 0.5], [0.8, 0.2], [1, 0.15]],
+};
+const REFILL_DELAY = 0.5;
+const REFILL_SPREAD = 0.9;
+// Under half a clip a player fills it at the latest after so long with no enemy in sight (s).
+const REFILL_LATEST = 4;
+
+/** True when the bot fills its clip in a pause of the fight. Drawn once for each pause: `s.refill.after` is Infinity without one. */
+export function refills({ me, own, s, time, random }) {
+  const held = own.weapons[me.weapon];
+  const full = WEAPONS[me.weapon]?.clip ?? 0;
+  if (!full || !held || held.clip >= full || !(held.reserve > 0) || own.reloading) return false;
+  const quiet = time - max(s.firedAt ?? 0, s.seenAt);
+  // The clip too: the shot of a kill ends the fight before the fight counts it.
+  if (s.refill?.weapon !== me.weapon || s.refill.shot !== s.firedAt || s.refill.clip !== held.clip) {
+    const table = isSniper(me.weapon) ? REFILL.sniper : isPistol(me.weapon) ? REFILL.pistol : REFILL.gun;
+    const [, share] = table.find(([part]) => held.clip / full <= part);
+    s.refill = { shot: s.firedAt, weapon: me.weapon, clip: held.clip, after: random() < share ? REFILL_DELAY * exp(random.gauss() * REFILL_SPREAD) : Infinity };
+  }
+  return quiet >= s.refill.after || (held.clip < full / 2 && quiet > REFILL_LATEST);
 }
 
 /** The shots of the gun in the hand since the last tick, read off its clip. */
@@ -249,14 +277,14 @@ export function fight(c, cmd) {
   const w = WEAPONS[me.weapon];
   let resting = time < (s.restUntil ?? 0);
   // The taps of a pistol far away: drawn for each row of taps.
-  if (!w?.auto && far && isPistol(me.weapon)) s.taps ??= PISTOL_TAPS[0] + Math.floor(random() * (PISTOL_TAPS[1] - PISTOL_TAPS[0] + 1));
+  if (!w?.auto && far && isPistol(me.weapon)) s.pistolRow ??= PISTOL_TAPS[0] + Math.floor(random() * (PISTOL_TAPS[1] - PISTOL_TAPS[0] + 1));
   // An automatic sniper rifle through the scope: one aimed shot, then the rest in which its accuracy comes back.
   const aimed = scopeShot ? aimedRestOf(me.weapon) : 0;
-  const burst = aimed ? 1 : w?.auto ? (sniper || cycleOf(me.weapon) ? Infinity : max(1, Math.round(far ? skill.burstFar : skill.burstNear))) : far && isPistol(me.weapon) ? s.taps : Infinity;
+  const burst = aimed ? 1 : w?.auto ? (sniper || cycleOf(me.weapon) ? Infinity : max(1, Math.round(far ? skill.burstFar : skill.burstNear))) : far && isPistol(me.weapon) ? s.pistolRow : Infinity;
   if (!resting && s.burstShots >= burst) {
     s.restUntil = time + (aimed ? aimed * random(AIMED_SPREAD[0], AIMED_SPREAD[1]) : far ? random(0.3, 0.5) : random(0.15, 0.3));
     s.burstShots = 0;
-    s.taps = undefined;
+    s.pistolRow = undefined;
     resting = true;
   }
   const onAim = off <= room * (s.burst === 0 ? FIRST_SHOT_ROOM : 1);

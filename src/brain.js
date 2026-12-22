@@ -7,21 +7,21 @@ import { seeded } from './random.js';
 import { navOf, searchCount } from './nav.js';
 import { placesOf } from './places.js';
 import { Team } from './team.js';
-import { census, listen, look, track } from './senses.js';
+import { THREAT_RANGE, census, listen, look, track } from './senses.js';
 import { lookAt } from './aim.js';
 import { noiseAim, restLook, viewOpen } from './watch.js';
 import { giveUp, leaveLadder, makeWay, restStuck, walkTo } from './walk.js';
-import { fight, seeAgain, startFight } from './fight.js';
-import { duckTap, flinch, idleJump, jumpOut, sideStep } from './moves.js';
+import { fight, refills, seeAgain, startFight } from './fight.js';
+import { duckTap, flinch, idleJump, jumpOut, openAngle, sideStep } from './moves.js';
 import { decide, forgetGoal, tradersOf } from './tactics.js';
 import { buyList } from './buy.js';
 import { flashToAvoid, lineupThrow } from './grenades.js';
-import { giveRoom, initiative } from './roles.js';
+import { giveRoom, initiative, linksOf } from './roles.js';
 import { planRound, updatePlan } from './plan.js';
 import { steerRoute } from './route.js';
 import { siteWays, stagePlaces } from './sites.js';
 import { idleCommand } from './contract.js';
-import { WEAPONS, bestGun, isGrenade, isMelee, isPistol, isSniper } from './weapons.js';
+import { bestGun, isGrenade, isMelee, isPistol, isSniper } from './weapons.js';
 
 /** A player of no special skill: the motor profile of the reference bots (csbih-player bot.js DEFAULT_PROFILE). */
 export const DEFAULT_PROFILE = {
@@ -67,14 +67,20 @@ const PLAN_EVERY = 1;
 // How often a bot looks for enemies, in seconds; how long it remembers one it no longer sees.
 const LOOK_EVERY = 0.05;
 const MEMORY = 2.5;
+// The same for a player at the bomb with the use key: an enemy that went out of sight does not keep it from the
+// defuse. With less than DEFUSE_LAST seconds of the defuse left, it does not let go of the key for a fight.
+const DEFUSE_MEMORY = 0.3;
+const DEFUSE_LAST = 1;
+// With less of the round's clock left (s) a plant that stops cannot start again: the plant, and the fight. A plant that
+// the clock ends first is no reason to leave a fight.
+const PLANT_LAST = 5;
+const PLANT_SECONDS = 3;
+const PLANT_START = 0.05;
 // Seconds without an enemy after which a pistol drawn in a fight goes back for the rifle.
 const RIFLE_BACK = 2;
 // A sniper holds its scope this long (s) after the last sight of an enemy, and with the feet not in a fight.
 const SCOPE_HOLD = 1;
-// A sound of an enemy within this distance is a sign of an enemy near: no knife on a run for a while after it
-// (walk.js runHand). A step sounds to 1100 units; a shot further away is somebody else's fight.
-const THREAT_RANGE = 1200;
-// A call of the team within this many seconds counts as that sign too.
+// A call of the team within this many seconds counts as a sign of an enemy near (senses.js THREAT_RANGE).
 const THREAT_CALL = 5;
 // A run: over this speed (units a second), as a profile counts the run time of its player. A bot starts a match
 // with this many seconds of run on its count, as if it came from a round before: the knife can come out in its
@@ -84,8 +90,10 @@ const RUN_BEFORE = 15;
 // On the route of a player a bot holds the knife as that player did, but not this soon after a sign of an enemy near.
 const ALERT_SECONDS = 8;
 // The tasks that the round waits for, and the seconds of the round clock under which every run is one.
-const HURRY = new Set(['fetch', 'search', 'escape', 'stop-defuse', 'guard', 'lineup', 'pickup']);
+const HURRY = new Set(['fetch', 'search', 'escape', 'stop-defuse', 'guard', 'lineup', 'pickup', 'loot']);
 const HURRY_CLOCK = 30;
+// The tasks that go for the place of an enemy.
+const ANGLED = new Set(['hunt', 'trade']);
 // A bot buys this long after the round's start, as a hand goes through the menu.
 const BUY_AFTER = [0.4, 2.5];
 
@@ -145,7 +153,6 @@ export function createBrain({ map, ports, seed = 1, retake = false }) {
     frame(frame) {
       brain.tick++;
       brain.now = frame;
-      brain.searchAt = searchCount(nav);
       brain.census = census(frame);
       for (const bot of brain.bots.values()) bot.side = brain.census.byId.get(bot.id)?.team ?? bot.side;
       const score = frame.round.score ?? null;
@@ -192,7 +199,9 @@ export function createBrain({ map, ports, seed = 1, retake = false }) {
       c.mateCount = brain.census[me.team].alive;
       c.enemyCount = brain.census[other].alive;
       c.lookEvery = Math.max(1, Math.round(LOOK_EVERY / frame.dt)) * frame.dt;
-      return command(c);
+      const cmd = command(c);
+      if (searchCount(nav) !== c.searchAt) c.team.searched = c.tick;
+      return cmd;
     },
 
     /**
@@ -210,14 +219,14 @@ export function createBrain({ map, ports, seed = 1, retake = false }) {
   // the places where the attackers wait: on a large level they take a quarter of a second.
   placesOf(nav, map);
   map.bombSites.forEach((_, k) => {
-    stagePlaces(brain, k);
+    linksOf(brain, stagePlaces(brain, k));
     siteWays(brain, k);
   });
   return brain;
 }
 
 function newState() {
-  return { target: null, seenAt: -Infinity, lastSeen: null, reactAt: Infinity, burst: 0, burstShots: 0, restUntil: 0, path: null, pathKey: null, pathAt: -Infinity, pathIndex: 0, stuckSince: null, stuckFor: 0, bought: false };
+  return { target: null, seenAt: -Infinity, lastSeen: null, reactAt: Infinity, burst: 0, burstShots: 0, restUntil: 0, path: null, pathKey: null, pathAt: -Infinity, pathIndex: 0, stuckSince: null, stuckFor: 0, bought: false, deaths: [], deathsSeen: 0 };
 }
 
 /** One tick of one bot. */
@@ -241,8 +250,7 @@ function command(c) {
   else s.reloadAt ??= time;
   // The last sign of an enemy near: a sight, a hit, a sound within THREAT_RANGE, or a call of the team about a
   // place that near. A shot far away is none.
-  const n = s.noise;
-  if (n && (n.distance < THREAT_RANGE || n.kind === 'hit')) s.threatAt = Math.max(s.threatAt ?? -Infinity, n.at);
+  if (s.alarm && time >= s.alarm.reactAt) s.threatAt = Math.max(s.threatAt ?? -Infinity, s.alarm.at);
   s.threatAt = Math.max(s.threatAt ?? -Infinity, s.seenAt, own.hurt?.at ?? -Infinity);
   if (c.every(0.25) && c.team.enemiesSeen(time, THREAT_CALL).some((g) => hypot(g.point[0] - me.origin[0], g.point[1] - me.origin[1]) < THREAT_RANGE)) s.threatAt = time;
   // The run time of the bot in this match, and the part of it with the knife out.
@@ -267,7 +275,15 @@ function command(c) {
   const rush = me.team === 'CT' && c.team.enemiesLived && !c.enemyCount && (goal.kind === 'defuse' || goal.task === 'search');
   const pickup = goal.task === 'pickup';
   if (pickup) s.hop = null;
-  const fighting = !rush && !pickup && Boolean(s.target) && time - s.seenAt < MEMORY;
+  // A bot at the bomb holds the key until it has reacted to a sight, and a defuser comes back to it when that enemy is out
+  // of sight. With the defuse about to end, or with no time to start again, it holds the key to the end.
+  const defuses = goal.kind === 'defuse' && goal.near;
+  const { timeLeft } = frame.round;
+  if (goal.kind !== 'plant') s.armAt = null;
+  const last = defuses ? goal.last || goal.ends - time < DEFUSE_LAST
+    : timeLeft < PLANT_LAST && timeLeft > PLANT_SECONDS + (s.armAt == null ? PLANT_START : s.armAt - time);
+  const holds = (defuses || goal.kind === 'plant') && Boolean(s.target) && (time < s.reactAt || last);
+  const fighting = !rush && !pickup && !holds && Boolean(s.target) && time - s.seenAt < (defuses ? DEFUSE_MEMORY : MEMORY);
   if (giveUp(c, fighting)) {
     forgetGoal(c, goal);
     s.lastPoint = null;
@@ -276,7 +292,7 @@ function command(c) {
   let heard = null;
   if (fighting) feet = fight(c, cmd);
   else {
-    s.target = null;
+    if (!holds) s.target = null;
     // An enemy heard and not seen: the eyes go where it will come from, whatever the goal wants of them.
     heard = rush || pickup || goal.kind === 'plant' || (goal.kind === 'defuse' && goal.near) ? null : noiseAim(c);
     if (heard) lookAt(c, cmd, heard.yaw, heard.pitch);
@@ -317,6 +333,11 @@ function command(c) {
     // Under fire, now and then with a jump (moves.js jumpOut).
     if (jumpOut(c)) cmd.jump = true;
   }
+  // The line to the place of an enemy that the bot goes for or hears opens with a side step (moves.js openAngle).
+  if (!feet && !bound && !fighting && !c.hurry && goal.kind === 'goto') {
+    if (goal.walk) cmd.walk = true;
+    if (openAngle(c, cmd, heard ? s.noise.point : ANGLED.has(goal.task) ? s.task?.watch : null)) feet = true;
+  }
   if (!feet && goal.point) {
     const share = !fighting && !rush && !pickup && !c.free && c.enemyCount > 0 && goal.task !== 'escape' && goal.kind !== 'defuse';
     walkTo(c, cmd, goal.point, !fighting && !goal.look && !heard, share);
@@ -337,10 +358,7 @@ function command(c) {
   if (!fighting && !knives && !c.free && goal.kind !== 'plant' && isMelee(cmd.weapon ?? me.weapon) && bestGun(own) !== 'knife' && !(s.knifeTick === c.tick || (goal.kind === 'route' && time - s.threatAt > ALERT_SECONDS))) cmd.weapon = bestGun(own);
   // In free time the knife is out: a player runs fastest with it.
   if (c.free && !fighting && own.weapons.knife && me.weapon !== 'knife') cmd.weapon = 'knife';
-  // A quiet moment: a clip under half is filled again, as players did between fights.
-  const gun = own.weapons[me.weapon];
-  const full = WEAPONS[me.weapon]?.clip ?? 0;
-  if (!fighting && full && gun && gun.clip < full / 2 && gun.reserve > 0 && !own.reloading && time - s.seenAt > 1.5) cmd.reload = true;
+  if (!fighting && refills(c)) cmd.reload = true;
   if (rush || pickup) {
     cmd.walk = cmd.attack2 = cmd.reload = false;
     // Do not change hands during use. Drop only at the item, with its slot in hand.
@@ -351,9 +369,12 @@ function command(c) {
     } else if (!goal.near && own.weapons.knife && me.weapon !== 'knife') cmd.weapon = 'knife';
   }
   // The bomb: armed with the C4 out and the attack held, defused with use held, both standing still.
+  if (fighting) s.armAt = null;
   if (goal.kind === 'plant' && !fighting) {
     cmd.weapon = 'c4';
-    if (me.weapon === 'c4') {
+    if (me.weapon !== 'c4') s.armAt = null;
+    else {
+      s.armAt ??= time;
       cmd.weapon = undefined;
       cmd.attack = true;
       cmd.forward = 0;

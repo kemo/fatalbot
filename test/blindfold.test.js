@@ -41,9 +41,9 @@ test('G6: a teammate that does not see an enemy never holds its exact place', ()
 });
 
 // A floor with no wall; the Ts spawn in the east, so a CT at rest looks east (yaw 0).
-const openFloor = (seed) => {
+const openFloor = (seed, options = {}) => {
   const brain = createBrain({ map: flatMap({ size: 120, spawns: [1500, -1500] }), ports: flatPorts({ half: -1 }), seed });
-  brain.join(1);
+  brain.join(1, options);
   return brain;
 };
 
@@ -292,5 +292,278 @@ test('G6: a bot that comes into range late cannot hear an earlier sound', () => 
       return { commands, goals, noise: brain.bots.get(2).s.noise };
     };
     assert.deepEqual(play(true), play(false), type);
+  }
+});
+
+test('G6: hidden enemies that look for their way do not delay the way of a bot', () => {
+  // Two silent Ts behind the wall. The CT plays the same when this brain drives them and when it does not.
+  const sites = [SITES[0], { mins: [900, -50, 0], maxs: [1000, 50, 72] }];
+  const map = flatMap({ sites, size: 90, spawns: [1200, -1200], wall: 1000 });
+  const play = (seed, driven) => {
+    const brain = createBrain({ map, ports: flatPorts({ half: 1000 }), seed });
+    for (const id of driven ? [9, 1, 2] : [9]) brain.join(id);
+    let searches = 0;
+    const commands = runAll(brain, driven ? [1, 2, 9] : [9], 60, () => [
+      ...[1, 2].map((id) => player(id, 'T', [1200, id * 100, 36], { own: driven })), player(9, 'CT', [-1200, 0, 36], { own: true }),
+    ], undefined, () => { searches = brain.nav.search.gen; });
+    assert.equal(brain.bots.get(9).s.alertAt, undefined, 'the CT saw and heard nobody');
+    assert.ok(brain.debug(9).path && searches > 0);
+    return commands[9];
+  };
+  for (let seed = 1; seed <= 12; seed++) assert.deepEqual(play(seed, true), play(seed, false), `seed ${seed}`);
+});
+
+test('G6: a CT does not see the planted bomb through smoke, and hears its beep through smoke', () => {
+  const knows = (x, smokes) => {
+    const brain = createBrain({ map: flatMap({ size: 90, sites: SITES, spawns: [1000, -1200] }), ports: flatPorts({ half: -1 }), seed: 3 });
+    brain.join(1);
+    const at = [x, 0, 0];
+    runAll(brain, [1], 60, () => [player(1, 'CT', [-600, 0, 36], { own: true }), player(9, 'T', [-1300, 600, 36])],
+      (tick) => ({ bomb: { state: 'planted', origin: at, explodeAt: 35, defuser: null }, smokes, events: tick === 1 ? [{ type: 'planted', at }] : [] }));
+    return Boolean(brain.teams.CT.bomb.point);
+  };
+  const smoke = [{ origin: [0, 0, 36], radius: 115 }];
+  assert.equal(knows(600, []), true, '1200 units, a clear line');
+  assert.equal(knows(600, smoke), false, '1200 units, smoke on the line');
+  assert.equal(knows(200, smoke), true, '800 units: the beep');
+});
+
+test('G6: an enemy over or under the picture of a player is no target until the view comes to it', () => {
+  // The enemy is 300 units ahead of a bot that is high over the floor. The view holds level, then on the enemy.
+  for (const [rise, sees] of [[0, true], [200, true], [330, false], [564, false], [-330, false]]) {
+    for (let seed = 1; seed <= 4; seed++) {
+      const look = (pitch) => {
+        const brain = openFloor(seed);
+        for (let tick = 1; tick <= 300; tick++) {
+          brain.frame(frameAt(tick, [player(1, 'CT', [0, 0, 636], { own: true, pitch }), player(9, 'T', [300, 0, 636 + rise])]));
+          brain.think(1);
+        }
+        return Boolean(brain.bots.get(1).s.target);
+      };
+      assert.equal(look(0), sees, `seed ${seed}: ${rise} units up, a level view`);
+      assert.equal(look((-Math.atan2(rise, 300) * 180) / Math.PI), true, `seed ${seed}: ${rise} units up, the view on it`);
+    }
+  }
+});
+
+test('G6: a player that looks down does not see a ducked enemy past the edge of its picture', () => {
+  // The feet of the enemy, 120 units ahead on the same floor, lie 24 degrees under the eye.
+  for (const [pitch, sees] of [[66, false], [55, true]]) {
+    for (let seed = 1; seed <= 4; seed++) {
+      const brain = openFloor(seed);
+      for (let tick = 1; tick <= 200; tick++) {
+        brain.frame(frameAt(tick, [player(1, 'CT', [0, 0, 36], { own: true, pitch }), player(9, 'T', [120, 0, 18], { ducked: true, eye: 12 })]));
+        brain.think(1);
+      }
+      assert.equal(Boolean(brain.bots.get(1).s.target), sees, `seed ${seed}: ${pitch} degrees down`);
+    }
+  }
+});
+
+test('a shot behind a bot ends its plant and its recorded route after its reaction, not at once', () => {
+  const site = [{ mins: [-80, -80, 0], maxs: [80, 80, 72] }];
+  for (const goal of ['plant', 'route']) {
+    let heard = 0;
+    for (let seed = 1; seed <= 6; seed++) {
+      const brain = createBrain({ map: flatMap({ sites: site, size: 56, spawns: [-700, 700] }), ports: flatPorts({ half: -1 }), seed });
+      brain.join(1, goal === 'route' ? { route: () => ({ x: 0, y: 0, z: 36, yaw: 0, pitch: 0, duck: false, weapon: 'ak47', bomb: false }) } : {});
+      brain.join(2);
+      const goals = [];
+      let reactAt = null;
+      for (let tick = 1; tick <= 120; tick++) {
+        brain.frame(frameAt(tick, [player(1, 'T', [0, 0, 36], { own: true }), player(2, 'T', [-800, -800, 36], { own: true, yaw: 180 }), player(9, 'CT', [-300, 0, 36])],
+          { bomb: { state: 'carried', carrier: goal === 'plant' ? 1 : 2 }, events: tick === 20 ? [{ type: 'shot', player: 9, weapon: 'm4a1' }] : [] }));
+        brain.think(1);
+        goals[tick] = brain.debug(1).goal;
+        reactAt ??= brain.bots.get(1).s.noise?.reactAt ?? null;
+      }
+      if (reactAt === null) continue;
+      heard++;
+      const until = Math.floor(reactAt * 100 - 1e-6);
+      assert.ok(until > 25);
+      assert.ok(goals.slice(5, until).every((g) => g === goal), `seed ${seed}: ${goal} until tick ${until}`);
+      assert.notEqual(goals[until + 5], goal, `seed ${seed}: then it answers`);
+    }
+    assert.ok(heard >= 4);
+  }
+});
+
+test('a shot behind a bot with the knife on its recorded route draws its gun after its reaction, not at once', () => {
+  let heard = 0;
+  for (let seed = 1; seed <= 8; seed++) {
+    const brain = openFloor(seed, { route: () => ({ x: 0, y: 0, z: 36, yaw: 0, pitch: 0, duck: false, weapon: 'knife', bomb: false }) });
+    let reactAt = null;
+    let drawn = null;
+    for (let tick = 1; tick <= 120; tick++) {
+      brain.frame(frameAt(tick, [player(1, 'CT', [0, 0, 36], { own: true, weapon: 'knife' }), player(9, 'T', [-700, 0, 36])], { events: tick === 20 ? [{ type: 'shot', player: 9, weapon: 'ak47' }] : [] }));
+      const { weapon } = brain.think(1);
+      if (tick > 5 && weapon && weapon !== 'knife') drawn ??= tick;
+      reactAt ??= brain.bots.get(1).s.noise?.reactAt ?? null;
+    }
+    if (reactAt === null) continue;
+    heard++;
+    assert.ok(drawn === null || drawn >= Math.floor(reactAt * 100 - 1e-6), `seed ${seed}: drawn at ${drawn}, reaction at ${reactAt}`);
+  }
+  assert.ok(heard >= 5);
+});
+
+test('a sound changes no command before the reaction time of the bot ends', () => {
+  let answered = 0;
+  for (let seed = 1; seed <= 12; seed++) {
+    const play = (shot) => {
+      const brain = walled(seed, [2]);
+      let reactAt = null;
+      let task = null;
+      const commands = runAll(brain, [2], 120, () => [mate(), player(9, 'CT', [520, 0, 36])],
+        (tick) => ({ events: shot && tick === 20 ? [{ type: 'shot', player: 9, weapon: 'ak47' }] : [] }), (tick) => {
+          const { s } = brain.bots.get(2);
+          reactAt ??= s.noise?.attends ? s.noise.reactAt : null;
+          if (s.task) task ??= tick;
+        });
+      return { commands: commands[2], reactAt, task };
+    };
+    const shot = play(true);
+    const quiet = play(false);
+    if (shot.reactAt === null) continue;
+    answered++;
+    const until = Math.floor(shot.reactAt / 0.01 - 1e-6);
+    assert.ok(until > 25, 'the reaction takes some ticks');
+    const moves = (list) => list.slice(0, until).map((c) => [c.yaw, c.pitch, c.forward, c.side, c.walk]);
+    assert.deepEqual(moves(shot.commands), moves(quiet.commands), `seed ${seed}`);
+    assert.ok(shot.task > until && shot.task <= until + 12, `seed ${seed}: the task starts after the reaction (tick ${shot.task}, reaction ${until})`);
+  }
+  assert.ok(answered >= 8, `${answered} seeds heard the shot`);
+});
+
+test('two enemies that run side by side make one alarm: the bot answers after one reaction, not when they stop', () => {
+  // The nearest of the two changes on nearly each tick: they come nearer in turns.
+  const pair = (tick) => [0, 1].map((i) => player(8 + i, 'T', [-1100 + tick * 2.5 + (i === tick % 2 ? 3 : 0), i ? 40 : -40, 36], { velocity: [250, 0, 0] }));
+  for (let seed = 1; seed <= 8; seed++) {
+    const brain = openFloor(seed, { route: () => ({ x: 0, y: 0, z: 36, yaw: 0, pitch: 0, duck: false, weapon: 'knife', bomb: false }) });
+    let heardAt = null;
+    let drawn = null;
+    for (let tick = 1; tick <= 200; tick++) {
+      brain.frame(frameAt(tick, [player(1, 'CT', [0, 0, 36], { own: true, weapon: 'knife' }), ...pair(tick)]));
+      const { weapon } = brain.think(1);
+      const { s } = brain.bots.get(1);
+      if (s.noise?.distance < 900) heardAt ??= tick;
+      if (heardAt !== null && weapon && weapon !== 'knife') drawn ??= tick;
+    }
+    assert.ok(heardAt !== null, `seed ${seed}: it hears them`);
+    assert.ok(drawn !== null && drawn - heardAt <= 45, `seed ${seed}: heard at ${heardAt}, the gun at ${drawn}`);
+  }
+});
+
+test('a bot answers an enemy far away in its picture; with a shotgun it calls the enemy and opens no fight', () => {
+  for (const [weapon, fires] of [['m4a1', true], ['usp', true], ['m3', false]]) {
+    for (let seed = 1; seed <= 4; seed++) {
+      const brain = openFloor(seed);
+      let shots = 0;
+      let targets = 0;
+      let view = { yaw: 0, pitch: 0 };
+      for (let tick = 1; tick <= 250; tick++) {
+        const me = player(1, 'CT', [0, 0, 36], { own: true, weapon, ...view });
+        me.own.weapons = { knife: { clip: 0, reserve: 0 }, [weapon]: { clip: 8, reserve: 30 } };
+        brain.frame(frameAt(tick, [me, player(9, 'T', [2100, 0, 36])]));
+        const cmd = brain.think(1);
+        // The view holds still until the bot has its target.
+        if (brain.bots.get(1).s.target) {
+          view = { yaw: cmd.yaw, pitch: cmd.pitch };
+          targets++;
+        }
+        if (cmd.attack) shots++;
+      }
+      assert.ok(brain.teams.CT.enemies.has(9), `${weapon}, seed ${seed}: the team has a call`);
+      assert.equal(targets > 100, fires, `${weapon}, seed ${seed}: ${targets} ticks with a target`);
+      assert.equal(shots > 0, fires, `${weapon}, seed ${seed}: ${shots} shots`);
+    }
+  }
+});
+
+test('two enemies in sight that come nearer in turns: the bot stays with one and fires', () => {
+  for (const away of [500, 1600]) for (let seed = 1; seed <= 8; seed++) {
+    const brain = openFloor(seed);
+    let view = { yaw: 0, pitch: 0 };
+    let first = null;
+    for (let tick = 1; tick <= 200; tick++) {
+      const turn = Math.floor(tick / 15) % 2 ? 4 : -4;
+      brain.frame(frameAt(tick, [player(1, 'CT', [0, 0, 36], { own: true, ...view }), player(8, 'T', [away + turn, 40, 36]), player(9, 'T', [away - turn, -40, 36])]));
+      const cmd = brain.think(1);
+      // The view holds still until the bot has a target: at rest it can turn away before.
+      if (brain.bots.get(1).s.target) view = { yaw: cmd.yaw, pitch: cmd.pitch };
+      if (cmd.attack) first ??= tick;
+    }
+    assert.ok(first !== null && first < 120, `${away} units, seed ${seed}: the first shot at tick ${first}`);
+  }
+});
+
+// The commands of a CT at rest that hears shots behind it, and its state at the end. `shots`: [tick, id, place] each,
+// with 'step' as a fourth for one step of a run.
+const listens = (seed, shots, ticks = 160) => {
+  const brain = openFloor(seed);
+  const commands = [];
+  let view = { yaw: 0, pitch: 0 };
+  for (let tick = 1; tick <= ticks; tick++) {
+    const now = shots.filter(([at]) => at === tick);
+    // Out of the frame of its shot each T is over the picture: the bot sees nobody.
+    const ts = [8, 9].map((id) => {
+      const [, , place, kind] = now.find(([, by]) => by === id) ?? [0, id, [0, 0, 6000]];
+      return player(id, 'T', place, kind === 'step' ? { velocity: [250, 0, 0] } : {});
+    });
+    const events = now.filter(([, , , kind]) => kind !== 'step').map(([, id]) => ({ type: 'shot', player: id, weapon: 'ak47' }));
+    brain.frame(frameAt(tick, [player(1, 'CT', [0, 0, 36], { own: true, ...view }), ...ts], { events }));
+    const cmd = brain.think(1);
+    view = { yaw: cmd.yaw, pitch: cmd.pitch };
+    commands.push([cmd.yaw.toFixed(3), cmd.pitch.toFixed(3), cmd.forward, cmd.side, cmd.weapon ?? null]);
+  }
+  return { commands, s: brain.bots.get(1).s };
+};
+
+test('G6: who made a sound that the bot does not see changes no command', () => {
+  for (let seed = 1; seed <= 6; seed++) {
+    const shots = (second) => [[5, 8, [-181, 0, 36]], [120, second, [-60, 154, 36]]];
+    assert.deepEqual(listens(seed, shots(8)).commands, listens(seed, shots(9)).commands, `seed ${seed}`);
+  }
+});
+
+test('a shot far away that the bot lets pass gives no answer without a reaction to a new one near', () => {
+  for (let seed = 1; seed <= 6; seed++) {
+    const { s } = listens(seed, [[5, 8, [-1600, 0, 36]], [100, 9, [-200, 0, 36]]], 101);
+    assert.ok(s.noise.attends && s.noise.distance < 300, `seed ${seed}: it hears the shot near it`);
+    assert.ok(s.noise.reactAt >= 1 + 0.28 * 0.7 && s.alarm.reactAt >= 1 + 0.28 * 0.7, `seed ${seed}: a new reaction`);
+    // Another side: the sound that went past holds no attention.
+    const aside = listens(seed, [[5, 8, [-1400, 0, 36]], [20, 9, [0, -1150, 36]]], 21).s;
+    assert.ok(aside.noise.attends && Math.abs(aside.noise.distance - 1150) < 5, `seed ${seed}: the shot that counts`);
+  }
+});
+
+test('a step that the bot lets pass hides no shot of another enemy on the same side', () => {
+  let passed = 0;
+  for (let seed = 1; seed <= 20; seed++) {
+    const at = [-1000, 0, 36];
+    const step = listens(seed, [[5, 8, at, 'step']], 6).s.noise;
+    if (!step || step.attends) continue;
+    passed++;
+    const { s } = listens(seed, [[5, 8, at, 'step'], [10, 9, [-900, 40, 36]]], 11);
+    assert.ok(s.noise.attends && s.noise.kind === 'shot', `seed ${seed}: the shot holds the attention`);
+    assert.ok(s.noise.reactAt >= 0.1 + 0.28 * 0.7, `seed ${seed}: after its own reaction`);
+  }
+  assert.ok(passed >= 3, `${passed} seeds let the step pass`);
+});
+
+test('a shot on the other side, too far for the runner of the first one, gets its own reaction', () => {
+  for (let seed = 1; seed <= 12; seed++) {
+    const { s } = listens(seed, [[5, 8, [-20, 130, 36]], [50, 9, [-20, -90, 36]]], 51);
+    if (s.noise.heardAt < 0.5) continue;
+    assert.ok(s.noise.reactAt >= 0.5 + 0.28 * 0.7, `seed ${seed}: the reaction ends at ${s.noise.reactAt}`);
+  }
+});
+
+test('a sound from another floor drops the view of the sound before', () => {
+  for (let seed = 1; seed <= 12; seed++) {
+    const { s } = listens(seed, [[5, 8, [-700, 0, 36]], [100, 9, [-380, 120, 236]]], 101);
+    assert.ok(s.noise.distance < 500, `seed ${seed}: it hears the second shot`);
+    const first = listens(seed, [[5, 8, [-700, 0, 36]]], 101).s.noise.view;
+    if (first) assert.notEqual(s.noise.view?.yaw, first.yaw, `seed ${seed}: the view of the first`);
   }
 });

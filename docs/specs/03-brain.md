@@ -26,11 +26,19 @@ csbih-player's bot and what is new. The numbers are in the code, each with its s
 Ported from `bot.js look` and `hear`, with these rules made strict:
 
 - A bot sees an enemy in its view field (53 degrees each side, the picture of a 16:9 screen in the Player) with a
-  clear line to the head or the chest, no smoke between, within the reach of its gun. A sound near it draws the eye
+  clear line to the head or the chest, and no smoke between. A sound near it draws the eye
   to its maker at once inside that field. Out of it the sound turns the view after the bot's reaction, and gives no
   target (2026-12-12; before: 70 degrees, and a shot from behind up to 1400 units was seen in the same look).
+- The picture is 37 degrees high each side of its middle. A part of the body in it is enough (2026-12-22; before: no
+  limit, and a bot saw an enemy right over its head).
 - With zoom, the angle from the centre must also fit in half the field of the current zoom level. This check
-  uses both yaw and pitch for an enemy and for a bomb on the floor.
+  uses both yaw and pitch for an enemy and for a bomb on the floor. Smoke hides that bomb too.
+- No distance hides an enemy (2026-12-22; before: a limit for each gun, 1190 to 1630 units for pistols and rifles, past
+  which the bot did not see the enemy at all). With a shotgun or a knife it opens no fight past 700 or 1190 units
+  (`weapons.js ENGAGE`), but it calls the enemy to its team. An enemy far away stops each run, also one with little time
+  (the owner's ruling of 2026-12-22: a rule that let such a run pass a far enemy moved no gate and went back).
+- The target is the nearest enemy that the bot noticed. The enemy of the running fight counts with 75% of its distance
+  (2026-12-22; before, two enemies that came nearer in turns started the reaction again and again, and no shot fell).
 - Between looks the target moves at its last visible velocity. The kill feed can end the fight.
 - Seen is not noticed: an enemy at the edge of the view or far away takes longer, as in csbih-player.
 - **New:** an enemy that the bot cannot see or hear changes no command. The reference bot draws its gun for an
@@ -41,6 +49,12 @@ Ported from `bot.js look` and `hear`, with these rules made strict:
   A hit gives its direction once. Later silent movement cannot change either estimate.
 - A sound gives the place of its maker at most each 0.3 s (the step of a run), each time with a new error of 8% of
   the distance. Between two the bot keeps the last place: it does not track a runner through a wall.
+- **New (2026-12-22):** two things follow a sound (`senses.js hear`). The alarm: one reaction after the first sound within
+  1200 units the gun comes out, whoever makes the next sounds. The attention: the view and the tasks go to the nearest
+  maker. The ear knows no names: a sound from where the last maker can be by now is the same runner. A sound from the same
+  side (30 degrees) goes on with the same reaction. A maker on another side takes the attention only when it is nearer than
+  75% of the distance of the first, or when the bot let the first sound pass. Before, two enemies that ran side by side
+  started the reaction again on nearly each tick.
 - **New (2026-12-02):** the height of a heard place has an error of 15% of the distance, and the place takes the
   height of the floor of the graph nearest to it: a sound from the floor above can seem to come from the bot's own
   floor. After the last sound the place lies 30 units further off for each second (`senses.js ageNoise`). The view
@@ -58,6 +72,8 @@ Ported from `bot.js look` and `hear`, with these rules made strict:
   there is time before restart. Prefer a primary, then rifles and sniper rifles. Use price within a group.
   Reserve each item for one CT. End a chain of jumps and check the floor under a jump for the item height.
   Change an occupied slot only on the ground within touch range.
+- A CT at the bomb tries each defuse that the game can still accept: with 5 s left with a kit, 10 s without (the owner's
+  ruling of 2026-12-22). On the way it needs 0.25 s more, and the way (`tactics.js defuseNeeds`).
 - A T knows its team's bomb, as the radar shows it. Every player counts the bomb's seconds from the call.
   A T within 2,000 units hears a defuse start. After its reaction time it checks the bomb. The check ends when
   the bot sees the place empty, all CTs die, 10 s pass, or the plant ends. A silent stop gives no information.
@@ -69,7 +85,8 @@ Ported from `bot.js look` and `hear`, with these rules made strict:
 - The deaths and the places found empty go to the team at once.
 - The kill feed names the killer. The victim's team keeps the place of death from the radar. For a trade it
   uses a call of the killer less than 1 s old, with the error and age of that call. A death does not refresh
-  the call. Without a recent call, or for a grenade kill, the record has no place for a trade.
+  the call. Without a recent call, or for a grenade kill, the record has no place for a trade. After a kill with a
+  gun the bots then watch the place of death.
 
 ## 3. The hand (`aim.js`, `fight.js`)
 
@@ -94,6 +111,10 @@ Ported from `bot.js aimAt`, `hand` and `fight`, where the numbers were fitted to
   `weapons.js` (`drawOf`, `reloadOf`, `cycleOf`). The feet and the dodge read it; the trigger does not.
 - **New (2026-12-02):** a pistol further than 700 units fires rows of 2 to 4 taps with a rest of 0.3 to 0.5 s, as a
   rifle fires bursts. Nearer, it fires on.
+- A pause of the fight (`fight.js refills`): the bot fills its clip again as often as the recorded players do, by the
+  part of the clip that is left. For a rifle: 68% of the pauses under 20%, 50% at half, 15% over 80%. A pistol is
+  filled more often, a sniper rifle almost never. The reload starts 0.5 s (the middle) after the last shot or sight.
+  An enemy that runs near changes nothing: the players reload then as often as in quiet.
 - **New (2026-12-02):** a bot with an empty clip and no pistol to take, or with a reload under way, leaves the
   trigger alone and gives its feet to the reload (section 4), in the sight of the enemy and out of it.
 - **New (2026-12-02):** a sniper that meets an enemy within 600 units with the pistol in the hand (in the 2 s
@@ -136,6 +157,12 @@ round a teammate, the jump of a stuck bot, the island of the graph.
 
 - **New:** a jump is dear. The game slows the run for 1.3 s after it. The search prices a jump edge at 180 units,
   and on a walk edge the bot jumps at a ledge only once the ledge holds it up. The reference bot jumps on stairs.
+- **New (2026-12-22):** the view on a run with no enemy known (`watch.js runView`). For 75% of the spells of 1 to 2.5 s
+  the bot looks at the furthest floor in its sight on the way of the enemy from its spawn, when that floor lies 12 to
+  100 degrees off the run and the enemy can be there within 5 s. Recorded players look there with a middle error of 13
+  degrees (44 degrees to the line of the run). Before that time, and in the other spells, the view goes along the run.
+- **New (2026-12-22):** the side step into a known angle (`moves.js openAngle`). On the way to a sound, a hunt or a
+  trade, when 40 or 72 units to a side open the line to the place of the enemy, the bot takes that step first.
 - **New:** the bunny hop (`hop`): by the profile's habit (`jumpRate`, `hopChain`), on a straight open run, never in
   a hurry. In the air the forward key is up, a strafe key is down and the view swings 8 degrees across the way. The
   next jump comes on the landing, now and then a tick or two late. `hopChain` is the part of a player's flat jumps
@@ -303,27 +330,42 @@ New. The reference bots have no team plan.
   forward posts of other sites away and gives the Ts more rounds (docs/measures/2026-11-11-night.md, section 4).
 - A CT with a post holds it on a contact, and watches where the enemy comes into sight. The one CT that trades
   the death of a teammate leaves its post for the time of the trade.
-- The CTs rotate to a site when the team saw 60% of the living Ts near it within 6 s.
+- At most two bots of a team hunt one enemy (places within 400 units). The others that hear it watch for it.
+- A bot with no primary takes one from the floor when it sees it within 500 units and saw no enemy for 0.7 s, one bot
+  for each gun: the nearest (`tactics.js loot`). The bomb, a trade and a clock under 30 s come first.
+- After a defuse a bot leaves a gun to the teammate near it that has the weakest one (`tactics.js neediest`).
+- The CTs rotate to a site when the team saw 60% of the living Ts near it within 6 s. They go to another site when
+  the team sees more of the attack there, and home when it saw no T at the site for 20 s.
 - Before that, a part of the team goes: the first T that the team sees at a site
   brings the defenders of the other site over, the nearest first and one a second, and one of them stays.
   A rotator can take the place of an anchor if its way is less than 240 units longer.
   They go back when no T was seen at that site for 20 s, or when the team sees an attack at another site
   (`plan.js lean`). The recorded CTs travel after the first death of a round; the bots held their posts
   (docs/measures/2026-11-12-night.md).
-- **New (2026-12-02): the death of a teammate** (`tactics.js deathToAnswer`, `tradersOf`). With a recent call of the
-  killer, each living teammate within 1,200 units answers the death after its reaction time. The
+- **New (2026-12-02): the death of a teammate** (`tactics.js deathToAnswer`, `tradersOf`). Each living teammate
+  within 1,200 units answers the death after its reaction time. With a recent call of the killer, the
   nearest free teammates within reach go for the trade: two Ts within 1,000 units, one CT within 700. Free is: a
-  bot of this brain, not the bomb carrier, not under 35 of health, with no enemy in its own sight. They are chosen
+  bot of this brain, not the bomb carrier, not on the route of a recorded player, not under 35 of health, with no
+  enemy in its own sight. They are chosen
   once, at the death. A partner gets 240 units off its distance for this choice, after the test for reach.
   A trader runs for the killer's place, and holds its angle once it has a line to that place.
   Every other teammate within reach turns to where the killer comes into sight and watches for 3 to 6 s: a CT
-  with a post from its post. A bot under 35 of health takes cover from the killer's place. A death that the
-  killer's own death avenged asks for nothing. Until a bot has taken the death in, the call of the killer starts
+  with a post from its post. With no call of the killer nobody trades, and the teammates watch the way to the place
+  of death. A bot under 35 of health takes cover from the killer's place. A death that the
+  killer's own death avenged asks for nothing, and a trade or a watch that runs for it ends. Each death has its own
+  answer: a second death does not erase the first, and a trade goes on over the watch of another death. Until a bot has taken the death in, the call of the killer starts
   no task for it. A bot that plays the route of a recorded player keeps its route.
 - **New (2026-12-02):** the place where a teammate died is dangerous for 10 s (`walk.js dangerOf`, by
   `team.js deathsAt`): each of its floors costs a way 40 units more, so a way round it that is up to 480 units
   longer is taken. A teammate within reach finds its way again at once, and has its gun out. A run that the round
   waits for (the defuse, the escape, the fetch), the run of a trade and a route pay no such price.
+- The sound of a defuse sends the two Ts with the shortest way to the bomb. The others hold their posts.
+- A defuser looks at the bomb: the recorded defusers have it 6 degrees off the middle of the view, 18 at p90. It
+  holds the use key until it has reacted to an enemy in its sight, and goes back to the key 0.3 s after the last sight.
+  With under 1 s of the defuse left it does not let go. The CT that would end the defuse first gets it, by its way and
+  its kit (`tactics.js defuserOf`), but not a CT in a fight and not one with too little time; the other CTs within 640 units of the bomb guard. With no T alive all run for it. A guard takes a floor 150 to 450
+  units from the bomb with a line to it, with cover from a fresh call or a way in, 180 units from the other guards.
+  Each guard watches another one. A guard stays while the defuse beside it can end in time.
 - After a plant the CTs give the retake up by the count of players, as a call of the team: with a chance of 8%
   with the Ts one ahead and 22% with two or more ahead, drawn once for each count of the round. A CT within 500
   units of the bomb plays on, and a teammate at the bomb ends the call. A CT that saves leaves the blast and
@@ -338,11 +380,15 @@ New. The reference bots have no team plan.
 - With places to wait and no recorded formation, the Ts form pairs. The most eager players enter first.
   The others support them. A bot with the bomb at the start takes a support role. A person can have a
   support bot too. A spare T goes late (the lurker). The pairs prefer different ways in. The places are
-  at least 320 units apart when there is room. The support bot prefers a place behind its partner with
+  at least 320 units apart when there is room. The two places of a pair are chosen together, by the length of the way
+  between them, so a pair does not stand on two floors. The support bot prefers a place behind its partner with
   a clear line between them. On the way it walks when its partner runs just ahead within 160 units.
   An urgent task, a fight or a clock under 30 s takes priority. A bot never waits for a missing partner.
+- The support bot of a person looks every 2 s where that person is, and waits behind the place of the attack that they
+  are at (`roles.js placeBeside`). It goes in when the person runs past its place to the site.
 - At the planned time the first players add 0 to 0.5 s, support adds 1 to 2 s and the lurker adds 2 to 4 s.
-  After the first kill they can leave early, after 2 to 4 s, 2 to 8 s and 6 to 8 s respectively.
+  After the first kill they can leave early: the first player of a pair after 2 to 4 s, its partner 0.4 to 0.8 s
+  after it, and the lurker after 6 to 8 s. The support of a person leaves after 2 to 8 s.
   A lone T keeps the original places and times.
 - With the bomb on a person (a T that the brain does not drive) the plan follows that person: the site that they walk
   to becomes the plan's. "Walk to" is 500 units less of their way to it over five looks of a second, 300 more than to
@@ -352,6 +398,9 @@ New. The reference bots have no team plan.
 - The nearest T goes the whole way to a dropped bomb, past the last floor of its way: touch takes the bomb, not a place
   near it. After 8 s of tries within 100 units and out of a fight the team leaves that bomb for the round: it lies
   where no player comes (`tactics.js` beyondReach). Another place of the bomb starts a new count.
+- The carrier that plants stops for an enemy in its sight after its reaction. With under 5 s of the round left it
+  plants to the end when the plant can end in time. A CT at the bomb with no time for a fight and a new start starts
+  the defuse and holds its key too, when the defuse can end in time (2026-12-22).
 - The carrier in the site plants once no enemy was seen or heard within 1000 units of it for 3 s, by itself or by
   its team. Alone, or with under 40 s of the round left, it plants at once. Until then it fights for the site
   (`tactics.js quietToPlant`). The players plant with most of the CTs dead, and win many rounds with no plant.
@@ -391,15 +440,19 @@ them to the brain as `map.plans` (spec 02). With them:
 - An enemy in its sight in the last 1.5 s keeps the bot where it is. A shot that it hears does not.
 - A bot that waits for a known enemy (at its post, where the contact found it, or in cover) and a T at its post
   after the plant step in the same way, with the view where the enemy comes into sight. A bot that waits plants
-  its feet when a sign of that enemy is under 2 s old and within 700 units. The floors about a cover are out of the
-  enemy's sight; the floors about a post after the plant see the bomb.
+  its feet when a sign of that enemy is under 2 s old and within 700 units, on its own floor or in its sight. The floors about a cover are out of the
+  enemy's sight; the floors about a post after the plant see what the post watches and have
+  cover: nearly that of the post, or 0.8 of 2 (`tactics.js STEP_COVER`).
 - After a plant, keep one T on the plant view at each refresh. The other Ts share routes from CT
-  spawn and the most recent CT call. Rate a position within 300 units of any approach lower for
+  spawn and the most recent CT call. They need no line to the bomb: the recorded Ts have one in 16% to 19% of
+  their time after a plant (docs/measures/2026-12-22-audit.md). Rate a position within 300 units of any approach lower for
   every view. Keep the next step clear of these approaches. Release all three reservations when
   the bot leaves the post. Test the back and both sides
   for nearby cover. Prefer posts at least 250 units apart. Reserve the next steps too, with 180 units
-  between steps. Keep the view of the plant and the assigned entrance. A lone T or a T with at most
-  30 health gives cover more weight and stays there between contacts.
+  between steps. Keep the view of the assigned place, the plant or an entrance. A lone T or a T with at most
+  30 health gives cover more weight. It steps as the others do: the recorded Ts that are hurt or alone stand for 6 s or
+  more in 0% to 7% of their time. Only the last T with at most 30 health stays at its post between contacts.
+- A T leaves a post that has no floor to step to and looks for another one, up to 4 times for a bomb.
 - Each place has its own stand: a T that waits for an enemy still has its waiting place of the plan.
 - **Free time** (`tactics.js freeGoal`): a round is the team's when no enemy is left alive after one lived, or
   when its clock ran out with no bomb down. Then a player runs to floors about it, with the knife out, and a run
@@ -464,5 +517,7 @@ For a replay: a bot that plays on for a recorded player can get that player's ro
 
 ## 8. What the brain does not do yet
 
-- It does not shoot a vent or a window open on its way, and it does not pick up a gun from the floor.
+- It does not shoot a vent or a window open on its way.
+- It buys no AWP, drops no gun for a teammate and throws no grenade in a default match (audit of 2026-12-22, E2, E3).
+- The Ts choose their site at the start and do not change it for what they learn (T16).
 - Maps with no bomb: the bots hold and look about.

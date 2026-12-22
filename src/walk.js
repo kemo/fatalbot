@@ -5,7 +5,7 @@
 import { PI, RAD, abs, atan2, cos, hypot, max, min, sign, sin } from './geometry.js';
 import { JUMP, LADDER, WALK, findPath, navParts, nearestNode, nodePoint, searchFree, waysTo } from './nav.js';
 import { lookAt } from './aim.js';
-import { restLook } from './watch.js';
+import { restLook, runView } from './watch.js';
 import { WEAPONS, bestGun, drawOf, maxSpeedOf } from './weapons.js';
 import { runsOf } from './sites.js';
 import { hop } from './moves.js';
@@ -72,6 +72,8 @@ const KNIFE_CALM = 8;
 // teams leave their spawns at the same time, so nearer to the middle an enemy can come into sight before the gun
 // is out.
 const CONTACT_ROOM = 600;
+// The tasks with no time for a walk at the end of the way (`s.lastGoal`).
+const NO_WALK = new Set(['defuse', 'search', 'escape', 'save', 'fetch', 'stop-defuse']);
 // On the last floor of its way a bot that came no nearer to the point for this long is there. Where the level leaves
 // the straight walk to the point free, it tries again after END_AGAIN: what stood in its way was a player.
 const END_SECONDS = 0.5;
@@ -144,13 +146,14 @@ export function walkTo(c, cmd, point, facing, share = false) {
     if (facing) rest(c, cmd);
     return false;
   }
+  const resumed = s.walked !== c.tick - 1;
   s.walked = c.tick;
-  // The player's habit on the way: the walk near the end of it.
+  // The player's habit on the way: the walk near the end of it. A run with a clock has no time for it.
   if (s.walkFor !== key) {
     s.walkFor = key;
     s.walkNear = random() < skill.walkShare * 2;
   }
-  if (s.walkNear && left < 500) cmd.walk = true;
+  if (s.walkNear && left < 500 && !NO_WALK.has(s.lastGoal)) cmd.walk = true;
   // With no enemy left (free time) every run is a calm one.
   const calm = c.free || (time - s.seenAt > 5 && time - (s.alertAt ?? -Infinity) > 5);
   // At the island's floor with the way out: the way from there is found at once.
@@ -192,7 +195,8 @@ export function walkTo(c, cmd, point, facing, share = false) {
     // needs the bot at it: it goes on.
     if (s.pathIndex === path.length - 1 && !c.grab && !s.escape && me.onGround && !me.onLadder) {
       const gap = hypot(left, point[2] - o[2]);
-      if (s.endKey !== key || gap < s.endBest - 1) {
+      // A walk that goes on after a fight is a new one.
+      if (s.endKey !== key || resumed || gap < s.endBest - 1) {
         s.endKey = key;
         s.endBest = gap;
         s.endAt = time;
@@ -220,8 +224,9 @@ export function walkTo(c, cmd, point, facing, share = false) {
   const run = (atan2(dy, dx) * 180) / PI;
   // The view looks along the way a little ahead, not at the next floor of the grid: a player looks where they go.
   if (facing) {
-    const ahead = lookAhead(path, s.pathIndex, o) ?? target;
-    lookAt(c, cmd, (atan2(ahead[1] - o[1], ahead[0] - o[0]) * 180) / PI, 0);
+    const view = c.free ? null : runView(c, run);
+    const ahead = view ? null : lookAhead(path, s.pathIndex, o) ?? target;
+    lookAt(c, cmd, view?.yaw ?? (atan2(ahead[1] - o[1], ahead[0] - o[0]) * 180) / PI, view?.pitch ?? 0);
   }
   const rel = (run - cmd.yaw) * RAD;
   cmd.forward = cos(rel);
@@ -336,7 +341,8 @@ function runHand(c, cmd, left, node) {
   const safe = time - (s.threatAt ?? -Infinity) > KNIFE_CALM && ownPart;
   // A clip to fill: the quiet reload of the brain needs the gun in the hand.
   const held = own.weapons[gun];
-  const low = own.reloading || (held.clip < (WEAPONS[gun]?.clip ?? 0) / 2 && held.reserve > 0);
+  const full = WEAPONS[gun]?.clip ?? 0;
+  const low = own.reloading || (held.reserve > 0 && (held.clip < full / 2 || (held.clip < full && s.refill?.weapon === gun && s.refill.after < Infinity)));
   if (me.weapon === 'knife') {
     if (safe && left > back) s.knifeTick = c.tick;
     else cmd.weapon = gun;

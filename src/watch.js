@@ -1,8 +1,8 @@
 // Where a bot looks when it does not see an enemy: the place where an enemy comes into sight (the approach points of
 // the official CS bot), never a wall. The crosshair waits where the fight starts.
 
-import { PI, cos, eyeOf, hypot, sin, toward, turn } from './geometry.js';
-import { findPath, nearestNode, searchFree } from './nav.js';
+import { PI, abs, cos, eyeOf, hypot, sin, toward, turn } from './geometry.js';
+import { distancesFrom, findPath, nearestNode, nodePoint, searchFree, wayBack } from './nav.js';
 import { SIGHTING_SECONDS } from './team.js';
 
 // How long a sound holds the bot's attention.
@@ -13,6 +13,8 @@ const NOISE_KEEP = 1.5;
 const APPROACH_EVERY = 1.5;
 const APPROACH_MOVED = 64;
 const APPROACH_STEPPED = 48;
+// An aim that a corner hides now is looked for again at most this often.
+const APPROACH_AGAIN = 0.15;
 const APPROACH_KEPT = 4;
 const APPROACH_NODES = 60;
 // A point nearer than this is the wall at the bot's own shoulder, no place to watch.
@@ -28,6 +30,17 @@ const REST_MIN = 1.5;
 const REST_MAX = 4;
 const REST_DRIFT = 1;
 const REST_MOVED = 64;
+// On a run with no enemy known: the part of the spells in which the view is on the way of the enemy, the length of a
+// spell and the time between two looks for that place (s), and how far off the run it lies (degrees). In 48% of the
+// samples of recorded players it lies 15 to 100 degrees off, and there the view is on it to 16 degrees in the middle
+// (docs/measures/2026-12-22-audit.md).
+const WATCH_SHARE = 0.75;
+const WATCH_SPELL = [1, 2.5];
+const WATCH_EVERY = 0.3;
+const WATCH_OFF = [12, 100];
+// The run of an enemy (units a second), and the time that it can be early (s).
+const ENEMY_RUN = 250;
+const ENEMY_EARLY = 5;
 // The angles kept for a place, and how far apart they lie.
 const KEPT = 3;
 const APART = 25;
@@ -44,7 +57,9 @@ export function approachPoint(c, eye, point) {
   const key = (Math.round(point[0] / APPROACH_MOVED) * 73856093) ^ (Math.round(point[1] / APPROACH_MOVED) * 19349663) ^ (Math.round(point[2] / APPROACH_MOVED) * 83492791);
   const answers = (s.approach ??= new Map());
   const cached = answers.get(key);
-  if (cached && time < cached.until && hypot(cached.from[0] - me.origin[0], cached.from[1] - me.origin[1], cached.from[2] - me.origin[2]) < APPROACH_STEPPED) return cached.aim;
+  if (cached && time < cached.until && hypot(cached.from[0] - me.origin[0], cached.from[1] - me.origin[1], cached.from[2] - me.origin[2]) < APPROACH_STEPPED &&
+      // A short step can bring a corner between the eye and the aim.
+      (!cached.aim || time - cached.at < APPROACH_AGAIN || ports.traceLine(eye, cached.aim) >= 1)) return cached.aim;
   const at = [point[0], point[1], point[2] + STANDING_EYE];
   const open = ports.traceLine(eye, at) >= 1;
   // After another search of this command: the old answer for a tick, and nothing kept. With no old answer there is
@@ -67,7 +82,7 @@ export function approachPoint(c, eye, point) {
       }
     }
   }
-  answers.set(key, { from: [...me.origin], until: time + APPROACH_EVERY, aim });
+  answers.set(key, { from: [...me.origin], at: time, until: time + APPROACH_EVERY, aim });
   return aim;
 }
 
@@ -86,6 +101,51 @@ export function noiseAim(c) {
   // A hit tells its side and no place (senses.js look): with no place to watch, the view turns to that side.
   else if (n.kind === 'hit') n.view ??= toward(eye, [n.point[0], n.point[1], eye[2]]);
   return n.view ?? null;
+}
+
+/**
+ * The furthest floor in the bot's view on the way of the enemy from its spawn to the bot, or null. With `s.liveAt` known,
+ * only a floor that the enemy can have reached by now.
+ */
+function enemyWay(c) {
+  const { me, s, time, brain } = c;
+  const { nav, ports } = brain;
+  const start = brain.spawnMid[me.team === 'T' ? 'CT' : 'T'];
+  if (!nav || !start) return null;
+  const from = nearestNode(nav, start, 8, 200);
+  const to = nearestNode(nav, me.origin, 3, 48);
+  if (from < 0 || to < 0) return null;
+  const eye = eyeOf(me);
+  const reach = (time - (s.liveAt ?? time) + ENEMY_EARLY) * ENEMY_RUN;
+  const dist = distancesFrom(nav, from);
+  const way = wayBack(nav, from, to, APPROACH_NODES);
+  for (let i = way.length - 1; i >= 0; i -= 2) {
+    if (dist[way[i]] > reach) continue;
+    const p = nodePoint(nav, way[i]);
+    if (hypot(p[0] - eye[0], p[1] - eye[1]) < APPROACH_NEAR) return null;
+    p[2] += STANDING_EYE;
+    if (ports.traceLine(eye, p) >= 1) return p;
+  }
+  return null;
+}
+
+/**
+ * The view of a bot that runs along `run` (degrees) and knows of no enemy: for most of the time the place where the way
+ * of the enemy comes into its sight, when that lies to a side. Null: the view goes along the run.
+ */
+export function runView(c, run) {
+  const { me, s, time, random } = c;
+  if (!s.runView || time >= s.runView.until) s.runView = { until: time + random(WATCH_SPELL[0], WATCH_SPELL[1]), watches: random() < WATCH_SHARE, at: -Infinity, aim: null };
+  const v = s.runView;
+  if (!v.watches) return null;
+  if (time - v.at >= WATCH_EVERY) {
+    v.at = time;
+    v.aim = enemyWay(c);
+  }
+  if (!v.aim) return null;
+  const view = toward(eyeOf(me), v.aim);
+  const off = abs(turn(view.yaw - run));
+  return off >= WATCH_OFF[0] && off <= WATCH_OFF[1] ? view : null;
 }
 
 /** True when the view (yaw, pitch) runs at least VIEW_OPEN units from the eye. */

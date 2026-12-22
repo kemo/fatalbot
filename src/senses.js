@@ -3,10 +3,10 @@
 // The rules of sight and hearing are ported from csbih-player (bot.js look and hear, senses.js noiseOf): the view
 // field, the line to the head or the chest, the smoke, the time to notice, the earshot of each sound.
 
-import { RAD, abs, cos, distance, eyeOf, flat, hypot, max, min, sin, toward, turn } from './geometry.js';
-import { ENGAGE, ENGAGE_DEFAULT, bestGun, isGrenade } from './weapons.js';
+import { RAD, abs, atan2, cos, distance, eyeOf, flat, hypot, max, min, sin, toward, turn, yawTo } from './geometry.js';
+import { ENGAGE, bestGun, isGrenade } from './weapons.js';
 import { placeAt } from './places.js';
-import { nearestNode, nodePoint } from './nav.js';
+import { distancesTo, nearestNode, nodePoint } from './nav.js';
 import { nearestSite, touches } from './sites.js';
 
 // What each sound carries (units). A step at a full run fades out at about 1250 (YaPB hears 1280); a shot carries
@@ -16,6 +16,7 @@ const STEP_SPEED = 150;
 const FULL_RUN = 250;
 const SHOT_EARSHOT = 2000;
 const SILENCED_EARSHOT = 500;
+// A shot draws the eye to its maker for this long after the reaction to it (s).
 const SHOT_FRESH = 0.5;
 const RELOAD_EARSHOT = 500;
 const LADDER_EARSHOT = 900;
@@ -24,12 +25,23 @@ const BOMB_EARSHOT = 900;
 const BEEP_EARSHOT = 1000;
 // A CT sees a bomb on the floor this far away.
 const BOMB_SIGHT = 1500;
+// The bot that gets a dropped bomb changes when another one is this much nearer by its way (units). A bot with no way
+// comes after every bot with one.
+const CLOSER = 64;
+const NO_WAY = 1e6;
 // A T hears a defuse this far off (the official CS bot).
 export const DEFUSE_HEARD = 2000;
 // A defuse without a kit takes 10 s (csbih-player bomb.js). A T hears the start only.
 const DEFUSE_SECONDS = 10;
 // The field of view of each zoom level (csbih-player weapons.js ZOOM).
 const ZOOM = { awp: [40, 10], scout: [40, 15], g3sg1: [40, 15], sg550: [40, 15], aug: [55], sg552: [55] };
+// Half the height of the picture without a scope (degrees): 74 degrees for default_fov 90 at 4:3, and for the wider
+// picture of a 16:9 screen.
+const VIEW_UP = 37;
+const BODY_HALF = 36;
+const DUCKED_HALF = 18;
+// The part of its distance that counts for the enemy of the running fight, in the choice of the nearest one.
+const TARGET_KEEP = 0.75;
 // A CT this near the middle of a site that hears no beep knows that no bomb lies there.
 const SITE_CHECK = 400;
 
@@ -55,6 +67,16 @@ const NOISE_HEIGHT_ERROR = 0.15;
 const NOISE_DRIFT = 30;
 // A shot further away than this is somebody else's fight: it brings the gun out, and no turn of the head.
 const NOISE_TURN_SHOT = 1200;
+// Two sounds this near to each other for the ear are one side (degrees). An enemy on another side takes the attention
+// when its distance is under NOISE_NEARER of that of the first. Two places further apart in height than NOISE_FLOOR
+// (units) are two floors.
+const NOISE_SIDE = 30;
+const NOISE_FLOOR = 72;
+const NOISE_NEARER = 0.75;
+// An enemy heard or called this near is a threat: the gun comes out for it. A shot further away brings it out for nobody.
+export const THREAT_RANGE = 1200;
+// A carrier plants with no enemy seen or heard this near (tactics.js quietToPlant).
+export const PLANT_RANGE = 1000;
 // A hit whose shot the bot did not hear tells the side it came from, not the place (the HUD lights the sides of the
 // Damage message's origin: cl_dll health.cpp CalcDamageDirection). The error of that side (degrees), and the
 // distance at which the bot puts the shooter. A grenade's hit tells no side of the thrower.
@@ -206,12 +228,15 @@ function noiseOf(c, other) {
   return radius ? { radius, kind: 'step' } : null;
 }
 
-/** Through a scope the picture is smaller. Check its height as well as its width. */
-function inView(c, dir) {
+/**
+ * The picture has a width and a height, and a scope makes both smaller. `half` is half the height of the thing (units):
+ * near the edge of the picture a part of it is enough.
+ */
+function inView(c, dir, top = dir.pitch, foot = dir.pitch) {
   const yaw = abs(turn(dir.yaw - c.me.yaw));
   if (yaw > c.skill.fov) return false;
   const fov = ZOOM[c.me.weapon]?.[c.own.zoom - 1];
-  return !fov || hypot(yaw, dir.pitch - c.me.pitch) <= fov / 2;
+  return fov ? hypot(yaw, dir.pitch - c.me.pitch) <= fov / 2 : top <= c.me.pitch + VIEW_UP && foot >= c.me.pitch - VIEW_UP;
 }
 
 /**
@@ -246,25 +271,45 @@ function noticeDelay(off, distance, drawn, random) {
   return base * random(0.6, 1.4);
 }
 
-/** An enemy within earshot: the nearest one holds the bot's attention (`s.noise`). */
+/**
+ * An enemy within earshot. The first near sound of a row starts the alarm (`s.alarm`): one reaction later the gun comes
+ * out, whoever makes the next sounds. The nearest maker holds the attention (`s.noise`): the view and the tasks go there.
+ */
 function hear(bot, other, sound, distance) {
   const { s, skill, random } = bot;
-  const { nav, now } = bot.c.brain;
-  const { time } = now;
+  const { brain } = bot.c;
+  const { nav } = brain;
+  const { time } = brain.now;
   if (sound.kind === 'shot' && distance <= skill.hearing * (sound.radius === SHOT_EARSHOT ? 4 : 1)) {
     (s.shots ??= new Map()).set(other.id, time);
   }
   s.alertAt = time;
+  if (distance < THREAT_RANGE) {
+    if (!s.alarm || time - s.alarm.at >= NOISE_KEEP) s.alarm = { since: time, at: time, reactAt: time + skill.reaction * random(0.7, 1.3) };
+    s.alarm.at = time;
+    // A sound further away can take the attention from this one: the plant waits for both (tactics.js quietToPlant).
+    if (distance < PLANT_RANGE) s.close = { at: time, reactAt: s.alarm.reactAt };
+  }
   const n = s.noise;
   const live = n && time - n.at < NOISE_KEEP;
-  if (live && n.id !== other.id && n.distance < distance) return;
-  const same = live && n.id === other.id;
-  if (same && time - n.heardAt < NOISE_EVERY) {
+  const from = brain.census.byId.get(bot.id).origin;
+  const to = other.origin;
+  // The ear knows no names. A sound from where the last maker can be by now is the same runner. One from the same side
+  // goes on with the same reaction.
+  const same = live && hypot(to[0] - n.point[0], to[1] - n.point[1], to[2] - n.point[2]) < 3 * NOISE_ERROR * distance + FULL_RUN * (time - (n.heardAt ?? n.at));
+  const beside = same || (live && abs(turn(yawTo(from, to) - yawTo(from, n.point))) < NOISE_SIDE);
+  // The next steps of a runner go with the step before. A shot counts anew when the bot let the sound before pass.
+  if (same && time - n.heardAt < NOISE_EVERY && distance > n.distance * NOISE_NEARER && (n.attends || sound.kind === 'step')) {
     n.at = time;
     return;
   }
+  // Another maker takes the attention when it is nearer: clearly nearer when it is on another side. Else two that come
+  // nearer in turns start the reaction again and again. A sound that the bot let pass holds no attention.
+  const nearer = !live || same || distance < n.distance * (beside || !n.attends ? 1 : NOISE_NEARER);
+  if (!nearer && n.attends) return;
   // The further off, the likelier it goes past (the official bot's chance); a shot far off never turns the head.
   const attends = sound.kind === 'shot' ? distance < NOISE_TURN_SHOT : random() < 1.25 - distance / sound.radius;
+  if (!nearer && !attends) return;
   const spread = distance * NOISE_ERROR;
   const off = [random.gauss() * spread, random.gauss() * spread];
   const o = other.origin;
@@ -278,10 +323,10 @@ function hear(bot, other, sound, distance) {
     id: other.id, at: time, heardAt: time, distance, point, kind: sound.kind,
     // The place as it was heard, and the direction of its miss: the place of now grows from them (ageNoise).
     heard: [...point], drift: miss > 0 ? [off[0] / miss, off[1] / miss] : [0, 0],
-    reactAt: same ? n.reactAt : time + skill.reaction * random(0.7, 1.3),
-    attends: same ? n.attends || attends : attends,
+    reactAt: beside && (n.attends || !attends) ? n.reactAt : s.alarm?.since === time ? s.alarm.reactAt : time + skill.reaction * random(0.7, 1.3),
+    attends: (beside && n.attends) || attends,
     // The view that the sound turned the bot to (watch.js noiseAim).
-    view: same ? n.view ?? null : null,
+    view: same && abs(to[2] - n.point[2]) < NOISE_FLOOR ? n.view ?? null : null,
   };
 }
 
@@ -306,19 +351,18 @@ function ageNoise(c) {
 export function look(c) {
   const { me, own, s, skill, time, frame, brain, team, random } = c;
   const { ports, nav, map } = brain;
-  // A flashbang's white-out: a blind bot sees nobody.
-  if (own.blindUntil > time) {
-    ageNoise(c);
-    return;
-  }
+  // A flashbang's white-out takes the sight and not the ears.
+  const blind = own.blindUntil > time;
   const eye = eyeOf(me);
   const clear = (a, b) => ports.traceLine(a, b) >= 1;
-  const reach = ENGAGE[bestGun(own)] ?? ENGAGE_DEFAULT;
+  const reach = ENGAGE[bestGun(own)] ?? Infinity;
   const exposed = (s.exposed ??= new Map());
   const visible = (s.visible ??= new Set());
   visible.clear();
   let best = null;
   let bestD = Infinity;
+  let kept = null;
+  let keptD = Infinity;
   const check = s.defuse && time >= s.defuse.reactAt && time < s.defuse.until && frame.bomb?.state === 'planted' ? frame.bomb.origin : null;
   let occupied = false;
   for (const other of frame.players) {
@@ -327,13 +371,14 @@ export function look(c) {
     const dir = toward(eye, chest);
     const sound = noiseOf(c, other);
     if (sound && dir.distance <= sound.radius) hear(c.bot, other, sound, dir.distance);
+    if (blind) continue;
     // A sound this near draws the eye: in the view field its maker is noticed at once. Out of it the sound turns the
     // view (s.noise, watch.js noiseAim) and gives no target: a player does not see what is behind them.
-    const heard = (sound?.kind === 'step' && dir.distance <= min(sound.radius, skill.hearing)) || time - (s.shots?.get(other.id) ?? -Infinity) < SHOT_FRESH;
-    if (!inView(c, dir)) continue;
-    // Beyond the reach of its gun a player opens no fight, unless that enemy hit it a moment ago.
+    const heard = (sound?.kind === 'step' && dir.distance <= min(sound.radius, skill.hearing)) || time - (s.shots?.get(other.id) ?? -Infinity) < SHOT_FRESH + skill.reaction;
+    const half = other.ducked ? DUCKED_HALF : BODY_HALF;
+    const at = (z) => toward(eye, [other.origin[0], other.origin[1], other.origin[2] + z]).pitch;
+    if (!inView(c, dir, at(half), at(-half))) continue;
     const hitBy = own.hurt?.by === other.id && time - own.hurt.at < 3;
-    if (dir.distance > reach && !hitBy) continue;
     if (!clear(eye, eyeOf(other)) && !clear(eye, chest)) continue;
     if (smoked(frame.smokes, eye, chest)) continue;
     visible.add(other.id);
@@ -351,10 +396,19 @@ export function look(c) {
     // The team gets a call, at most each CALL_EVERY seconds: the exact place stays with this bot (`s.target`).
     if (!team.calledLately(other.id, time)) callOut(brain, team, other, me.origin, time);
     (s.firstSeen ??= new Map()).has(other.id) || s.firstSeen.set(other.id, time);
+    // Beyond the reach of its weapon a bot calls the enemy and opens no fight, unless that enemy hit it a moment ago.
+    if (dir.distance > reach && !hitBy) continue;
     if (dir.distance < bestD) [best, bestD] = [other, dir.distance];
+    if (s.target?.id === other.id && time - s.seenAt < 1) [kept, keptD] = [other, dir.distance];
   }
+  // The fight stays with its enemy until another one is clearly nearer: each change starts the reaction and the aim anew.
+  if (kept && keptD * TARGET_KEEP < bestD) best = kept;
   for (const id of exposed.keys()) if (!visible.has(id)) exposed.delete(id);
   ageNoise(c);
+  if (blind) {
+    if (me.team === 'CT') bombLook(c, eye, clear, true);
+    return;
+  }
   // Hit by an enemy it does not see or hear: the eyes go to the side of the hit at once.
   const hit = s.hit;
   s.hit = null;
@@ -367,7 +421,9 @@ export function look(c) {
   // End a check when the bot sees an empty place at the bomb. The release of the use key makes no sound.
   if (check && !occupied) {
     const at = [check[0], check[1], check[2] + 18];
-    if (inView(c, toward(eye, at)) && clear(eye, at) && !smoked(frame.smokes, eye, at)) s.defuse = null;
+    // A CT defuses from any side: smoke over one of them can hide it.
+    const hides = [[0, 0], [48, 0], [-48, 0], [0, 48], [0, -48]].some(([x, y]) => smoked(frame.smokes, eye, [at[0] + x, at[1] + y, at[2]]));
+    if (inView(c, toward(eye, at)) && clear(eye, at) && !hides) s.defuse = null;
   }
   if (me.team === 'CT') bombLook(c, eye, clear);
   if (!best) {
@@ -386,13 +442,13 @@ export function look(c) {
 }
 
 /** A CT learns of the bomb by its eyes and ears: where it lies, or that a site holds none. */
-function bombLook(c, eye, clear) {
+function bombLook(c, eye, clear, blind = false) {
   const { me, frame, team, time, brain } = c;
   const bomb = frame.bomb;
   if (!bomb || (bomb.state !== 'planted' && bomb.state !== 'dropped')) return;
   if (team.bomb?.state === bomb.state && team.bomb.point) return;
   const to = toward(eye, bomb.origin);
-  const sees = to.distance < BOMB_SIGHT && inView(c, to) && clear(eye, [bomb.origin[0], bomb.origin[1], bomb.origin[2] + 4]);
+  const sees = !blind && to.distance < BOMB_SIGHT && inView(c, to) && clear(eye, [bomb.origin[0], bomb.origin[1], bomb.origin[2] + 4]) && !smoked(frame.smokes, eye, bomb.origin);
   const hears = bomb.state === 'planted' && to.distance < BEEP_EARSHOT;
   if (sees || hears) {
     team.bomb = { state: bomb.state, point: [...bomb.origin], site: bomb.state === 'planted' ? siteOf(brain, bomb.origin) : null, time };
@@ -409,14 +465,15 @@ function bombLook(c, eye, clear) {
   if (open.length === 1) team.bomb.site = open[0];
 }
 
-/** Floor items in view after a defuse. Keep a known item in view at the feet during the last step. */
-export function seenDrops(c) {
+/** Floor items in view within `range`. Keep a known item in view at the feet during the last step. */
+export function seenDrops(c, range = 450) {
   const { me, own, frame, time, brain, s } = c;
-  if (frame.bomb?.state !== 'defused' || own.blindUntil > time || !frame.drops?.length) return [];
+  if (own.blindUntil > time || !frame.drops?.length) return [];
   const eye = eyeOf(me);
   return frame.drops.filter(({ point, id }) => {
     const dir = toward(eye, point);
-    if (dir.distance > 450 || abs(dir.pitch - me.pitch) > 50 || !inView(c, dir)) {
+    // A glance down at an item near the feet is no turn of the head: 50 degrees in place of the picture's height.
+    if (dir.distance > range || abs(dir.pitch - me.pitch) > 50 || !inView(c, dir, -Infinity, Infinity)) {
       if (s.pickup !== id || flat(me.origin, point) > 64) return false;
     }
     return brain.ports.traceLine(eye, point) >= 1 && !smoked(frame.smokes, eye, point);
@@ -471,15 +528,20 @@ export function personWithBomb(brain) {
 }
 
 /**
- * The bot of this brain that is nearest a point (the Ts see each other and their bomb on the radar). A teammate
- * that the brain does not drive (a person) may never go there, so it does not count.
+ * The bot of this brain with the shortest way to a point (the Ts see each other and their bomb on the radar), or
+ * null. A teammate that the brain does not drive (a person) may never go there, so it does not count. `before` is
+ * the last answer: it stays until another bot is CLOSER units nearer.
  */
-export function nearestMate(mates, point) {
+export function nearestMate(nav, mates, point, before = null) {
+  const to = nearestNode(nav, [point[0], point[1], point[2] + 36], 4, 96);
+  const ways = to >= 0 ? distancesTo(nav, to) : null;
   let best = null;
   let bestD = Infinity;
   for (const p of mates) {
     if (!p.alive || !p.own) continue;
-    const d = hypot(p.origin[0] - point[0], p.origin[1] - point[1]);
+    const n = ways ? nearestNode(nav, p.origin, 3, 48) : -1;
+    // With no floor or no way the straight line counts, after every bot with a way.
+    const d = (n >= 0 && ways[n] < Infinity ? ways[n] : NO_WAY + distance(p.origin, point)) - (p.id === before ? CLOSER : 0);
     if (d < bestD) [best, bestD] = [p, d];
   }
   return best;

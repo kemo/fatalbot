@@ -79,6 +79,14 @@ const STEP_CHECK = 0.1;
 const COVER_REACH = [64, 128, 192];
 const COVER_TURNS = [90, -90, 135, -135, 180];
 const COVER_THERE = 12;
+// A side step into a known angle: its lengths (units), from this near to this far from the place, its end, the time that
+// the turn of the run takes on top of the way, and the wait for the next one (s).
+const ANGLE_REACH = [40, 72];
+const ANGLE_NEAR = 150;
+const ANGLE_FAR = 1500;
+const ANGLE_THERE = 10;
+const ANGLE_SECONDS = 0.15;
+const ANGLE_AGAIN = 1.5;
 // With no cover a reload goes to a side and back: the part of the back key.
 const BACK_KEY = 0.6;
 // The stop before a shot: the keys against the run take off about STOP_RATE units a second each second, and the
@@ -469,6 +477,47 @@ export function flinch(c, cmd) {
     cmd.jump = true;
   }
   return true;
+}
+
+/**
+ * A side step into a known angle. A player opens the line to an enemy's place across that line, with the view on it:
+ * recorded players run 70 degrees off it (docs/measures/2026-12-22-audit.md). When a step to a side opens the line to
+ * `place`, the bot takes that step before it goes on. True while the step holds the feet.
+ */
+export function openAngle(c, cmd, place) {
+  const { me, s, time, brain } = c;
+  const { ports } = brain;
+  const o = me.origin;
+  const a = s.angle;
+  if (a && time < a.until) {
+    // The step ends at its end or past it, when the line is open, and when nobody asks for the place any more.
+    const left = (a.to[0] - o[0]) * a.x + (a.to[1] - o[1]) * a.y;
+    if (place && left > ANGLE_THERE && ports.traceLine([o[0], o[1], o[2] + me.eye], a.at) < 1) {
+      stepTo(c, cmd, a.to);
+      return true;
+    }
+    a.until = time;
+  }
+  if (!place || !me.onGround || time < (a?.next ?? -Infinity) || !c.every(STEP_CHECK)) return false;
+  const x = place[0] - o[0];
+  const y = place[1] - o[1];
+  const d = hypot(x, y);
+  if (d < ANGLE_NEAR || d > ANGLE_FAR) return false;
+  const at = [place[0], place[1], place[2] + me.eye];
+  if (ports.traceLine([o[0], o[1], o[2] + me.eye], at) >= 1) return false;
+  // The side of the run first.
+  const first = me.velocity[0] * y - me.velocity[1] * x >= 0 ? 1 : -1;
+  for (const reach of ANGLE_REACH) {
+    for (const k of [first, -first]) {
+      const to = [o[0] + (y / d) * k * reach, o[1] - (x / d) * k * reach, o[2]];
+      if (ports.traceLine([to[0], to[1], to[2] + me.eye], at) < 1 || ports.traceHull(o, to, me.ducked) < 1) continue;
+      if (ports.traceHull(to, [to[0], to[1], to[2] - DROP], me.ducked) >= 1) continue;
+      s.angle = { to, at, x: (y / d) * k, y: (-x / d) * k, until: time + ANGLE_SECONDS + reach / (cmd.walk ? 120 : 240), next: time + ANGLE_AGAIN };
+      stepTo(c, cmd, to);
+      return true;
+    }
+  }
+  return false;
 }
 
 /** The seconds that the bot needs from its speed of now to a stand (the counter-strafe, then the friction). */
