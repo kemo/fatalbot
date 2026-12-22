@@ -263,3 +263,28 @@ test('the place where a teammate died is dangerous for some seconds: a way goes 
   c.time += 11;
   assert.equal(dangerOf(c), null);
 });
+
+test('a blind bot hears: the steps of a runner and the beep of the bomb, and it sees nobody', () => {
+  const blinded = (p) => {
+    p.own.blindUntil = 10;
+    return p;
+  };
+  for (let seed = 1; seed <= 4; seed++) {
+    const brain = createBrain({ map: flatMap({ sites: SITES, size: 90, spawns: [1000, -1200] }), ports: flatPorts({ half: -1 }), seed });
+    brain.join(1);
+    let heard = 0;
+    runAll(brain, [1], 200, (tick) => {
+      const e = player(9, 'T', [-100, -250 + tick * 2.5, 36]);
+      e.velocity = [0, 250, 0];
+      return [blinded(player(1, 'CT', [-600, 0, 36], { own: true })), e];
+    }, (tick) => ({ bomb: { state: 'planted', origin: [-300, 0, 0], explodeAt: 35, defuser: null }, events: tick === 1 ? [{ type: 'planted', at: [-300, 0, 0] }] : [] }), () => {
+      const { s } = brain.bots.get(1);
+      assert.equal(s.target, null, 'a blind bot has no target');
+      if (s.noise?.kind === 'step') heard++;
+    });
+    assert.ok(heard > 100, `seed ${seed}: the steps`);
+    assert.deepEqual(brain.teams.CT.bomb.point, [-300, 0, 0], `seed ${seed}: the beep`);
+    assert.equal(brain.teams.CT.enemies.size, 0, 'no call of an enemy that nobody sees');
+    assert.equal(brain.teams.CT.clear.size, 0, 'a blind bot calls no place clear');
+  }
+});

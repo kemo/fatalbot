@@ -315,11 +315,8 @@ function ageNoise(c) {
 export function look(c) {
   const { me, own, s, skill, time, frame, brain, team, random } = c;
   const { ports, nav, map } = brain;
-  // A flashbang's white-out: a blind bot sees nobody.
-  if (own.blindUntil > time) {
-    ageNoise(c);
-    return;
-  }
+  // A flashbang's white-out takes the sight and not the ears.
+  const blind = own.blindUntil > time;
   const eye = eyeOf(me);
   const clear = (a, b) => ports.traceLine(a, b) >= 1;
   const reach = ENGAGE[bestGun(own)] ?? ENGAGE_DEFAULT;
@@ -336,6 +333,7 @@ export function look(c) {
     const dir = toward(eye, chest);
     const sound = noiseOf(c, other);
     if (sound && dir.distance <= sound.radius) hear(c.bot, other, sound, dir.distance);
+    if (blind) continue;
     // A sound this near draws the eye: in the view field its maker is noticed at once. Out of it the sound turns the
     // view (s.noise, watch.js noiseAim) and gives no target: a player does not see what is behind them.
     const heard = (sound?.kind === 'step' && dir.distance <= min(sound.radius, skill.hearing)) || time - (s.shots?.get(other.id) ?? -Infinity) < SHOT_FRESH + skill.reaction;
@@ -364,6 +362,10 @@ export function look(c) {
   }
   for (const id of exposed.keys()) if (!visible.has(id)) exposed.delete(id);
   ageNoise(c);
+  if (blind) {
+    if (me.team === 'CT') bombLook(c, eye, clear, true);
+    return;
+  }
   // Hit by an enemy it does not see or hear: the eyes go to the side of the hit at once.
   const hit = s.hit;
   s.hit = null;
@@ -395,13 +397,13 @@ export function look(c) {
 }
 
 /** A CT learns of the bomb by its eyes and ears: where it lies, or that a site holds none. */
-function bombLook(c, eye, clear) {
+function bombLook(c, eye, clear, blind = false) {
   const { me, frame, team, time, brain } = c;
   const bomb = frame.bomb;
   if (!bomb || (bomb.state !== 'planted' && bomb.state !== 'dropped')) return;
   if (team.bomb?.state === bomb.state && team.bomb.point) return;
   const to = toward(eye, bomb.origin);
-  const sees = to.distance < BOMB_SIGHT && inView(c, to) && clear(eye, [bomb.origin[0], bomb.origin[1], bomb.origin[2] + 4]) && !smoked(frame.smokes, eye, bomb.origin);
+  const sees = !blind && to.distance < BOMB_SIGHT && inView(c, to) && clear(eye, [bomb.origin[0], bomb.origin[1], bomb.origin[2] + 4]) && !smoked(frame.smokes, eye, bomb.origin);
   const hears = bomb.state === 'planted' && to.distance < BEEP_EARSHOT;
   if (sees || hears) {
     team.bomb = { state: bomb.state, point: [...bomb.origin], site: bomb.state === 'planted' ? siteOf(brain, bomb.origin) : null, time };
