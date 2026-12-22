@@ -3,9 +3,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createBrain } from '../src/brain.js';
 import { distance } from '../src/geometry.js';
+import { pairPlaces } from '../src/roles.js';
 import { siteInfo } from '../src/sites.js';
 import { tradersOf } from '../src/tactics.js';
-import { flatMap, flatPorts, frameAt, player } from './support/flat-host.js';
+import { flatMap, flatPorts, frameAt, player, twoFloors } from './support/flat-host.js';
 
 const ids = [1, 2, 3, 4, 5];
 const sites = [{ mins: [1200, -50, 0], maxs: [1300, 50, 72] }];
@@ -37,6 +38,17 @@ test('two pairs take different ways, each with room for the second player, and o
   const last = ids.find((i) => brain.debug(i).role === 'lurker');
   assert.equal(brain.debug(last).partner, null);
   assert.ok(brain.bots.get(last).s.goLag >= 2);
+});
+
+test('the two places of a pair have a short way between them, not only a short line', () => {
+  const map = twoFloors(flatMap({ sites, size: 96, spawns: [-1200, 1400], wall: 600 }), 200);
+  const brain = createBrain({ map, ports: flatPorts({ half: 600 }), seed: 4 });
+  brain.frame(frameAt(1, ts()));
+  // The place on the floor over the first one is at the best distance, and no way leads to it.
+  const places = [[-600, 0, 36], [-600, 275, 236], [-900, 200, 36]];
+  const roles = new Map([[1, { role: 'entry', partner: 2 }], [2, { role: 'support', partner: 1 }]]);
+  const spots = pairPlaces(brain, 0, roles, places);
+  assert.equal(spots.get(1)[2], spots.get(2)[2], 'one floor for the pair');
 });
 
 test('preferences stay with a player across joins and rounds, but the carrier always gets support duty', () => {

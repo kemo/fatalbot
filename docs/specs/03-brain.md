@@ -349,7 +349,8 @@ New. The reference bots have no team plan.
 - With places to wait and no recorded formation, the Ts form pairs. The most eager players enter first.
   The others support them. A bot with the bomb at the start takes a support role. A person can have a
   support bot too. A spare T goes late (the lurker). The pairs prefer different ways in. The places are
-  at least 320 units apart when there is room. The support bot prefers a place behind its partner with
+  at least 320 units apart when there is room. The two places of a pair are chosen together, by the length of the way
+  between them, so a pair does not stand on two floors. The support bot prefers a place behind its partner with
   a clear line between them. On the way it walks when its partner runs just ahead within 160 units.
   An urgent task, a fight or a clock under 30 s takes priority. A bot never waits for a missing partner.
 - At the planned time the first players add 0 to 0.5 s, support adds 1 to 2 s and the lurker adds 2 to 4 s.

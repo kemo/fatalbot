@@ -2,10 +2,15 @@
 // across rounds and changes of controller. It uses a separate stream so it does not change the hand or the map.
 import { abs, distance, eyeOf, flat } from './geometry.js';
 import { carrierOf } from './senses.js';
+import { findPath, nearestNode, pathLength } from './nav.js';
 import { siteWay } from './sites.js';
 
 // The median distance to the nearest teammate for a T at second 16 in the demos (tools/rounds.js).
 const GAP = 275;
+// Two places further apart than LINK_FAR are no pair. A way that is LINK_WORST too long is as bad as none (units).
+const LINK_FAR = 1000;
+const LINK_WORST = 1200;
+const LINK_SEARCH = 60000;
 
 export function initiative(brain, id, skill) {
   // Both hosts can use numbers or strings for ids. Keep the draw independent of the order of joins.
@@ -40,34 +45,55 @@ export function attackRoles(brain, bots) {
   return roles;
 }
 
-/** Spread the pairs across the ways in. The second player prefers a place behind and in sight of the first. */
+/** The length of the way from each place to each other one, as [from][to] (cached for the list of places). */
+function linksOf(brain, places) {
+  let links = known.get(places);
+  if (links) return links;
+  const { nav } = brain;
+  const nodes = places.map((p) => nearestNode(nav, p, 3, 64));
+  links = places.map(() => []);
+  nodes.forEach((to, j) => {
+    nodes.forEach((from, i) => {
+      const near = from >= 0 && to >= 0 && flat(places[i], places[j]) <= LINK_FAR;
+      const path = near ? findPath(nav, from, to, LINK_SEARCH) : null;
+      links[i][j] = path ? pathLength(path) : Infinity;
+    });
+  });
+  known.set(places, links);
+  return links;
+}
+
+const known = new WeakMap();
+
+/**
+ * Spread the pairs across the ways in. The two places of a pair are chosen together: the second player stands behind
+ * the first, in its sight, a short way from it.
+ */
 export function pairPlaces(brain, site, roles, places) {
-  const available = places.map((p) => ({ p, way: siteWay(brain, site, p) }));
+  const links = linksOf(brain, places);
+  const free = places.map((p, i) => ({ p, i, way: siteWay(brain, site, p) }));
   const spots = new Map();
-  const take = (id, score) => {
-    if (!available.length) return;
-    let best = 0;
-    let value = -Infinity;
-    for (let i = 0; i < available.length; i++) {
-      const v = score(available[i]);
-      if (v > value) [best, value] = [i, v];
-    }
-    spots.set(id, available.splice(best, 1)[0].p);
+  const take = (id, at) => {
+    if (!at) return;
+    spots.set(id, at.p);
+    free.splice(free.indexOf(at), 1);
   };
+  const best = (score) => free.reduce((b, at) => (b && score(b) >= score(at) ? b : at), null);
   const room = (p) => Math.min(1600, ...[...spots.values()].map((q) => distance(p, q)));
+  const behind = (lead, { p, i, way }) => {
+    const link = links[i][lead.i];
+    const clear = brain.ports.traceLine(eye(p), eye(lead.p)) >= 1;
+    return -Math.min(LINK_WORST, abs(link - GAP)) - (way < lead.way ? GAP : 0) - (clear ? 0 : GAP);
+  };
   for (const [id, job] of roles) {
     if (job.role !== 'entry') continue;
-    take(id, ({ p, way }) => room(p) - way * 0.25);
-    const lead = spots.get(id);
+    const second = (lead) => Math.max(-LINK_WORST, ...free.filter((at) => at !== lead).map((at) => behind(lead, at)));
+    const lead = best((at) => room(at.p) - at.way * 0.25 + second(at));
     if (!lead) break;
-    const ahead = siteWay(brain, site, lead);
-    take(job.partner, ({ p, way }) => {
-      const gap = distance(p, lead);
-      const clear = brain.ports.traceLine(eye(p), eye(lead)) >= 1;
-      return -abs(gap - GAP) - (way < ahead ? GAP : 0) - (clear ? 0 : GAP);
-    });
+    take(id, lead);
+    take(job.partner, best((at) => behind(lead, at)));
   }
-  for (const id of roles.keys()) if (!spots.has(id)) take(id, ({ p }) => room(p));
+  for (const id of roles.keys()) if (!spots.has(id)) take(id, best(({ p }) => room(p)));
   return spots;
 }
 
