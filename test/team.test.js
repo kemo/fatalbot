@@ -1181,6 +1181,43 @@ test('the clocks of the bomb: a plant with 3.5 s left starts in a fight, and a d
   }
 });
 
+test('a plant and a defuse that started in time go on to their end', () => {
+  const site = [{ mins: [-80, -80, 0], maxs: [80, 80, 72] }];
+  for (let seed = 1; seed <= 6; seed++) {
+    // The C4 in the hand, 3.04 s left. A CT comes into sight in the plant.
+    const brain = createBrain({ map: flatMap({ sites: site, size: 56, spawns: [-800, 600] }), ports: open(), seed });
+    brain.join(1);
+    let arms = 0;
+    for (let tick = 1; tick <= 300; tick++) {
+      const me = player(1, 'T', [0, 0, 36], { own: true, yaw: 0, weapon: 'c4' });
+      me.own.weapons.c4 = { clip: 0, reserve: 0 };
+      const frame = frameAt(tick, [me, player(9, 'CT', tick < 60 ? ABOVE : [600, 0, 36])], { bomb: { state: 'carried', carrier: 1 } });
+      frame.round.timeLeft = 3.04 - (tick - 1) / 100;
+      brain.frame(frame);
+      const cmd = brain.think(1);
+      if (cmd.attack && cmd.weapon === undefined) arms++;
+    }
+    assert.ok(arms >= 299, `seed ${seed}: the plant holds for ${arms} ticks`);
+    // A CT in a fight, 5.27 s left. The host takes the key 0.1 s later, after the turn to the bomb.
+    const retake = createBrain({ map: map(), ports: open(), seed, retake: true });
+    retake.join(1);
+    let since = null;
+    let yaw = 180;
+    const use = [];
+    for (let tick = 1; tick <= 500; tick++) {
+      const me = player(1, 'CT', tick < 100 ? [700, 400, 36] : [500, 400, 36], { own: true, yaw });
+      me.own.kit = true;
+      const bomb = { state: 'planted', origin: [460, 400, 24], explodeAt: 1 + 5.27, defuser: since !== null && tick - since >= 10 ? 1 : null };
+      retake.frame(frameAt(tick, [me, player(9, 'T', [100, 400, 36])], { bomb, events: tick === 1 ? [{ type: 'planted', at: bomb.origin }] : [] }));
+      const cmd = retake.think(1);
+      yaw = cmd.yaw;
+      use[tick] = cmd.use;
+      since = cmd.use ? since ?? tick : null;
+    }
+    assert.ok(use.slice(101).every(Boolean), `seed ${seed}: the key goes up at tick ${use.findIndex((u, i) => i > 100 && !u)}`);
+  }
+});
+
 test('a shot further away does not make a site quiet: the plant waits for the enemy near it', () => {
   const site = [{ mins: [-80, -80, 0], maxs: [80, 80, 72] }];
   const plants = (seed, shots) => {

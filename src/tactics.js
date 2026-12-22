@@ -568,7 +568,7 @@ function objective(c) {
 
 /** A CT after the plant: to the bomb and defuse it, guard the defuser, look for the bomb, or run when it is too late. */
 function retake(c, bomb) {
-  const { me, own, time, brain } = c;
+  const { me, own, s, time, brain } = c;
   const o = me.origin;
   const left = (bomb.explodeAt ?? Infinity) - time;
   // With no T left alive and a teammate at the bomb, the others have nobody to guard it from: their time is free.
@@ -605,7 +605,8 @@ function retake(c, bomb) {
   const near = mine || distance(o, bomb.point) <= DEFUSE_NEAR;
   // With no time for a fight and a new start, this defuse is the last one, when it can end in time.
   const seconds = own.kit ? DEFUSE_TIME.kit : DEFUSE_TIME.bare;
-  const last = near && left < seconds + DEFUSE_FIGHT && (mine ? ends <= bomb.explodeAt : left > seconds + DEFUSE_START);
+  const last = near && left < seconds + DEFUSE_FIGHT && (mine ? ends <= bomb.explodeAt : left > seconds + Math.max(0, DEFUSE_START - (time - (s.useAt ?? time))));
+  s.useAt = last && !mine ? s.useAt ?? time : null;
   return { kind: 'defuse', point: near ? null : over(bomb.point), near, last, ends: mine ? ends : Infinity, look: near ? toward(eyeOf(me), bomb.point) : null };
 }
 

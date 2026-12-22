@@ -284,7 +284,7 @@ function command(c) {
   const { timeLeft } = frame.round;
   if (goal.kind !== 'plant') s.armAt = null;
   const last = defuses ? goal.last || goal.ends - time < DEFUSE_LAST
-    : timeLeft < PLANT_LAST && timeLeft > PLANT_SECONDS + PLANT_START - (time - (s.armAt ?? time));
+    : timeLeft < PLANT_LAST && timeLeft > PLANT_SECONDS + (s.armAt == null ? PLANT_START : s.armAt - time);
   const holds = (defuses || goal.kind === 'plant') && Boolean(s.target) && (time < s.reactAt || last);
   const fighting = !rush && !pickup && !holds && Boolean(s.target) && time - s.seenAt < (defuses ? DEFUSE_MEMORY : MEMORY);
   if (giveUp(c, fighting)) {
