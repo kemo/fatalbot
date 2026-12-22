@@ -68,6 +68,8 @@ export class Team {
     this.firstKill = null;
     // The defuse that runs: {by, since} (tactics.js defuseEnd).
     this.defuse = null;
+    // The CT that gets the defuse: {key (the bomb's place), by, tick} (tactics.js defuserOf).
+    this.retake = null;
   }
 
   /**

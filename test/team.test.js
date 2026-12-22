@@ -480,6 +480,33 @@ test('the post of a dead CT is free: a CT that chooses a post later can take its
   assert.ok(flat(plan.posts.get(3).point, dead) < 180, `a post near the one of the dead CT (${plan.posts.get(3).point} and ${dead})`);
 });
 
+test('the CT that would end the defuse first gets it, by its way and its kit, and the others guard', () => {
+  const play = (kits, dead = null) => {
+    const brain = fresh([1, 2]);
+    const at = { 1: [500, 200, 36], 2: [500, -60, 36] };
+    const goals = { 1: [], 2: [] };
+    for (let tick = 1; tick <= 150; tick++) {
+      const cts = [1, 2].map((id) => player(id, 'CT', at[id], { own: true, alive: !(dead === id && tick > 60) }));
+      cts.forEach((p) => (p.own.kit = kits.includes(p.id)));
+      const bomb = { state: 'planted', origin: [500, 400, 0], explodeAt: 35, defuser: null };
+      brain.frame(frameAt(tick, [...cts, player(9, 'T', [-1200, -1200, 36])], { bomb, events: tick === 1 ? [{ type: 'planted', at: bomb.origin }] : [] }));
+      // The far CT asks first: the order of the commands changes nothing.
+      for (const id of [2, 1]) {
+        brain.think(id);
+        goals[id][tick] = brain.debug(id).goal;
+      }
+    }
+    return [goals[1].slice(20), goals[2].slice(20)];
+  };
+  const all = (list, goal) => list.every((g) => g === goal);
+  const [near, far] = play([2]);
+  assert.ok(all(near, 'guard') && all(far, 'defuse'), 'the kit is worth more than 260 units of way');
+  const [one, two] = play([]);
+  assert.ok(all(one, 'defuse') && all(two, 'guard'), 'with no kit the nearer CT');
+  const [left] = play([2], 2);
+  assert.ok(all(left.slice(45), 'defuse'), 'the guard takes over when the defuser dies');
+});
+
 test('a moment of sight does not end a defuse: the key stays down through the reaction, and comes back after the enemy', () => {
   // CT 1 defuses in the open. A T stands behind the bomb, in the picture of the CT, from tick `from` for `ticks` ticks.
   const play = (seed, from, ticks, kit = false) => {

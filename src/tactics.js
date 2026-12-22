@@ -6,7 +6,7 @@
 import { abs, clamp, distance, exp, eyeOf, flat, hypot, toward } from './geometry.js';
 import { bombFor, carrierOf, nearestMate, seenDrops } from './senses.js';
 import { WEAPONS, isPrimary, isPistol } from './weapons.js';
-import { findPath, nearestNode, nodePoint, reaches, searchFree } from './nav.js';
+import { distancesTo, findPath, nearestNode, nodePoint, reaches, searchFree } from './nav.js';
 import { approachPoint } from './watch.js';
 import { placeAt, placesOf } from './places.js';
 import { pointKey } from './walk.js';
@@ -23,6 +23,7 @@ const DEFUSE_KIT = 5.5;
 const DEFUSE_BARE = 10.5;
 // The defuse alone (s).
 const DEFUSE_TIME = { kit: 5, bare: 10 };
+const DEFUSER_GAIN = 1;
 const PATH_STRETCH = 1.3;
 const RUN_SPEED = 240;
 // A place of a formation that a teammate stands on: this near it is there.
@@ -479,12 +480,40 @@ function retake(c, bomb) {
   const ends = defuseEnd(c, bomb);
   const guards = ends !== null && !mine && toBomb < GUARD * 2;
   if (!mine && !(guards && ends <= bomb.explodeAt) && left < need && !brain.retake) return { kind: 'goto', task: 'escape', point: fleeSpot(c, bomb) };
-  if (guards) {
+  // One CT gets the defuse. The others near the bomb guard its way, but with no T left all of them run for it.
+  const waits = bomb.defuser === null && !alone && toBomb < GUARD * 2 && ![null, me.id].includes(defuserOf(c, bomb.point));
+  if (guards || waits) {
     const at = guardSpot(c, bomb.point);
     return { kind: 'hold', task: 'guard', point: at, look: flat(at, o) < 32 ? { yaw: me.yaw, pitch: 0 } : null, rest: true };
   }
   const near = mine || distance(o, bomb.point) <= DEFUSE_NEAR;
   return { kind: 'defuse', point: near ? null : over(bomb.point), near, ends: mine ? ends : Infinity, look: near ? toward(eyeOf(me), bomb.point) : null };
+}
+
+/**
+ * The CT of this brain that gets the defuse: the one that would end it first, by its way and its kit. One answer a
+ * tick for the team. It stays until another CT would end the defuse DEFUSER_GAIN seconds sooner.
+ */
+function defuserOf(c, point) {
+  const { team, brain, tick, mates } = c;
+  const { nav } = brain;
+  const key = pointKey(point);
+  if (team.retake?.key !== key) team.retake = { key, by: null, tick: -1 };
+  const r = team.retake;
+  if (r.tick === tick) return r.by;
+  const to = nearestNode(nav, over(point), 4, 96);
+  const ways = to >= 0 ? distancesTo(nav, to) : null;
+  let best = null;
+  let bestAt = Infinity;
+  for (const p of mates) {
+    if (!p.alive || !p.own) continue;
+    const n = ways ? nearestNode(nav, p.origin, 3, 48) : -1;
+    const way = n >= 0 ? ways[n] : flat(p.origin, point) * PATH_STRETCH;
+    const at = way / RUN_SPEED + (p.own.kit ? DEFUSE_TIME.kit : DEFUSE_TIME.bare) - (p.id === r.by ? DEFUSER_GAIN : 0);
+    if (at < bestAt) [best, bestAt] = [p.id, at];
+  }
+  r.tick = tick;
+  return (r.by = best);
 }
 
 /**
