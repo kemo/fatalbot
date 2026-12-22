@@ -139,6 +139,8 @@ round a teammate, the jump of a stuck bot, the island of the graph.
 
 - **New:** a jump is dear. The game slows the run for 1.3 s after it. The search prices a jump edge at 180 units,
   and on a walk edge the bot jumps at a ledge only once the ledge holds it up. The reference bot jumps on stairs.
+- **New (2026-12-22):** the side step into a known angle (`moves.js openAngle`). On the way to a sound, a hunt or a
+  trade, when 40 or 72 units to a side open the line to the place of the enemy, the bot takes that step first.
 - **New:** the bunny hop (`hop`): by the profile's habit (`jumpRate`, `hopChain`), on a straight open run, never in
   a hurry. In the air the forward key is up, a strafe key is down and the view swings 8 degrees across the way. The
   next jump comes on the landing, now and then a tick or two late. `hopChain` is the part of a player's flat jumps

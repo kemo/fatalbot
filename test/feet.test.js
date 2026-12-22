@@ -4,6 +4,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createBrain } from '../src/brain.js';
+import { distance } from '../src/geometry.js';
+import { openAngle } from '../src/moves.js';
 import { flatMap, flatPorts, frameAt, player, run } from './support/flat-host.js';
 
 const SEEDS = Array.from({ length: 30 }, (_, i) => i + 1);
@@ -237,4 +239,25 @@ test('a sniper that meets an enemy near with the pistol in its hand fights with 
     assert.ok(!near.asked.includes('awp') && near.fired, `seed ${seed}: at 300 units the pistol fires (asked for ${near.asked[0] ?? 'nothing'})`);
     assert.equal(meet(1000).asked[0], 'awp', `seed ${seed}: at 1000 units the rifle comes out`);
   }
+});
+
+test('the line to a known place opens with a side step: to the side that opens it, once, and never off a ledge', () => {
+  const place = [600, 0, 36];
+  const c = (y, over = {}) => ({ me: player(1, 'T', [200, y, 36], { velocity: [250, 0, 0] }), s: {}, time: 1, tick: 100, every: () => true, brain: { ports: flatPorts({ half: 200 }) }, ...over });
+  const step = (ctx) => {
+    const cmd = { yaw: 0, forward: 0, side: 0 };
+    return openAngle(ctx, cmd, place) ? cmd : null;
+  };
+  // The end of the wall is at y = 200. With the eye at y = 270 a step of 40 opens the line, at y = 220 one of 72.
+  for (const [y, reach] of [[270, 40], [220, 72]]) {
+    const ctx = c(y);
+    const cmd = step(ctx);
+    assert.ok(cmd && cmd.side < -0.8, `y ${y}: across the line`);
+    assert.ok(Math.abs(distance(ctx.s.angle.to, ctx.me.origin) - reach) < 1, `y ${y}: ${reach} units`);
+    ctx.time += 0.8;
+    assert.equal(step(ctx), null, 'no second step at once');
+  }
+  assert.equal(step(c(0)), null, 'too deep behind the wall for one step');
+  assert.equal(step(c(400)), null, 'the line is open');
+  assert.equal(step(c(270, { brain: { ports: flatPorts({ half: 200, floor: (x, y) => y < 290 }) } })), null, 'no floor at the end of the step');
 });

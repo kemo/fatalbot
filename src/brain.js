@@ -12,7 +12,7 @@ import { lookAt } from './aim.js';
 import { noiseAim, restLook, viewOpen } from './watch.js';
 import { giveUp, leaveLadder, makeWay, restStuck, walkTo } from './walk.js';
 import { fight, seeAgain, startFight } from './fight.js';
-import { duckTap, flinch, idleJump, jumpOut, sideStep } from './moves.js';
+import { duckTap, flinch, idleJump, jumpOut, openAngle, sideStep } from './moves.js';
 import { decide, forgetGoal, tradersOf } from './tactics.js';
 import { buyList } from './buy.js';
 import { flashToAvoid, lineupThrow } from './grenades.js';
@@ -90,6 +90,8 @@ const ALERT_SECONDS = 8;
 // The tasks that the round waits for, and the seconds of the round clock under which every run is one.
 const HURRY = new Set(['fetch', 'search', 'escape', 'stop-defuse', 'guard', 'lineup', 'pickup', 'loot']);
 const HURRY_CLOCK = 30;
+// The tasks that go for the place of an enemy.
+const ANGLED = new Set(['hunt', 'trade']);
 // A bot buys this long after the round's start, as a hand goes through the menu.
 const BUY_AFTER = [0.4, 2.5];
 
@@ -325,6 +327,11 @@ function command(c) {
     feet = true;
     // Under fire, now and then with a jump (moves.js jumpOut).
     if (jumpOut(c)) cmd.jump = true;
+  }
+  // The line to the place of an enemy that the bot goes for or hears opens with a side step (moves.js openAngle).
+  if (!feet && !bound && !fighting && !c.hurry && goal.kind === 'goto') {
+    if (goal.walk) cmd.walk = true;
+    if (openAngle(c, cmd, heard ? s.noise.point : ANGLED.has(goal.task) ? s.task?.watch : null)) feet = true;
   }
   if (!feet && goal.point) {
     const share = !fighting && !rush && !pickup && !c.free && c.enemyCount > 0 && goal.task !== 'escape' && goal.kind !== 'defuse';
