@@ -693,6 +693,39 @@ test('the bomb comes before a gun on the floor, and the nearest bot gets the gun
   }
 });
 
+test('the defuse goes to a CT that can start it: not to one in a fight, and not to one with too little time', () => {
+  // CT 1 is at the bomb with no kit. CT 2 has a kit, some way off.
+  const play = (left, fights) => {
+    const brain = fresh([1, 2]);
+    const goals = [];
+    for (let tick = 1; tick <= 120; tick++) {
+      const cts = [player(1, 'CT', [500, 340, 36], { own: true }), player(2, 'CT', [500, -300, 36], { own: true, yaw: 180 })];
+      cts[1].own.kit = true;
+      const bomb = { state: 'planted', origin: [500, 400, 0], explodeAt: left, defuser: null };
+      const ts = [player(9, 'T', fights ? [200, -300, 36] : [-1200, -1200, 36])];
+      brain.frame(frameAt(tick, [...cts, ...ts], { bomb, events: tick === 1 ? [{ type: 'planted', at: bomb.origin }] : [] }));
+      for (const id of [1, 2]) brain.think(id);
+      goals[tick] = brain.debug(1).goal;
+    }
+    return goals.slice(60);
+  };
+  assert.ok(play(35, false).every((g) => g === 'guard'), 'the kit is there sooner than 10 s');
+  assert.ok(play(35, true).every((g) => g === 'defuse'), 'the CT with the kit fights');
+});
+
+test('a guard that takes the defuse over gives its place free', () => {
+  const brain = fresh([1, 2]);
+  for (let tick = 1; tick <= 100; tick++) {
+    const cts = [1, 2].map((id) => player(id, 'CT', id === 1 ? [500, 200, 36] : [500, 340, 36], { own: true, alive: id === 1 || tick < 50 }));
+    const bomb = { state: 'planted', origin: [500, 400, 0], explodeAt: 35, defuser: tick < 50 ? 2 : null };
+    brain.frame(frameAt(tick, [...cts, player(9, 'T', [-1200, -1200, 36])], { bomb, events: tick === 1 ? [{ type: 'planted', at: bomb.origin }] : [] }));
+    for (const id of [1, 2]) if (id === 1 || tick < 50) brain.think(id);
+    if (tick === 40) assert.ok(brain.teams.CT.taken.get('guard').has(1));
+  }
+  assert.equal(brain.debug(1).goal, 'defuse');
+  assert.ok(!brain.teams.CT.taken.get('guard').has(1));
+});
+
 test('the sound of a defuse sends the two nearest Ts to the bomb, and the others hold their posts', () => {
   const brain = createBrain({ map: flatMap({ sites: [{ mins: [-80, -80, 0], maxs: [80, 80, 72] }], size: 48, spawns: [-700, 700] }), ports: open() });
   const at = { 1: [420, 0, 36], 2: [0, 300, 36], 3: [-200, 0, 36], 4: [0, -520, 36] };
@@ -708,6 +741,20 @@ test('the sound of a defuse sends the two nearest Ts to the bomb, and the others
   step(2, [{ type: 'defusing', player: 9 }]);
   for (let tick = 3; tick <= 80; tick++) step(tick, []);
   assert.deepEqual(ids.filter((id) => brain.debug(id).goal === 'stop-defuse'), [2, 3]);
+});
+
+test('a T on its recorded route does not take the place of one that goes to a defuse', () => {
+  const at = { 1: [0, 300, 36], 2: [-200, 0, 36], 3: [420, 0, 36] };
+  const brain = createBrain({ map: flatMap({ sites: [{ mins: [-80, -80, 0], maxs: [80, 80, 72] }], size: 48, spawns: [-700, 700] }), ports: open() });
+  for (const id of [1, 2]) brain.join(id, { route: () => ({ x: at[id][0], y: at[id][1], z: 36, yaw: id === 2 ? 180 : 0, pitch: 0, duck: false, weapon: 'ak47', bomb: false }) });
+  brain.join(3);
+  const bomb = { state: 'planted', origin: [0, 0, 0], explodeAt: 35, defuser: null };
+  for (let tick = 1; tick <= 80; tick++) {
+    brain.frame(frameAt(tick, [...[1, 2, 3].map((id) => player(id, 'T', at[id], { own: true, yaw: id === 2 ? 180 : 0 })), player(9, 'CT', [-700, -700, 36])],
+      { bomb, events: tick === 1 ? [{ type: 'planted', at: bomb.origin }] : tick === 2 ? [{ type: 'defusing', player: 9 }] : [] }));
+    for (const id of [1, 2, 3]) brain.think(id);
+  }
+  assert.deepEqual([1, 2, 3].map((id) => brain.debug(id).goal), ['route', 'route', 'stop-defuse']);
 });
 
 test('a T takes the vacant plant view before the next refresh when the watcher leaves', () => {

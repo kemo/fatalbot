@@ -282,6 +282,10 @@ function roundDone(c, bomb) {
 export function decide(c) {
   const goal = chooseGoal(c);
   if (c.s.post && goal.task !== 'post') releasePost(c);
+  if (c.s.guard && goal.task !== 'guard') {
+    c.s.guard = null;
+    c.team.take('guard', c.bot.id, null);
+  }
   return goal;
 }
 
@@ -537,7 +541,7 @@ function retake(c, bomb) {
   const guards = ends !== null && !mine && toBomb < GUARD * 2;
   if (!mine && !(guards && ends <= bomb.explodeAt) && left < need && !brain.retake) return { kind: 'goto', task: 'escape', point: fleeSpot(c, bomb) };
   // One CT gets the defuse. The others near the bomb guard its way, but with no T left all of them run for it.
-  const waits = bomb.defuser === null && !alone && toBomb < GUARD * 2 && ![null, me.id].includes(defuserOf(c, bomb.point));
+  const waits = bomb.defuser === null && !alone && toBomb < GUARD * 2 && ![null, me.id].includes(defuserOf(c, bomb.point, left));
   if (guards || waits) {
     const { at, watch } = guardPost(c, bomb.point);
     const there = flat(at, o) < 32;
@@ -552,7 +556,7 @@ function retake(c, bomb) {
  * The CT of this brain that gets the defuse: the one that would end it first, by its way and its kit. One answer a
  * tick for the team. It stays until another CT would end the defuse DEFUSER_GAIN seconds sooner.
  */
-function defuserOf(c, point) {
+function defuserOf(c, point, left) {
   const { team, brain, tick, mates } = c;
   const { nav } = brain;
   const key = pointKey(point);
@@ -564,9 +568,12 @@ function defuserOf(c, point) {
   let best = null;
   let bestAt = Infinity;
   for (const p of mates) {
-    if (!p.alive || !p.own) continue;
+    const s = p.alive && p.own ? brain.bots.get(p.id)?.s : null;
+    // Only a CT that can start: not one in a fight, and not one that saves its gun or runs from the blast.
+    if (!s || s.target || s.lastGoal === 'save' || s.lastGoal === 'escape') continue;
     const n = ways ? nearestNode(nav, p.origin, 3, 48) : -1;
     const way = n >= 0 ? ways[n] : flat(p.origin, point) * PATH_STRETCH;
+    if (!brain.retake && way / RUN_SPEED + (p.own.kit ? DEFUSE_KIT : DEFUSE_BARE) > left) continue;
     const at = way / RUN_SPEED + (p.own.kit ? DEFUSE_TIME.kit : DEFUSE_TIME.bare) - (p.id === r.by ? DEFUSER_GAIN : 0);
     if (at < bestAt) [best, bestAt] = [p.id, at];
   }
@@ -608,7 +615,11 @@ function saveGoal(c, bomb) {
 
 /** Whether this T is one of the STOPPERS bots with the shortest way to the bomb. */
 function stopsDefuse({ me, mates, brain }, point) {
-  let left = mates;
+  // A bot on its recorded route does not go.
+  let left = mates.filter((p) => {
+    const bot = brain.bots.get(p.id);
+    return p.id === me.id || (bot && !onRoute({ bot, s: bot.s, frame: brain.now }));
+  });
   for (let i = 0; i < STOPPERS; i++) {
     const next = nearestMate(brain.nav, left, point);
     if (!next || next.id === me.id) return true;
