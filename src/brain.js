@@ -273,9 +273,10 @@ function command(c) {
     cmd.buy = buyList(c);
   }
   const goal = decide(c);
+  const urgentStill = s.urgent && s.lastGoal === (goal.task ?? goal.kind);
   s.lastGoal = goal.task ?? goal.kind;
   s.lastPoint = goal.point ?? null;
-  s.urgent = Boolean(goal.point) && goal.kind !== 'hold' && (goal.spare < FAR_FIGHT_SECONDS + (s.urgent ? URGENT_MARGIN : 0) || ((s.lastGoal === 'carry' || s.lastGoal === 'fetch') && frame.round.timeLeft < HURRY_CLOCK)) && !atPoint(me.origin, goal.point);
+  s.urgent = Boolean(goal.point) && goal.kind !== 'hold' && (goal.spare < FAR_FIGHT_SECONDS + (urgentStill ? URGENT_MARGIN : 0) || ((s.lastGoal === 'carry' || s.lastGoal === 'fetch') && frame.round.timeLeft < HURRY_CLOCK)) && !atPoint(me.origin, goal.point);
   // Where the bot goes when no grenade asks for a step aside (grenades.js lineupGoal).
   if (goal.task !== 'lineup' && goal.point) s.goingTo = goal.point;
   const rush = me.team === 'CT' && c.team.enemiesLived && !c.enemyCount && (goal.kind === 'defuse' || goal.task === 'search');

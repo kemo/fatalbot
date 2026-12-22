@@ -1284,3 +1284,26 @@ test('a CT on its way to the bomb fires at an enemy far away while the clock has
     assert.ok(fires(seed, 10), `seed ${seed}: too late for the defuse in any case, a fight`);
   }
 });
+
+test('a CT that turns from the bomb with time for a fight does not keep the hurry of its way to it', () => {
+  for (let seed = 1; seed <= 6; seed++) {
+    const brain = createBrain({ map: flatMap({ size: 110, sites: [{ mins: [-100, -100, 0], maxs: [100, 100, 72] }], spawns: [1500, -1500] }), ports: open(), seed });
+    brain.join(1);
+    // It has 5.3 s to spare on the way out of the blast, and the CT stands still here.
+    let yaw = 0;
+    const goals = new Set();
+    let shots = 0;
+    for (let tick = 1; tick <= 250; tick++) {
+      const me = player(1, 'CT', [740, 0, 36], { own: true, yaw });
+      me.own.kit = true;
+      const bomb = { state: 'planted', origin: [0, 0, 0], explodeAt: 9.4, defuser: null };
+      brain.frame(frameAt(tick, [me, player(9, 'T', [3340, 0, 36])], { bomb, events: tick === 1 ? [{ type: 'planted', at: bomb.origin }] : [] }));
+      const cmd = brain.think(1);
+      yaw = cmd.yaw;
+      goals.add(brain.debug(1).goal);
+      if (cmd.attack) shots++;
+    }
+    assert.ok(goals.has('search') && goals.has('escape'), `seed ${seed}: ${[...goals]}`);
+    assert.ok(shots > 0, `seed ${seed}: it has time for a fight, and it fires`);
+  }
+});
