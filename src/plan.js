@@ -243,17 +243,20 @@ export function updatePlan(brain, time) {
   if (!plan?.posts || team.bomb?.state === 'planted') return;
   const sites = brain.map.bombSites;
   const counts = sites.map(() => 0);
+  const lastAt = sites.map(() => -Infinity);
   for (const sight of team.enemies.values()) {
     if (time - sight.time > ROTATE_SECONDS) continue;
     const at = team.where(sight, time);
     const best = nearestSite(brain, at, (k, site) => flat(siteMid(site), at) < SITE_NEAR);
-    if (best >= 0) counts[best]++;
+    if (best < 0) continue;
+    counts[best]++;
+    lastAt[best] = Math.max(lastAt[best], sight.time);
   }
   const need = Math.max(ROTATE_MIN, Math.ceil(brain.census.T.alive * ROTATE_SHARE));
   // The rotation ends when its site is quiet, or when the attack shows at another site.
   const to = plan.rotate;
-  if (to && counts[to.site]) to.seen = time;
-  else if (to && time - to.seen > LEAN_SECONDS) plan.rotate = null;
+  if (to) to.seen = Math.max(to.seen, lastAt[to.site]);
+  if (to && time - to.seen > LEAN_SECONDS) plan.rotate = null;
   counts.forEach((n, k) => {
     if (n >= need && (!plan.rotate || (k !== plan.rotate.site && n > counts[plan.rotate.site]))) plan.rotate = { site: k, at: time, seen: time };
   });

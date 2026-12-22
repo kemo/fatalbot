@@ -108,7 +108,10 @@ test('a rotation of the whole team ends: the CTs go to the other site when the a
   assert.equal(plan().rotate?.site, 0, 'the attack at site 0');
   go(301, 1300, [before(1, 0), before(1, 1), before(1, 2)]);
   assert.equal(plan().rotate?.site, 1, 'it was a fake: the attack is at site 1');
-  go(1301, 1300 + 3000, [[1400, 0, 36], [1400, 60, 36], [1400, 120, 36]]);
+  const quiet = [[1400, 0, 36], [1400, 60, 36], [1400, 120, 36]];
+  go(1301, 1300 + 1800, quiet);
+  assert.equal(plan().rotate?.site, 1, 'not yet home after 18 s');
+  go(1301 + 1800, 1300 + 2200, quiet);
   assert.equal(plan().rotate, null, 'nobody at site 1 for 20 s');
   for (const id of [1, 2, 3]) {
     assert.equal(brain.debug(id).goal, 'site');
