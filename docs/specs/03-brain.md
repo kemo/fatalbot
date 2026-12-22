@@ -212,7 +212,9 @@ round a teammate, the jump of a stuck bot, the island of the graph.
   and its long draw brings it back sooner: 587 units before the point for an AWP, with its draw of 1.45 s. From
   2026-12-02 to 2026-12-03 a bot with a sniper rifle took the knife on each calm run and the pistol where an
   enemy may be near (`0922a72`); that put the rifle in the hand in a quarter of the runs, under the players
-  (docs/measures/2026-12-03-rulings.md). After a shot a sniper steps to a side for the bolt and stands again for
+  (docs/measures/2026-12-03-rulings.md). **New (2026-12-23):** after a shot of an AWP or a Scout, a
+  hit or a miss, the bot steps behind the nearest cover and comes back 0.35 s before the bolt ends (`moves.js boltStep`).
+  With no cover near, a sniper steps to a side for the bolt and stands again for
   the next shot. On the route of a recorded player a bot holds what that player held.
 - **The scope at rest (2026-12-22).** A bot that stands at its place with a sniper rifle and a free line of 600 units or
   more looks through the first level of the scope and holds the view on that line (`brain.js holdsAngle`). It takes the

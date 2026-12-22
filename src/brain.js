@@ -11,7 +11,7 @@ import { THREAT_RANGE, census, listen, look, track } from './senses.js';
 import { lookAt } from './aim.js';
 import { noiseAim, restLook, viewOpen } from './watch.js';
 import { giveUp, leaveLadder, makeWay, restStuck, walkTo } from './walk.js';
-import { fight, refills, scopeClock, seeAgain, startFight } from './fight.js';
+import { boltCover, fight, refills, scopeClock, seeAgain, startFight } from './fight.js';
 import { duckTap, flinch, idleJump, jumpOut, openAngle, sideStep } from './moves.js';
 import { decide, forgetGoal, tradersOf } from './tactics.js';
 import { buyList } from './buy.js';
@@ -353,6 +353,8 @@ function command(c) {
   const bound = rush || pickup || goal.kind === 'plant' || goal.kind === 'defuse' || goal.kind === 'route' || me.onLadder || frame.round.phase !== 'live';
   // Hit by a shooter that it does not see: off the line of the shot at once (moves.js flinch).
   if (!feet && !bound && flinch(c, cmd)) feet = true;
+  // The shot of a rifle with a bolt ended the fight: behind cover until the bolt has worked.
+  if (!feet && !bound && boltCover(c, cmd)) feet = true;
   // After its last shot at an enemy that fell or left its sight, a player steps out of the line of that fight.
   if (!feet && !bound && time - (s.firedAt ?? -Infinity) < (s.stepOut ?? 0) && sideStep(c, cmd, false)) {
     feet = true;
