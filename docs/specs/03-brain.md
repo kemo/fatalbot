@@ -331,6 +331,7 @@ New. The reference bots have no team plan.
   `team.js deathsAt`): each of its floors costs a way 40 units more, so a way round it that is up to 480 units
   longer is taken. A teammate within reach finds its way again at once, and has its gun out. A run that the round
   waits for (the defuse, the escape, the fetch), the run of a trade and a route pay no such price.
+- The sound of a defuse sends the two Ts with the shortest way to the bomb. The others hold their posts.
 - A defuser looks at the bomb: the recorded defusers have it 6 degrees off the middle of the view, 18 at p90. It
   holds the use key until it has reacted to an enemy in its sight, and goes back to the key 0.3 s after the last sight.
   With under 1 s of the defuse left it does not let go. The CT that would end the defuse first gets it, by its way and

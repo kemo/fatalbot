@@ -642,6 +642,23 @@ test('after a plant one T keeps a line to the bomb, and the others watch the way
   assert.ok(hidden > 0, 'a T holds a way in from a place with no line to the bomb');
 });
 
+test('the sound of a defuse sends the two nearest Ts to the bomb, and the others hold their posts', () => {
+  const brain = createBrain({ map: flatMap({ sites: [{ mins: [-80, -80, 0], maxs: [80, 80, 72] }], size: 48, spawns: [-700, 700] }), ports: open() });
+  const at = { 1: [420, 0, 36], 2: [0, 300, 36], 3: [-200, 0, 36], 4: [0, -520, 36] };
+  const ids = Object.keys(at).map(Number);
+  for (const id of ids) brain.join(id);
+  const bomb = { state: 'planted', origin: [0, 0, 0], explodeAt: 35, defuser: null };
+  const step = (tick, events) => {
+    // No T has the bomb in its picture: a look at it with no CT there ends the check.
+    brain.frame(frameAt(tick, [...ids.map((id) => player(id, 'T', at[id], { own: true, yaw: id === 3 ? 180 : 0 })), player(9, 'CT', [-700, -700, 36])], { bomb, events }));
+    for (const id of ids) brain.think(id);
+  };
+  step(1, [{ type: 'planted', at: bomb.origin }]);
+  step(2, [{ type: 'defusing', player: 9 }]);
+  for (let tick = 3; tick <= 80; tick++) step(tick, []);
+  assert.deepEqual(ids.filter((id) => brain.debug(id).goal === 'stop-defuse'), [2, 3]);
+});
+
 test('a T takes the vacant plant view before the next refresh when the watcher leaves', () => {
   const sites = [{ mins: [700, -80, 0], maxs: [900, 80, 72] }];
   const brain = createBrain({ map: flatMap({ sites, size: 96, spawns: [1400, -1200] }), ports: open() });

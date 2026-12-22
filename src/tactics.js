@@ -31,6 +31,8 @@ const DEFUSE_BARE = 10.5;
 // The defuse alone (s).
 const DEFUSE_TIME = { kit: 5, bare: 10 };
 const DEFUSER_GAIN = 1;
+// So many Ts go to the bomb on the sound of a defuse.
+const STOPPERS = 2;
 const PATH_STRETCH = 1.3;
 const RUN_SPEED = 240;
 // A place of a formation that a teammate stands on: this near it is there.
@@ -555,14 +557,25 @@ function saveGoal(c, bomb) {
   return steppingHold(c, 'save', s.saveAt.at, s.saveAt.spots, from ? toward(eyeOf(me), eyeAt(from)) : null);
 }
 
+/** Whether this T is one of the STOPPERS bots with the shortest way to the bomb. */
+function stopsDefuse({ me, mates, brain }, point) {
+  let left = mates;
+  for (let i = 0; i < STOPPERS; i++) {
+    const next = nearestMate(brain.nav, left, point);
+    if (!next || next.id === me.id) return true;
+    left = left.filter((p) => p !== next);
+  }
+  return false;
+}
+
 /** A T after the plant: to a CT that defuses, away from the blast at the end, else a post that sees the bomb. */
 function afterPlant(c, bomb) {
   const { me, s, time } = c;
   const o = me.origin;
   const left = (bomb.explodeAt ?? Infinity) - time;
   const toBomb = flat(o, bomb.point);
-  // Check a defuse that this bot heard, even if the CT could have stopped it.
-  if (bomb.defuseHeard) return { kind: 'goto', task: 'stop-defuse', point: over(bomb.point) };
+  // Check a defuse that this bot heard, even if the CT could have stopped it. The Ts further away hold their posts.
+  if (bomb.defuseHeard && stopsDefuse(c, bomb.point)) return { kind: 'goto', task: 'stop-defuse', point: over(bomb.point) };
   // Once on the run from this bomb, a T stays on it: out of the range it took a post again and walked back in.
   if (left < T_LEAVES && (toBomb < T_LEAVES_RANGE || s.flee?.key === pointKey(bomb.point))) return { kind: 'goto', task: 'escape', point: fleeSpot(c, bomb) };
   // No CT is left to defuse it: the round is the Ts'.
