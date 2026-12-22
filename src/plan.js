@@ -258,7 +258,7 @@ export function updatePlan(brain, time) {
   if (to) to.seen = Math.max(to.seen, lastAt[to.site]);
   if (to && time - to.seen > LEAN_SECONDS) plan.rotate = null;
   counts.forEach((n, k) => {
-    if (n >= need && (!plan.rotate || (k !== plan.rotate.site && n > counts[plan.rotate.site]))) plan.rotate = { site: k, at: time, seen: time };
+    if (n >= need && (!plan.rotate || (k !== plan.rotate.site && n > counts[plan.rotate.site]))) plan.rotate = { site: k, at: time, seen: lastAt[k] };
   });
   if (!plan.rotate) lean(brain, plan, counts, time);
 }

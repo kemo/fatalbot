@@ -674,6 +674,26 @@ test('a bot with only a pistol takes a rifle that it sees on the floor, one bot 
   assert.deepEqual(play({ gone: 40 }), [true, false], 'it does not know that the gun is gone');
 });
 
+test('a rotation that starts on old calls ends 20 s after those calls', () => {
+  const brain = fresh([1, 2, 3]);
+  const at = { 1: [500, 400, 36], 2: [500, -400, 36], 3: [560, 330, 36] };
+  let started = null;
+  let ended = null;
+  for (let tick = 1; tick <= 2600; tick++) {
+    const cts = [1, 2, 3].map((id) => player(id, 'CT', at[id], { own: true, yaw: 180 }));
+    // Of four Ts two die at second 5: then the two calls of the first second are enough.
+    brain.frame(frameAt(tick, [...cts, ...[6, 7, 8, 9].map((id) => player(id, 'T', [-1400, id * 40, 36], { alive: id > 7 || tick < 500 }))]));
+    const mid = siteInfo(brain, 0).mid;
+    if (tick === 100) for (const id of [8, 9]) brain.teams.CT.call(id, [mid[0] - 200, mid[1] + id * 10, 36], 0, 1);
+    for (const id of [1, 2, 3]) brain.think(id);
+    const { rotate } = brain.teams.CT.plan;
+    if (rotate) started ??= tick;
+    else if (started) ended ??= tick;
+  }
+  assert.ok(started >= 500 && started < 700, `started at ${started}`);
+  assert.ok(ended >= 2050 && ended <= 2250, `ended at ${ended}`);
+});
+
 test('a T that looks at the bomb goes on with its check while smoke can hide the defuser', () => {
   const play = (smokes, ct) => {
     const brain = createBrain({ map: flatMap({ sites: [{ mins: [-80, -80, 0], maxs: [80, 80, 72] }], size: 48, spawns: [-700, 700] }), ports: open(), seed: 2 });
