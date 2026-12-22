@@ -2,12 +2,12 @@
 // each tick, and takes a command for each bot (spec 02). The order of a tick follows the bot of csbih-player
 // (bot.js command): look, decide, fight or look about, walk, the hand's small rules, the bomb.
 
-import { distance, eyeOf, hypot, yawTo } from './geometry.js';
+import { eyeOf, hypot, yawTo } from './geometry.js';
 import { seeded } from './random.js';
 import { navOf, searchCount } from './nav.js';
 import { placesOf } from './places.js';
 import { Team } from './team.js';
-import { FAR_FIGHT, THREAT_RANGE, census, listen, look, track } from './senses.js';
+import { THREAT_RANGE, census, listen, look, track } from './senses.js';
 import { lookAt } from './aim.js';
 import { noiseAim, restLook, viewOpen } from './watch.js';
 import { atPoint, giveUp, leaveLadder, makeWay, restStuck, walkTo } from './walk.js';
@@ -92,7 +92,7 @@ const ALERT_SECONDS = 8;
 // The tasks that the round waits for, and the seconds of the round clock under which every run is one.
 const HURRY = new Set(['fetch', 'search', 'escape', 'stop-defuse', 'guard', 'lineup', 'pickup', 'loot']);
 const HURRY_CLOCK = 30;
-// The runs that an enemy further away than FAR_FIGHT units (senses.js) does not stop.
+// The runs that an enemy far away (senses.js FAR_FIGHT) does not stop.
 const URGENT = new Set(['escape', 'save', 'defuse', 'search', 'fetch', 'stop-defuse']);
 // The tasks that go for the place of an enemy.
 const ANGLED = new Set(['hunt', 'trade']);
@@ -296,7 +296,7 @@ function command(c) {
   if (fighting) {
     feet = fight(c, cmd);
     // An enemy far away stops no run that the round waits for. At the end of the run the bot fights.
-    if (s.urgent && distance(s.target.origin, me.origin) > FAR_FIGHT) {
+    if (s.urgent && !s.closeFight) {
       feet = cmd.attack = cmd.attack2 = cmd.duck = cmd.jump = cmd.walk = false;
     }
   }

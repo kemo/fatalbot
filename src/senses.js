@@ -40,11 +40,11 @@ const ZOOM = { awp: [40, 10], scout: [40, 15], g3sg1: [40, 15], sg550: [40, 15],
 const VIEW_UP = 37;
 const BODY_HALF = 36;
 const DUCKED_HALF = 18;
-// The part of its distance that counts for the enemy of the running fight, in the choice of the nearest one. A bot does
-// not stop an urgent run (`s.urgent`) for an enemy further away than FAR_FIGHT units: on such a run one that is
-// FAR_MARGIN nearer than that comes first.
+// The part of its distance that counts for the enemy of the running fight, in the choice of the nearest one.
 const TARGET_KEEP = 0.75;
-export const FAR_FIGHT = 1600;
+// A bot does not stop an urgent run (`s.urgent`) for an enemy further away than this (units), and one within comes first.
+// A fight that began within it (`s.closeFight`) goes on for FAR_MARGIN more.
+const FAR_FIGHT = 1600;
 const FAR_MARGIN = 50;
 // A CT this near the middle of a site that hears no beep knows that no bomb lies there.
 const SITE_CHECK = 400;
@@ -406,7 +406,8 @@ export function look(c) {
     if (s.target?.id === other.id && time - s.seenAt < 1) [kept, keptD] = [other, dir.distance];
   }
   // The fight stays with its enemy until another one is clearly nearer: each change starts the reaction and the aim anew.
-  if (kept && keptD * TARGET_KEEP < bestD && !(s.urgent && keptD > FAR_FIGHT && bestD < FAR_FIGHT - FAR_MARGIN)) best = kept;
+  const close = keptD <= FAR_FIGHT + (s.closeFight ? FAR_MARGIN : 0);
+  if (kept && keptD * TARGET_KEEP < bestD && (close || !s.urgent || bestD > FAR_FIGHT)) best = kept;
   for (const id of exposed.keys()) if (!visible.has(id)) exposed.delete(id);
   ageNoise(c);
   if (blind) {
@@ -435,6 +436,7 @@ export function look(c) {
     if (c.every(0.5)) team.cleared(placeAt(nav, map, me.origin), time);
     return;
   }
+  s.closeFight = best === kept ? close : bestD <= FAR_FIGHT;
   s.fresh = s.target?.id !== best.id || time - s.seenAt > 1;
   // The same enemy again within that second: no new fight, and a short new reaction (fight.js seeAgain).
   if (!s.fresh && time - s.seenAt > SEEN_AGAIN) s.again = true;

@@ -1094,7 +1094,7 @@ test('a bot that runs from the blast keeps its run when it sees an enemy far awa
   };
   for (const seed of seeds) assert.ok(fights(seed, [[1, 1200, 0]]), `seed ${seed}: a CT near it gets a fight`);
   // First a CT at 1,800 units, then one at 1,400 units too: the near one gets the fight.
-  for (const seed of seeds) assert.ok(fights(seed, [[1, 2100, 0], [40, 1700, 60]]), `seed ${seed}: a CT far away hides no CT near it`);
+  for (const x of [1700, 1880]) for (const seed of seeds) assert.ok(fights(seed, [[1, 2140, 0], [40, x, 60]]), `seed ${seed}: a CT far away hides no CT at ${x - 300} units`);
 });
 
 test('a CT at the place where it saves its gun fires at an enemy far away', () => {
@@ -1163,19 +1163,19 @@ test('the clocks of the bomb: a plant with 3.5 s left starts in a fight, and a d
       draws ||= brain.think(1).weapon === 'c4';
     }
     assert.ok(draws, `seed ${seed}: the C4 for a plant that can end`);
-    // In retakes a CT never runs from the blast: with no time for the defuse it fights.
+    // In retakes a CT never runs from the blast: with no time for the defuse it fights. It comes to the bomb with 5.1 s left.
     const retake = createBrain({ map: map(), ports: open(), seed, retake: true });
     retake.join(1);
     let uses = 0;
     let yaw = 180;
     for (let tick = 1; tick <= 200; tick++) {
-      const me = player(1, 'CT', [500, 400, 36], { own: true, yaw });
+      const me = player(1, 'CT', tick < 60 ? [700, 400, 36] : [500, 400, 36], { own: true, yaw });
       me.own.kit = true;
       const bomb = { state: 'planted', origin: [460, 400, 24], explodeAt: 5.7, defuser: null };
       retake.frame(frameAt(tick, [me, player(9, 'T', [100, 400, 36])], { bomb, events: tick === 1 ? [{ type: 'planted', at: bomb.origin }] : [] }));
       const cmd = retake.think(1);
       yaw = cmd.yaw;
-      if (retake.bots.get(1).s.target && tick > 55 && cmd.use) uses++;
+      if (retake.bots.get(1).s.target && cmd.use) uses++;
     }
     assert.equal(uses, 0, `seed ${seed}: no key for a defuse that the blast ends`);
   }
