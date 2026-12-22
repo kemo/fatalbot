@@ -40,8 +40,10 @@ const ZOOM = { awp: [40, 10], scout: [40, 15], g3sg1: [40, 15], sg550: [40, 15],
 const VIEW_UP = 37;
 const BODY_HALF = 36;
 const DUCKED_HALF = 18;
-// The part of its distance that counts for the enemy of the running fight, in the choice of the nearest one.
+// The part of its distance that counts for the enemy of the running fight, in the choice of the nearest one. An enemy
+// further away than FAR_FIGHT units (the bot does not stop an urgent run for it) never keeps the bot from one within.
 const TARGET_KEEP = 0.75;
+export const FAR_FIGHT = 1600;
 // A CT this near the middle of a site that hears no beep knows that no bomb lies there.
 const SITE_CHECK = 400;
 
@@ -355,6 +357,8 @@ export function look(c) {
   visible.clear();
   let best = null;
   let bestD = Infinity;
+  let kept = null;
+  let keptD = Infinity;
   const check = s.defuse && time >= s.defuse.reactAt && time < s.defuse.until && frame.bomb?.state === 'planted' ? frame.bomb.origin : null;
   let occupied = false;
   for (const other of frame.players) {
@@ -390,10 +394,11 @@ export function look(c) {
     (s.firstSeen ??= new Map()).has(other.id) || s.firstSeen.set(other.id, time);
     // Beyond the reach of its weapon a bot calls the enemy and opens no fight, unless that enemy hit it a moment ago.
     if (dir.distance > reach && !hitBy) continue;
-    // The fight stays with its enemy until another one is clearly nearer: each change starts the reaction and the aim anew.
-    const d = dir.distance * (s.target?.id === other.id && time - s.seenAt < 1 ? TARGET_KEEP : 1);
-    if (d < bestD) [best, bestD] = [other, d];
+    if (dir.distance < bestD) [best, bestD] = [other, dir.distance];
+    if (s.target?.id === other.id && time - s.seenAt < 1) [kept, keptD] = [other, dir.distance];
   }
+  // The fight stays with its enemy until another one is clearly nearer: each change starts the reaction and the aim anew.
+  if (kept && keptD * TARGET_KEEP < bestD && (keptD <= FAR_FIGHT || bestD > FAR_FIGHT)) best = kept;
   for (const id of exposed.keys()) if (!visible.has(id)) exposed.delete(id);
   ageNoise(c);
   if (blind) {

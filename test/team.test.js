@@ -1060,34 +1060,62 @@ test('a CT at the bomb that fights starts the last defuse that can end in time',
   }
 });
 
-test('a bot that runs from the blast keeps its run when it sees an enemy far away, and stops to fight one near', () => {
-  // A T with 5 s to the blast. Its way out leads to the east, and a CT stands there.
-  const runs = (seed, far) => {
+test('a bot that runs from the blast keeps its run when it sees an enemy far away, and fights one near', () => {
+  // A T with 5 s to the blast. Its way out leads to the east. `places`: the CTs by [tick, x, y].
+  const runs = (seed, places, from = [300, 0, 36]) => {
     const brain = createBrain({ map: map(), ports: open(), seed });
-    brain.join(1);
-    let still = 0;
-    let shots = 0;
-    let sees = 0;
-    const at = [300, 0, 36];
+    // Each fight on the move, so that the fight walks.
+    brain.join(1, { profile: { moveInFight: 1 } });
+    const out = { still: 0, walks: 0, shots: 0, sees: 0 };
     let yaw = 0;
     for (let tick = 1; tick <= 200; tick++) {
       const bomb = { state: 'planted', origin: [0, 0, 0], explodeAt: 6, defuser: null };
-      brain.frame(frameAt(tick, [player(1, 'T', at, { own: true, yaw, velocity: [250, 0, 0] }), player(9, 'CT', [far, 0, 36])], { bomb, events: tick === 1 ? [{ type: 'planted', at: bomb.origin }] : [] }));
+      const cts = places.map(([at, x, y], i) => player(9 + i, 'CT', tick < at ? ABOVE : [x, y, 36]));
+      brain.frame(frameAt(tick, [player(1, 'T', from, { own: true, yaw, velocity: [250, 0, 0] }), ...cts], { bomb, events: tick === 1 ? [{ type: 'planted', at: bomb.origin }] : [] }));
       const cmd = brain.think(1);
       if (brain.debug(1).goal !== 'escape') continue;
-      if (brain.bots.get(1).s.target) sees++;
-      else yaw = cmd.yaw;
-      if (brain.bots.get(1).s.target && Math.hypot(cmd.forward, cmd.side) < 0.5) still++;
+      yaw = cmd.yaw;
+      if (!brain.bots.get(1).s.target) continue;
+      out.sees++;
+      if (Math.hypot(cmd.forward, cmd.side) < 0.5) out.still++;
+      if (cmd.walk) out.walks++;
+      if (cmd.attack) out.shots++;
+    }
+    return out;
+  };
+  const seeds = [1, 2, 3, 4, 5, 6, 7, 8];
+  const far = seeds.map((seed) => runs(seed, [[1, 2400, 0]]));
+  for (const [i, { still, walks, shots }] of far.entries()) assert.deepEqual([still, walks, shots], [0, 0, 0], `seed ${i + 1}: it runs on`);
+  assert.ok(far.filter((r) => r.sees > 20).length >= 4, 'most of them see the CT');
+  // The speed of the bot is fixed here: a fight shows by its shots, or by the walk before them.
+  const fights = (seed, places) => {
+    const { walks, shots } = runs(seed, places);
+    return walks + shots > 0;
+  };
+  for (const seed of seeds) assert.ok(fights(seed, [[1, 1200, 0]]), `seed ${seed}: a CT near it gets a fight`);
+  // First a CT at 1,800 units, then one at 1,400 units too: the near one gets the fight.
+  for (const seed of seeds) assert.ok(fights(seed, [[1, 2100, 0], [40, 1700, 60]]), `seed ${seed}: a CT far away hides no CT near it`);
+});
+
+test('a CT at the place where it saves its gun fires at an enemy far away', () => {
+  let fired = 0;
+  for (let seed = 1; seed <= 12; seed++) {
+    const brain = createBrain({ map: map(), ports: open(), seed });
+    brain.join(1);
+    let yaw = 0;
+    let saves = false;
+    let shots = 0;
+    for (let tick = 1; tick <= 250; tick++) {
+      const bomb = { state: 'planted', origin: [-1700, 0, 0], explodeAt: 9, defuser: null };
+      const ts = [9, 10, 11].map((id) => player(id, 'T', id === 9 && tick > 40 ? [2300, 0, 36] : ABOVE));
+      brain.frame(frameAt(tick, [player(1, 'CT', [0, 0, 36], { own: true, yaw }), ...ts], { bomb, events: tick === 1 ? [{ type: 'planted', at: bomb.origin }] : [] }));
+      const cmd = brain.think(1);
+      saves ||= brain.debug(1).goal === 'save';
+      if (brain.bots.get(1).s.target) yaw = cmd.yaw;
       if (cmd.attack) shots++;
     }
-    return { still, shots, sees };
-  };
-  let seen = 0;
-  for (let seed = 1; seed <= 8; seed++) {
-    const { still, shots, sees } = runs(seed, 2400);
-    seen += sees > 20;
-    assert.deepEqual([still, shots], [0, 0], `seed ${seed}: it runs on`);
+    if (saves && shots) fired++;
+    if (saves) assert.ok(shots > 0, `seed ${seed}: it saves its gun and fires`);
   }
-  assert.ok(seen >= 4, `${seen} seeds see the CT`);
-  assert.ok([1, 2, 3, 4, 5, 6, 7, 8].some((seed) => runs(seed, 900).shots > 0), 'a CT near it gets a fight');
+  assert.ok(fired >= 3, `${fired} seeds save and fire`);
 });

@@ -2,12 +2,12 @@
 // each tick, and takes a command for each bot (spec 02). The order of a tick follows the bot of csbih-player
 // (bot.js command): look, decide, fight or look about, walk, the hand's small rules, the bomb.
 
-import { eyeOf, hypot, yawTo } from './geometry.js';
+import { distance, eyeOf, hypot, yawTo } from './geometry.js';
 import { seeded } from './random.js';
 import { navOf, searchCount } from './nav.js';
 import { placesOf } from './places.js';
 import { Team } from './team.js';
-import { THREAT_RANGE, census, listen, look, track } from './senses.js';
+import { FAR_FIGHT, THREAT_RANGE, census, listen, look, track } from './senses.js';
 import { lookAt } from './aim.js';
 import { noiseAim, restLook, viewOpen } from './watch.js';
 import { giveUp, leaveLadder, makeWay, restStuck, walkTo } from './walk.js';
@@ -92,9 +92,9 @@ const ALERT_SECONDS = 8;
 // The tasks that the round waits for, and the seconds of the round clock under which every run is one.
 const HURRY = new Set(['fetch', 'search', 'escape', 'stop-defuse', 'guard', 'lineup', 'pickup', 'loot']);
 const HURRY_CLOCK = 30;
-// The runs that an enemy further away than FAR_FIGHT units does not stop.
+// The runs that an enemy further away than FAR_FIGHT units (senses.js) does not stop, and where such a run ends (units).
 const URGENT = new Set(['escape', 'save', 'defuse', 'search', 'fetch', 'stop-defuse']);
-const FAR_FIGHT = 1600;
+const RUN_END = 64;
 // The tasks that go for the place of an enemy.
 const ANGLED = new Set(['hunt', 'trade']);
 // A bot buys this long after the round's start, as a hand goes through the menu.
@@ -295,9 +295,11 @@ function command(c) {
   let heard = null;
   if (fighting) {
     feet = fight(c, cmd);
-    // An enemy far away stops no run that the round waits for.
-    if (feet && URGENT.has(goal.task ?? goal.kind) && goal.point && hypot(s.target.origin[0] - me.origin[0], s.target.origin[1] - me.origin[1]) > FAR_FIGHT) {
-      feet = cmd.attack = cmd.attack2 = cmd.duck = cmd.jump = false;
+    // An enemy far away stops no run that the round waits for. At the end of the run the bot fights.
+    const task = goal.task ?? goal.kind;
+    const runs = goal.point && goal.kind !== 'hold' && (URGENT.has(task) || (task === 'carry' && timeLeft < HURRY_CLOCK));
+    if (runs && distance(s.target.origin, me.origin) > FAR_FIGHT && distance(goal.point, me.origin) > RUN_END) {
+      feet = cmd.attack = cmd.attack2 = cmd.duck = cmd.jump = cmd.walk = false;
     }
   }
   else {
