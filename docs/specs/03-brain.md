@@ -35,7 +35,8 @@ Ported from `bot.js look` and `hear`, with these rules made strict:
   uses both yaw and pitch for an enemy and for a bomb on the floor. Smoke hides that bomb too.
 - No distance hides an enemy (2026-12-22; before: a limit for each gun, 1190 to 1630 units for pistols and rifles, past
   which the bot did not see the enemy at all). With a shotgun or a knife it opens no fight past 700 or 1190 units
-  (`weapons.js ENGAGE`), but it calls the enemy to its team.
+  (`weapons.js ENGAGE`), but it calls the enemy to its team. An enemy further away than 1600 units does not stop a run
+  that the round waits for: from the blast, to the bomb, to a place to save the gun (`brain.js URGENT`).
 - The target is the nearest enemy that the bot noticed. The enemy of the running fight counts with 75% of its distance
   (2026-12-22; before, two enemies that came nearer in turns started the reaction again and again, and no shot fell).
 - Between looks the target moves at its last visible velocity. The kill feed can end the fight.

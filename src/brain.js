@@ -89,6 +89,9 @@ const ALERT_SECONDS = 8;
 // The tasks that the round waits for, and the seconds of the round clock under which every run is one.
 const HURRY = new Set(['fetch', 'search', 'escape', 'stop-defuse', 'guard', 'lineup', 'pickup', 'loot']);
 const HURRY_CLOCK = 30;
+// The runs that an enemy further away than FAR_FIGHT units does not stop.
+const URGENT = new Set(['escape', 'save', 'defuse', 'search', 'fetch', 'stop-defuse']);
+const FAR_FIGHT = 1600;
 // The tasks that go for the place of an enemy.
 const ANGLED = new Set(['hunt', 'trade']);
 // A bot buys this long after the round's start, as a hand goes through the menu.
@@ -284,7 +287,13 @@ function command(c) {
   }
   let feet = false;
   let heard = null;
-  if (fighting) feet = fight(c, cmd);
+  if (fighting) {
+    feet = fight(c, cmd);
+    // An enemy far away stops no run that the round waits for.
+    if (feet && URGENT.has(goal.task ?? goal.kind) && goal.point && hypot(s.target.origin[0] - me.origin[0], s.target.origin[1] - me.origin[1]) > FAR_FIGHT) {
+      feet = cmd.attack = cmd.attack2 = cmd.duck = cmd.jump = false;
+    }
+  }
   else {
     if (!holds) s.target = null;
     // An enemy heard and not seen: the eyes go where it will come from, whatever the goal wants of them.
