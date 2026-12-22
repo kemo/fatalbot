@@ -36,6 +36,8 @@ Ported from `bot.js look` and `hear`, with these rules made strict:
 - No distance hides an enemy (2026-12-22; before: a limit for each gun, 1190 to 1630 units for pistols and rifles, past
   which the bot did not see the enemy at all). With a shotgun or a knife it opens no fight past 700 or 1190 units
   (`weapons.js ENGAGE`), but it calls the enemy to its team.
+- The target is the nearest enemy that the bot noticed. The enemy of the running fight counts with 75% of its distance
+  (2026-12-22; before, two enemies that came nearer in turns started the reaction again and again, and no shot fell).
 - Between looks the target moves at its last visible velocity. The kill feed can end the fight.
 - Seen is not noticed: an enemy at the edge of the view or far away takes longer, as in csbih-player.
 - **New:** an enemy that the bot cannot see or hear changes no command. The reference bot draws its gun for an
