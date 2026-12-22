@@ -215,6 +215,24 @@ test('a teammate dies: the nearest free teammates go for the trade, the others w
   }
 });
 
+test('the trade and the watch of a death end when the killer dies', () => {
+  for (const seed of [4, 5, 6]) {
+    const brain = walled(seed, [1, 2, 3, 4]);
+    const goals = { 2: [], 3: [], 4: [] };
+    runAll(brain, [2, 3, 4], 200, (tick) => [
+      player(1, 'T', DIED_AT, { own: true, yaw: -90, alive: tick < 50 }),
+      ...[2, 3, 4].map((id) => player(id, 'T', MATES[id], { own: true, yaw: 180 })),
+      player(9, 'CT', KILLER, { alive: tick < 120 }),
+      player(8, 'CT', [1500, -1500, 36]),
+    ], (tick) => ({ events: tick === 50 ? [{ type: 'kill', killer: 9, victim: 1, weapon: 'm4a1' }] : tick === 120 ? [{ type: 'kill', killer: 2, victim: 9, weapon: 'ak47' }] : [] }), (tick) => {
+      if (tick === 45) brain.think(1);
+      for (const id of [2, 3, 4]) goals[id][tick] = brain.debug(id).goal;
+    });
+    assert.deepEqual([goals[2][119], goals[3][119], goals[4][119]], ['trade', 'trade', 'ambush'], `seed ${seed}: before`);
+    for (const id of [2, 3, 4]) assert.ok(!goals[id].slice(121).some((g) => g === 'trade' || g === 'ambush'), `seed ${seed}: T ${id} goes on (${goals[id][121]})`);
+  }
+});
+
 test('a trader with no way to the place where the killer stood watches for it', () => {
   // The wall cuts the graph in two: T 2 is chosen for the trade, and the graph has no way to the killer's side.
   const brain = createBrain({ map: flatMap({ sites: SITES, size: 56, spawns: [-700, 700], wall: 5000 }), ports: flatPorts(), seed: 4 });

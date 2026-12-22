@@ -838,7 +838,7 @@ function chooseTask(c, contact) {
  * of the killer's place. A goal, or null when no contact asks for anything.
  */
 function contactTask(c) {
-  const { me, s, time } = c;
+  const { me, s, team, time } = c;
   const o = me.origin;
   let task = s.task;
   if ((task?.kind === 'hunt' || task?.kind === 'trade') && flat(task.point, o) < NEAR_POINT) {
@@ -848,9 +848,11 @@ function contactTask(c) {
     task = null;
   }
   if (task && time >= task.until) task = null;
+  // The killer died: its death asks for nothing more.
+  if (task?.death && team.fallen[task.death - 1]?.avenged) task = null;
   // The death of a teammate stands over the task that runs: a bot does not finish its wait first.
   const death = deathToAnswer(c);
-  if (death) task = deathTask(c, death);
+  if (death) task = { ...deathTask(c, death), death: death.id };
   if (!task) {
     // Until the bot has taken the death in (its reaction time), the call of the killer starts no task either.
     const contact = contactOf(c, !Number.isFinite(s.death?.reactAt ?? Infinity));
