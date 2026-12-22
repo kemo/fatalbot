@@ -294,3 +294,21 @@ test('G6: a bot that comes into range late cannot hear an earlier sound', () => 
     assert.deepEqual(play(true), play(false), type);
   }
 });
+
+test('G6: hidden enemies that look for their way do not delay the way of a bot', () => {
+  // Two silent Ts behind the wall. The CT plays the same when this brain drives them and when it does not.
+  const sites = [SITES[0], { mins: [900, -50, 0], maxs: [1000, 50, 72] }];
+  const map = flatMap({ sites, size: 90, spawns: [1200, -1200], wall: 1000 });
+  const play = (seed, driven) => {
+    const brain = createBrain({ map, ports: flatPorts({ half: 1000 }), seed });
+    for (const id of driven ? [9, 1, 2] : [9]) brain.join(id);
+    let searches = 0;
+    const commands = runAll(brain, driven ? [1, 2, 9] : [9], 60, () => [
+      ...[1, 2].map((id) => player(id, 'T', [1200, id * 100, 36], { own: driven })), player(9, 'CT', [-1200, 0, 36], { own: true }),
+    ], undefined, () => { searches = brain.nav.search.gen; });
+    assert.equal(brain.bots.get(9).s.alertAt, undefined, 'the CT saw and heard nobody');
+    assert.ok(brain.debug(9).path && searches > 0);
+    return commands[9];
+  };
+  for (let seed = 1; seed <= 12; seed++) assert.deepEqual(play(seed, true), play(seed, false), `seed ${seed}`);
+});

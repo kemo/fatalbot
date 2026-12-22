@@ -21,6 +21,8 @@ export class Team {
   constructor(side, random = null) {
     this.side = side;
     this.random = random;
+    // The tick of the last path search of a bot of the team (nav.js searchFree).
+    this.searched = -1;
     this.reset();
   }
 

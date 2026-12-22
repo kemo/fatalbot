@@ -468,7 +468,7 @@ test('one command of a bot makes one path search at most: a second one waits a t
   assert.ok(searches > 50, `the searches still happen (${searches})`);
 });
 
-test('the bots of one tick share two searches, and each has its way a few ticks later', () => {
+test('each team makes one search a tick, and each bot has its way a few ticks later', () => {
   // Ten bots with a plan of the round, all far from their goals: at the round's start each asks in the same tick.
   const brain = createBrain({ map: flatMap({ size: 40, sites: [{ mins: [-500, -50, 0], maxs: [-400, 50, 72] }] }), ports: flatPorts({ half: 0 }), seed: 3 });
   const players = Array.from({ length: 10 }, (_, k) => player(k + 1, k < 5 ? 'T' : 'CT', [k < 5 ? 400 : 560, -500 + 40 * k, 36], { own: true }));

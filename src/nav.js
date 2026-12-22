@@ -78,21 +78,16 @@ export function nearestNode(nav, p, reach = 4, rise = Infinity) {
   return best;
 }
 
-// The searches that can wait which one tick takes, over all bots. The bots of a team get a goal in the same tick (a
-// round's start, a plant) and look for the way again at the same seconds after it.
-const TICK_SEARCHES = 2;
-
 /** The number of path searches made on the graph so far. */
 export const searchCount = (nav) => nav?.search?.gen ?? 0;
 
 /**
- * True while the bot of the context `c` made no path search in its command of this tick, and the bots together fewer
- * than TICK_SEARCHES (brain.js sets `searchAt` of both). A search that can wait asks first, and waits a tick on false.
+ * True while the bot of the context `c` made no path search in its command of this tick, and no teammate made one in
+ * this tick (brain.js sets `searchAt` of the bot and `searched` of the team). A search that can wait asks first, and
+ * waits a tick on false. The bots of a team get a goal in the same tick (a round's start, a plant) and look for the
+ * way again at the same seconds after it. Each team has its own turn: a shared one told a bot of a hidden enemy (G6).
  */
-export const searchFree = (c) => {
-  const made = searchCount(c.brain.nav);
-  return made === c.searchAt && made - c.brain.searchAt < TICK_SEARCHES;
-};
+export const searchFree = (c) => searchCount(c.brain.nav) === c.searchAt && c.team.searched !== c.tick;
 
 /** The search arrays of a graph, allocated once: a node's slot counts for a search only while its stamp is that search's number. */
 function searchOf(nav) {

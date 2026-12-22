@@ -145,7 +145,6 @@ export function createBrain({ map, ports, seed = 1, retake = false }) {
     frame(frame) {
       brain.tick++;
       brain.now = frame;
-      brain.searchAt = searchCount(nav);
       brain.census = census(frame);
       for (const bot of brain.bots.values()) bot.side = brain.census.byId.get(bot.id)?.team ?? bot.side;
       const score = frame.round.score ?? null;
@@ -192,7 +191,9 @@ export function createBrain({ map, ports, seed = 1, retake = false }) {
       c.mateCount = brain.census[me.team].alive;
       c.enemyCount = brain.census[other].alive;
       c.lookEvery = Math.max(1, Math.round(LOOK_EVERY / frame.dt)) * frame.dt;
-      return command(c);
+      const cmd = command(c);
+      if (searchCount(nav) !== c.searchAt) c.team.searched = c.tick;
+      return cmd;
     },
 
     /**
