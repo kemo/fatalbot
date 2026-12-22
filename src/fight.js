@@ -92,7 +92,7 @@ export function startFight(c) {
   s.runGun = s.strafe && random() < RUN_GUN;
   s.crouch = random() < skill.duckInFight;
   s.strafeTurn = 0;
-  s.taps = undefined;
+  s.pistolRow = undefined;
   // A sniper that meets an enemy near with the pistol in the hand fights with the pistol: the draw of the rifle
   // takes longer than that fight.
   const t = s.target;
@@ -249,14 +249,14 @@ export function fight(c, cmd) {
   const w = WEAPONS[me.weapon];
   let resting = time < (s.restUntil ?? 0);
   // The taps of a pistol far away: drawn for each row of taps.
-  if (!w?.auto && far && isPistol(me.weapon)) s.taps ??= PISTOL_TAPS[0] + Math.floor(random() * (PISTOL_TAPS[1] - PISTOL_TAPS[0] + 1));
+  if (!w?.auto && far && isPistol(me.weapon)) s.pistolRow ??= PISTOL_TAPS[0] + Math.floor(random() * (PISTOL_TAPS[1] - PISTOL_TAPS[0] + 1));
   // An automatic sniper rifle through the scope: one aimed shot, then the rest in which its accuracy comes back.
   const aimed = scopeShot ? aimedRestOf(me.weapon) : 0;
-  const burst = aimed ? 1 : w?.auto ? (sniper || cycleOf(me.weapon) ? Infinity : max(1, Math.round(far ? skill.burstFar : skill.burstNear))) : far && isPistol(me.weapon) ? s.taps : Infinity;
+  const burst = aimed ? 1 : w?.auto ? (sniper || cycleOf(me.weapon) ? Infinity : max(1, Math.round(far ? skill.burstFar : skill.burstNear))) : far && isPistol(me.weapon) ? s.pistolRow : Infinity;
   if (!resting && s.burstShots >= burst) {
     s.restUntil = time + (aimed ? aimed * random(AIMED_SPREAD[0], AIMED_SPREAD[1]) : far ? random(0.3, 0.5) : random(0.15, 0.3));
     s.burstShots = 0;
-    s.taps = undefined;
+    s.pistolRow = undefined;
     resting = true;
   }
   const onAim = off <= room * (s.burst === 0 ? FIRST_SHOT_ROOM : 1);

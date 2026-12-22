@@ -732,6 +732,20 @@ test('a jam near the point of a bot does not let its goal go: after three jams t
   assert.ok(still.slice(first + 410).some((v) => !v), 'then it walks again');
 });
 
+test('a fight does not clear the count of the duck taps of the round', () => {
+  const brain = createBrain({ map: flatMap(), ports: flatPorts(), seed: 2 });
+  brain.join(1, { profile: { duckInFight: 0 } });
+  run(brain, 1, 10, () => [player(1, 'T', [0, 0, 36], { own: true }), player(2, 'CT', [WALL_X + 100, 0, 36])]);
+  const { s } = brain.bots.get(1);
+  s.taps = 3;
+  for (let tick = 11; tick <= 100; tick++) {
+    brain.frame(frameAt(tick, [player(1, 'T', [0, 0, 36], { own: true }), player(2, 'CT', [250, 0, 36])]));
+    brain.think(1);
+  }
+  assert.ok(s.target, 'a fight runs');
+  assert.equal(s.taps, 3);
+});
+
 test('the bot with the shortest way gets the dropped bomb, not the one on the floor over it', () => {
   const map = twoFloors(flatMap({ size: 60, sites: [{ mins: [500, -50, 0], maxs: [600, 50, 72] }] }), 200);
   const brain = createBrain({ map, ports: flatPorts({ half: 0 }), seed: 3 });
