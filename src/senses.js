@@ -3,7 +3,7 @@
 // The rules of sight and hearing are ported from csbih-player (bot.js look and hear, senses.js noiseOf): the view
 // field, the line to the head or the chest, the smoke, the time to notice, the earshot of each sound.
 
-import { RAD, abs, atan2, cos, distance, eyeOf, flat, hypot, max, min, sin, toward, turn } from './geometry.js';
+import { RAD, abs, atan2, cos, distance, eyeOf, flat, hypot, max, min, sin, toward, turn, yawTo } from './geometry.js';
 import { ENGAGE, ENGAGE_DEFAULT, bestGun, isGrenade } from './weapons.js';
 import { placeAt } from './places.js';
 import { distancesTo, nearestNode, nodePoint } from './nav.js';
@@ -65,6 +65,10 @@ const NOISE_HEIGHT_ERROR = 0.15;
 const NOISE_DRIFT = 30;
 // A shot further away than this is somebody else's fight: it brings the gun out, and no turn of the head.
 const NOISE_TURN_SHOT = 1200;
+// Two sounds this near to each other for the ear (degrees) are one side. An enemy on another side takes the attention
+// when its distance is under this part of that of the first.
+const NOISE_SIDE = 30;
+const NOISE_NEARER = 0.75;
 // A hit whose shot the bot did not hear tells the side it came from, not the place (the HUD lights the sides of the
 // Damage message's origin: cl_dll health.cpp CalcDamageDirection). The error of that side (degrees), and the
 // distance at which the bot puts the shooter. A grenade's hit tells no side of the thrower.
@@ -262,17 +266,22 @@ function noticeDelay(off, distance, drawn, random) {
 /** An enemy within earshot: the nearest one holds the bot's attention (`s.noise`). */
 function hear(bot, other, sound, distance) {
   const { s, skill, random } = bot;
-  const { nav, now } = bot.c.brain;
-  const { time } = now;
+  const { brain } = bot.c;
+  const { nav } = brain;
+  const { time } = brain.now;
   if (sound.kind === 'shot' && distance <= skill.hearing * (sound.radius === SHOT_EARSHOT ? 4 : 1)) {
     (s.shots ??= new Map()).set(other.id, time);
   }
   s.alertAt = time;
   const n = s.noise;
   const live = n && time - n.at < NOISE_KEEP;
-  if (live && n.id !== other.id && n.distance < distance) return;
-  const same = live && n.id === other.id;
-  if (same && time - n.heardAt < NOISE_EVERY) {
+  // Sounds from one side are one alarm: another enemy there starts no new reaction. An enemy on another side takes the
+  // attention only when it is clearly nearer: else two that come nearer in turns start the reaction again and again.
+  const me = brain.census.byId.get(bot.id).origin;
+  const beside = live && abs(turn(yawTo(me, other.origin) - yawTo(me, n.point))) < NOISE_SIDE;
+  if (live && n.id !== other.id && n.distance * (beside ? 1 : NOISE_NEARER) < distance) return;
+  const same = live && (n.id === other.id || beside);
+  if (same && time - n.heardAt < NOISE_EVERY && (n.id === other.id || sound.kind === 'step')) {
     n.at = time;
     return;
   }

@@ -434,3 +434,22 @@ test('a sound changes no command before the reaction time of the bot ends', () =
   }
   assert.ok(answered >= 8, `${answered} seeds heard the shot`);
 });
+
+test('two enemies that run side by side make one alarm: the bot answers after one reaction, not when they stop', () => {
+  // The nearest of the two changes on nearly each tick: they come nearer in turns.
+  const pair = (tick) => [0, 1].map((i) => player(8 + i, 'T', [-1100 + tick * 2.5 + (i === tick % 2 ? 3 : 0), i ? 40 : -40, 36], { velocity: [250, 0, 0] }));
+  for (let seed = 1; seed <= 8; seed++) {
+    const brain = openFloor(seed, { route: () => ({ x: 0, y: 0, z: 36, yaw: 0, pitch: 0, duck: false, weapon: 'knife', bomb: false }) });
+    let heardAt = null;
+    let drawn = null;
+    for (let tick = 1; tick <= 200; tick++) {
+      brain.frame(frameAt(tick, [player(1, 'CT', [0, 0, 36], { own: true, weapon: 'knife' }), ...pair(tick)]));
+      const { weapon } = brain.think(1);
+      const { s } = brain.bots.get(1);
+      if (s.noise?.distance < 900) heardAt ??= tick;
+      if (heardAt !== null && weapon && weapon !== 'knife') drawn ??= tick;
+    }
+    assert.ok(heardAt !== null, `seed ${seed}: it hears them`);
+    assert.ok(drawn !== null && drawn - heardAt <= 45, `seed ${seed}: heard at ${heardAt}, the gun at ${drawn}`);
+  }
+});
