@@ -38,6 +38,8 @@ const PIN_LONGEST = 1.2;
 // An HE goes off this near the place at most. A flashbang goes off in sight of the place, this near it at most.
 const HE_REACH = 200;
 const FLASH_REACH = 800;
+// A flashbang that goes off this near a teammate in its sight blinds it for 0.7 s or more (hold = (4 - d / 375) / 1.5).
+const FLASH_MATE = 1100;
 // The throw from the bot's place at the release may go off this far from the burst that it chose (units).
 const DRIFT = 160;
 // Two throws of one kind of a team go to places this far apart, or this long apart (s).
@@ -131,9 +133,14 @@ function placesFor(c, kind, o, lead) {
 /** True when a burst of `kind` at `point` hurts no teammate and repeats no throw of the team. */
 function fits(c, kind, point) {
   const { me, team, time, mates } = c;
+  const { ports } = c.brain;
+  const harms = (o) => {
+    const d = distance(o, point);
+    return d < NEAR_MATE[kind] || (kind === 'flash' && d < FLASH_MATE && ports.traceLine([point[0], point[1], point[2] + 2], [o[0], o[1], o[2] + EYE]) >= 1);
+  };
   // A teammate counts where it stands and where its run takes it until the burst.
   const ahead = (p) => [p.origin[0] + p.velocity[0] * FUSE, p.origin[1] + p.velocity[1] * FUSE, p.origin[2]];
-  if (mates.some((p) => p.alive && p.id !== me.id && (distance(p.origin, point) < NEAR_MATE[kind] || distance(ahead(p), point) < NEAR_MATE[kind]))) return false;
+  if (mates.some((p) => p.alive && p.id !== me.id && (harms(p.origin) || harms(ahead(p))))) return false;
   return !team.throws.some((t) => t.kind === kind && time - t.at < AGAIN && flat(t.point, point) < APART);
 }
 
@@ -274,7 +281,12 @@ export function runThrow(c, cmd, free) {
   const off = turnView(me, cmd, t.aim.yaw, t.aim.pitch, dt);
   // The key stays down until the view is on the throw: the game throws when it comes up, half a second after the pin.
   const ready = held >= PIN && off < ON_VIEW && me.onGround && t.miss <= DRIFT;
-  if (ready && !fits(c, t.kind, t.aim.point)) return end(c, REST_FAILED);
+  if (ready) {
+    // The search flies with coarse steps. The last look at the teammates takes the step of the engine.
+    const now = throwOf(eyeOf(me), me.yaw, me.pitch, me.velocity);
+    t.aim.point = [...flight(brain.ports, t.kind, now.from, now.velocity).point];
+    if (!fits(c, t.kind, t.aim.point)) return end(c, REST_FAILED);
+  }
   cmd.attack = held < PRESS || !ready;
   return true;
 }

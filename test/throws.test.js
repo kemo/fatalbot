@@ -99,6 +99,26 @@ test('no HE goes to a place where a teammate stands', { skip }, () => {
   }
 });
 
+test('no flashbang goes off in sight of a teammate near it', { skip }, () => {
+  const { brain } = csbihHost(core, new core.world.World(level.hulls, { seed: 1, nav: level.nav, rules: level.rules }), level, { seed: 1 });
+  const line = (a, b) => brain.ports.traceLine([a[0], a[1], a[2] + 2], [b[0], b[1], b[2] + EYE]) >= 1;
+  const floors = [0, 1].flatMap((k) => siteInfo(brain, k).ways.flatMap((w) => w.floors.map((f) => f.point)));
+  // A teammate in sight of the place, too far away for the rule of the distance alone.
+  const mateOf = (place) => floors.find((p) => dist(p, place) > 550 && dist(p, place) < 750 && line(place, p));
+  const blinds = (e, mate) => dist(e.at, mate) < 1000 && line(e.at, mate);
+  let alone = 0;
+  let beside = 0;
+  for (let seed = 1; seed <= 32; seed++) {
+    const free = answer({ seed, nades: ['flashbang'], seconds: 6 });
+    const mate = mateOf(free.place);
+    if (!mate) continue;
+    alone += free.bursts.filter((e) => blinds(e, mate)).length;
+    beside += answer({ seed, nades: ['flashbang'], seconds: 6, at: () => [{ id: 2, team: 'CT', origin: mate }] }).bursts.filter((e) => blinds(e, mate)).length;
+  }
+  assert.ok(alone >= 3, `${alone} flashbangs go off in sight of the empty place`);
+  assert.ok(beside <= alone * 0.4, `${beside} of ${alone} with a teammate there`);
+});
+
 test('an enemy in sight takes the grenade out of the hand', { skip }, () => {
   let seen = 0;
   for (let seed = 1; seed <= 12; seed++) {
