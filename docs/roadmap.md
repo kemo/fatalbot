@@ -219,7 +219,9 @@ docs/measures/2026-12-22-audit.md. The largest changes that a person sees:
 - The support bot of a person waits on the way of that person and goes in with them.
 
 The rulings of the owner of the same day: one AWP player in each team as the default of a full buy, and grenades that go as
-the recorded players throw them (section 11 of the audit). Both come on their own branches.
+the recorded players throw them (section 11 of the audit). The AWP is done: one bot of each team buys it in a full buy,
+looks through the scope at rest, and holds a long line as a CT (docs/measures/2026-12-22-awp.md). The grenades come on
+their own branch.
 
 The strength stays: 62.0% of the rounds against the recorded players before and 62.2% after (2,240 rounds each).
 
@@ -661,7 +663,7 @@ G1 in the places of the recorded CTs (`tools/demo-arena.js`). The first death is
 **Today (read).** All bots of the arena have one profile (`hosts/csbih/kind.js:22`). On the page and in a room a
 bot takes 20 motor numbers of a demo player (the jumps, the taps of the duck, the chains of hops and the steps of
 a fight among them since 2026-11-13); the places, the guns and the aim error are dropped. Tremor, hand time, view
-field and hearing have no measure: all bots share them. No bot buys an AWP.
+field and hearing have no measure: all bots share them. One bot of each team buys an AWP (2026-12-22).
 
 **Do.**
 
@@ -669,7 +671,8 @@ field and hearing have no measure: all bots share them. No bot buys an AWP.
    the buy (D8) and the will to push.
 2. Role profiles from the demos, with no name: who makes the first contact, who holds the AWP, who is far from
    the middle of the team.
-3. The AWP: the buy, long posts, the scope before the peek, one shot and back.
+3. The AWP: the buy, the long posts and the scope at rest are done (2026-12-22). Open: a T with the AWP is never the
+   entry, and one shot and back.
 
 **Measure.** The share of the kills with the AWP against the players' (`demo-stats.js` counts them). The share
 of the first contacts by role.
