@@ -673,6 +673,9 @@ function stopsDefuse({ me, mates, brain }, point) {
 
 // Cover (0 to 2) that is enough for a step from a post after the plant, also when the post itself has more.
 const STEP_COVER = 0.8;
+// So many posts without a step a T leaves for one bomb, and what such a post loses in the choice.
+const TIGHT_TRIES = 4;
+const TIGHT_WORTH = 3;
 
 /** A T after the plant: to a CT that defuses, away from the blast at the end, else a post that sees the bomb. */
 function afterPlant(c, bomb) {
@@ -692,10 +695,15 @@ function afterPlant(c, bomb) {
   if (!post.spots) {
     const at = [bomb.point[0], bomb.point[1], bomb.point[2] + 8];
     const guards = flat(watch, bomb.point) < 200;
-    post.spots = post.hurt ? [] : spotsAbout(c.brain, spot, (p) =>
+    post.spots = post.still ? [] : spotsAbout(c.brain, spot, (p) =>
       flat(p, bomb.point) >= POST_NEAR && post.entries.every((e) => flat(p, e) >= ENTRY_ROOM) &&
       (!guards || ports.traceLine(eyeAt(p), at) >= 1) &&
       ports.traceLine(eyeAt(p), eyeAt(watch)) >= 1 && shelter(ports, p, watch) >= Math.min(post.cover - 0.15, STEP_COVER));
+    // From a post with no floor about it a T does not move: it looks for another one, a few times for a bomb.
+    if (!post.still && !post.spots.length && post.tight.size < TIGHT_TRIES) {
+      post.tight.add(pointKey(spot));
+      post.until = time;
+    }
   }
   let point = spot;
   if (flat(spot, o) < 200 && post.spots.length) {
@@ -834,14 +842,17 @@ function postPlant(c, bomb) {
   const { nav, ports } = brain;
   const key = pointKey(bomb.point);
   const hurt = me.health <= 30 || c.mateCount === 1;
+  // The recorded Ts step as often when they are hurt or alone. Only the last T with little health keeps still.
+  const still = me.health <= 30 && c.mateCount === 1;
   // A vacant plant takes precedence over a cached entrance, including after a teammate leaves.
   const watched = team.takenBy('watch', bot.id);
   const guard = !watched.some((p) => flat(p, bomb.point) < 200);
-  if (s.post?.key === key && s.post.hurt === hurt && time < s.post.until &&
+  if (s.post?.key === key && s.post.hurt === hurt && s.post.still === still && time < s.post.until &&
       (!guard || flat(s.post.watch, bomb.point) < 200)) return s.post;
   const entry = ctEntry(c, bomb.point);
   const o = me.origin;
   const keep = s.post?.key === key ? s.post.spot : null;
+  const tight = s.post?.key === key ? s.post.tight : new Set();
   const taken = [...team.takenBy('post', bot.id), ...team.takenBy('shift', bot.id)];
   const site = bomb.site ?? nearestSite(brain, bomb.point);
   const ways = site >= 0 ? siteInfo(brain, site).retake : [];
@@ -869,7 +880,7 @@ function postPlant(c, bomb) {
     for (const { point, priority } of choices) {
       if (point === bomb.point ? !sees : flat(n, point) < 240 || ports.traceLine(eye, eyeAt(point)) < 1) continue;
       const cover = shelter(ports, n, point);
-      const score = base + priority + (hurt ? 3 : 1.2) * cover + (n === keep ? 0.5 : 0);
+      const score = base + priority + (hurt ? 3 : 1.2) * cover + (n === keep ? 0.5 : 0) - (!still && tight.has(pointKey(n)) ? TIGHT_WORTH : 0);
       if (!best || rank > best.rank || score > best.score) best = { spot: n, watch: point, score, cover, rank };
     }
   }
@@ -898,10 +909,10 @@ function postPlant(c, bomb) {
   team.take('post', bot.id, spot);
   team.take('watch', bot.id, watch);
   // Recheck the nearby steps when the predicted route changes.
-  const unchanged = spot === keep && distance(s.post.watch, watch) < 1 && s.post.hurt === hurt &&
+  const unchanged = spot === keep && distance(s.post.watch, watch) < 1 && s.post.still === still &&
     entries.length === s.post.entries.length && entries.every((p, i) => distance(p, s.post.entries[i]) < 1);
   const spots = unchanged ? s.post.spots : undefined;
-  s.post = { key, spot, watch: [...watch], entries, cover, hurt, spots, until: time + POST_EVERY };
+  s.post = { key, spot, watch: [...watch], entries, cover, hurt, still, spots, tight, until: time + POST_EVERY };
   return s.post;
 }
 

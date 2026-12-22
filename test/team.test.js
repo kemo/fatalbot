@@ -778,6 +778,30 @@ test('a T at a post with the best cover has floors to step to: they need good co
   assert.ok(corners >= 3, `${corners} posts in a corner`);
 });
 
+test('a T leaves a post with no floor to step to for another one, and it steps also when it is hurt or alone', () => {
+  // South of the bomb only one floor in 61 has cover, so no step from it has any. In the north each floor has some.
+  const near = (a, b) => a[2] === b[2] && Math.abs(Math.hypot(b[0] - a[0], b[1] - a[1]) - 192) < 0.01;
+  const corner = (p) => (Math.round(p[0] / 32) + 11 * Math.round(p[1] / 32) + 6100) % 61 < 2;
+  const ports = { ...open(), traceLine: (a, b) => (near(a, b) ? (corner(a) ? 0.05 : a[1] > 0 ? 0.5 : 0.9) : 1) };
+  const play = (health, mates, y = 420) => {
+    const brain = createBrain({ map: flatMap({ sites: [{ mins: [-80, -80, 0], maxs: [80, 80, 72] }], size: 36, spawns: [-500, 500] }), ports, seed: 3 });
+    const ids = mates ? [1, 2] : [1];
+    for (const id of ids) brain.join(id);
+    const at = { 1: [0, y, 36], 2: [420, 0, 36] };
+    const bomb = { state: 'planted', origin: [0, 0, 0], explodeAt: 35, defuser: null };
+    for (let tick = 1; tick <= 40; tick++) {
+      brain.frame(frameAt(tick, [...ids.map((id) => player(id, 'T', at[id], { own: true, health: id === 1 ? health : 100 })), player(9, 'CT', [-560, -560, 36])], { bomb, events: tick === 1 ? [{ type: 'planted', at: bomb.origin }] : [] }));
+      for (const id of ids) brain.think(id);
+    }
+    return brain.bots.get(1).s.post;
+  };
+  for (const [health, mates, y] of [[100, true, -420], [20, true], [100, false]]) {
+    const post = play(health, mates, y);
+    assert.ok(post.spots.length > 0, `health ${health}, a mate ${mates}: the post at ${post.spot} has a floor to step to`);
+  }
+  assert.equal(play(20, false).spots.length, 0, 'the last T with little health keeps still');
+});
+
 test('the sound of a defuse sends the two nearest Ts to the bomb, and the others hold their posts', () => {
   const brain = createBrain({ map: flatMap({ sites: [{ mins: [-80, -80, 0], maxs: [80, 80, 72] }], size: 48, spawns: [-700, 700] }), ports: open() });
   const at = { 1: [420, 0, 36], 2: [0, 300, 36], 3: [-200, 0, 36], 4: [0, -520, 36] };

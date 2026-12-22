@@ -98,7 +98,7 @@ Ported from `bot.js aimAt`, `hand` and `fight`, where the numbers were fitted to
 - **New (2026-12-02):** a pistol further than 700 units fires rows of 2 to 4 taps with a rest of 0.3 to 0.5 s, as a
   rifle fires bursts. Nearer, it fires on.
 - A pause of the fight (`fight.js refills`): the bot fills its clip again as often as the recorded players do, by the
-  part of the clip that is left. For a rifle: 88% of the pauses under 20%, 60% at half, 15% over 90%. A pistol is
+  part of the clip that is left. For a rifle: 68% of the pauses under 20%, 50% at half, 15% over 80%. A pistol is
   filled more often, a sniper rifle almost never. The reload starts 0.5 s (the middle) after the last shot or sight.
   An enemy that runs near changes nothing: the players reload then as often as in quiet.
 - **New (2026-12-02):** a bot with an empty clip and no pistol to take, or with a reload under way, leaves the
@@ -433,7 +433,9 @@ them to the brain as `map.plans` (spec 02). With them:
   the bot leaves the post. Test the back and both sides
   for nearby cover. Prefer posts at least 250 units apart. Reserve the next steps too, with 180 units
   between steps. Keep the view of the assigned place, the plant or an entrance. A lone T or a T with at most
-  30 health gives cover more weight and stays there between contacts.
+  30 health gives cover more weight. It steps as the others do: the recorded Ts that are hurt or alone stand for 6 s or
+  more in 0% to 7% of their time. Only the last T with at most 30 health stays at its post between contacts.
+- A T leaves a post that has no floor to step to and looks for another one, up to 4 times for a bomb.
 - Each place has its own stand: a T that waits for an enemy still has its waiting place of the plan.
 - **Free time** (`tactics.js freeGoal`): a round is the team's when no enemy is left alive after one lived, or
   when its clock ran out with no bomb down. Then a player runs to floors about it, with the knife out, and a run
@@ -498,5 +500,7 @@ For a replay: a bot that plays on for a recorded player can get that player's ro
 
 ## 8. What the brain does not do yet
 
-- It does not shoot a vent or a window open on its way, and it does not pick up a gun from the floor.
+- It does not shoot a vent or a window open on its way.
+- It buys no AWP, drops no gun for a teammate and throws no grenade in a default match (audit of 2026-12-22, E2, E3).
+- The Ts choose their site at the start and do not change it for what they learn (T16).
 - Maps with no bomb: the bots hold and look about.
