@@ -7,16 +7,31 @@ import { siteWay } from './sites.js';
 
 // The median distance to the nearest teammate for a T at second 16 in the demos (tools/rounds.js).
 const GAP = 275;
+// After the first kill of the round the first player of a pair goes in after KILL_LAG seconds, and its partner
+// SECOND_LAG after it. The others go until KILL_LAST.
+const KILL_LAG = [2, 4];
+const SECOND_LAG = [0.4, 0.8];
+const KILL_LAST = 8;
 // Two places further apart than LINK_FAR are no pair. A way that is LINK_WORST too long is as bad as none (units).
 const LINK_FAR = 1000;
 const LINK_WORST = 1200;
 const LINK_SEARCH = 60000;
 
-export function initiative(brain, id, skill) {
-  // Both hosts can use numbers or strings for ids. Keep the draw independent of the order of joins.
-  let key = 17;
-  for (const ch of String(id)) key = (Math.imul(key, 31) + ch.codePointAt(0)) | 0;
-  return skill.aggression + brain.random.fork(key)(-0.08, 0.08);
+// Both hosts can use numbers or strings for ids. Keep a draw independent of the order of joins and commands.
+const keyOf = (id) => [...String(id)].reduce((key, ch) => (Math.imul(key, 31) + ch.codePointAt(0)) | 0, 17);
+
+export const initiative = (brain, id, skill) => skill.aggression + brain.random.fork(keyOf(id))(-0.08, 0.08);
+
+/**
+ * The seconds from the first kill of the round to the moment at which this T goes in: the first player of a pair, then
+ * its partner, at last the lurker. Both of a pair count from one draw. A partner of a person has a wide draw.
+ */
+export function killLag({ brain, me, team, random }, job) {
+  const first = (id) => brain.random.fork(keyOf(`${brain.round}:${id}`))(KILL_LAG[0], KILL_LAG[1]);
+  if (job?.role === 'entry') return first(me.id);
+  if (job?.role === 'lurker') return random(6, KILL_LAST);
+  if (team.plan.roles?.get(job?.partner)?.role === 'entry') return first(job.partner) + random(SECOND_LAG[0], SECOND_LAG[1]);
+  return random(KILL_LAG[0], KILL_LAST);
 }
 
 const eagerFirst = (a, b) => b.initiative - a.initiative;

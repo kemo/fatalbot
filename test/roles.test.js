@@ -40,6 +40,29 @@ test('two pairs take different ways, each with room for the second player, and o
   assert.ok(brain.bots.get(last).s.goLag >= 2);
 });
 
+test('after the first kill the second player of a pair goes in after the first one, also with the bomb', () => {
+  for (let round = 1; round <= ids.length; round++) {
+    const brain = make();
+    const left = new Map();
+    const bomb = { state: 'carried', carrier: ids[round % ids.length] };
+    for (let tick = 1; tick <= 1000 && left.size < ids.length; tick++) {
+      brain.frame(frameAt(tick, [...ts(), player(8, 'CT', [1400, 0, 36], { alive: tick < 100 }), player(9, 'CT', [1400, 200, 36])],
+        { number: round, bomb, events: tick === 100 ? [{ type: 'kill', killer: 1, victim: 8, weapon: 'ak47' }] : [] }));
+      // The order of the commands changes nothing.
+      for (const id of round % 2 ? ids : [...ids].reverse()) {
+        brain.think(id);
+        if (brain.bots.get(id).s.go && !left.has(id)) left.set(id, tick / 100);
+      }
+    }
+    for (const id of ids) {
+      const d = brain.debug(id);
+      if (d.role !== 'support') continue;
+      const wait = left.get(id) - left.get(d.partner);
+      assert.ok(wait >= 0.35 && wait <= 0.85, `round ${round}: T ${id} goes ${wait.toFixed(2)} s after its partner`);
+    }
+  }
+});
+
 test('the two places of a pair have a short way between them, not only a short line', () => {
   const map = twoFloors(flatMap({ sites, size: 96, spawns: [-1200, 1400], wall: 600 }), 200);
   const brain = createBrain({ map, ports: flatPorts({ half: 600 }), seed: 4 });

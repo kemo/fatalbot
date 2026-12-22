@@ -12,6 +12,7 @@ import { placeAt, placesOf } from './places.js';
 import { pointKey } from './walk.js';
 import { choosePost, inBombSite, nearestSite, postSpots, siteInfo, siteMid, siteWays, spotsAbout, stageSpots, touches } from './sites.js';
 import { lineupGoal } from './grenades.js';
+import { killLag } from './roles.js';
 import { onRoute, routeGaveUp, routeGoal, routeHere } from './route.js';
 
 // A defuser stops this near the bomb, from its body: the game takes the use key 64 from the player.
@@ -46,8 +47,6 @@ const GRAB_RISE = 72;
 const GRAB_SECONDS = 8;
 // The players of a team leave their places within this many seconds of each other.
 const GO_LAG = 2;
-// The wait of the Ts ends with the first kill of the round: each goes this many seconds after it.
-const KILL_LAG = [2, 8];
 // With no defuse a T leaves the blast with this many seconds left, from within this range (YaPB).
 const T_LEAVES = 13;
 const T_LEAVES_RANGE = 964;
@@ -406,7 +405,7 @@ function stageGoal(c) {
     const lead = job?.role === 'entry';
     const late = job?.role === 'lurker';
     s.goLag = lead ? c.random(0, 0.5) : late ? c.random(2, 4) : c.random(job ? 1 : 0, GO_LAG);
-    s.killLag = c.random(late ? 6 : KILL_LAG[0], lead ? 4 : KILL_LAG[1]);
+    s.killLag = killLag(c, job);
   }
   const fought = team.firstKill !== null && time >= team.firstKill + s.killLag;
   if (fought || withCarrier(c, plan) || time - s.liveAt >= plan.te - eta + s.goLag || frame.round.timeLeft < eta + CLOCK_MARGIN) {

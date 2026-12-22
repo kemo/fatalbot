@@ -354,7 +354,8 @@ New. The reference bots have no team plan.
   a clear line between them. On the way it walks when its partner runs just ahead within 160 units.
   An urgent task, a fight or a clock under 30 s takes priority. A bot never waits for a missing partner.
 - At the planned time the first players add 0 to 0.5 s, support adds 1 to 2 s and the lurker adds 2 to 4 s.
-  After the first kill they can leave early, after 2 to 4 s, 2 to 8 s and 6 to 8 s respectively.
+  After the first kill they can leave early: the first player of a pair after 2 to 4 s, its partner 0.4 to 0.8 s
+  after it, and the lurker after 6 to 8 s. The support of a person leaves after 2 to 8 s.
   A lone T keeps the original places and times.
 - With the bomb on a person (a T that the brain does not drive) the plan follows that person: the site that they walk
   to becomes the plan's. "Walk to" is 500 units less of their way to it over five looks of a second, 300 more than to
