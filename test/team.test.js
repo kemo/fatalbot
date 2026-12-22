@@ -669,6 +669,23 @@ test('a bot with only a pistol takes a rifle that it sees on the floor, one bot 
   assert.deepEqual(play({ gone: 40 }), [true, false], 'it does not know that the gun is gone');
 });
 
+test('after a defuse the CT with the weaker gun gets the rifle on the floor, in each order of the commands', () => {
+  const guns = { 1: 'mp5', 2: 'usp' };
+  for (const order of [[1, 2], [2, 1]]) {
+    for (const [yaw, taker] of [[0, 2], [180, 1]]) {
+      const brain = fresh([1, 2]);
+      for (let tick = 1; tick <= 20; tick++) {
+        const cts = [1, 2].map((id) => player(id, 'CT', [0, id * 60, 36], { own: true, yaw: id === 2 ? yaw : 0, weapon: guns[id] }));
+        cts.forEach((p) => (p.own.weapons = { knife: { clip: 0, reserve: 0 }, usp: { clip: 12, reserve: 24 }, [guns[p.id]]: { clip: 12, reserve: 24 } }));
+        const frame = { ...frameAt(tick, [...cts, player(9, 'T', [-1400, -1400, 36], { alive: false })], { bomb: { state: 'defused' } }), drops: [{ id: 7, name: 'm4a1', point: [200, 60, 2] }], restartAt: 5 };
+        brain.frame(frame);
+        for (const id of order) brain.think(id);
+      }
+      assert.deepEqual([1, 2].filter((id) => brain.debug(id).goal === 'pickup'), [taker], `order ${order}, view ${yaw}`);
+    }
+  }
+});
+
 test('the bomb comes before a gun on the floor, and the nearest bot gets the gun in each order of the commands', () => {
   const pistol = { knife: { clip: 0, reserve: 0 }, usp: { clip: 12, reserve: 24 } };
   const armed = (p) => {

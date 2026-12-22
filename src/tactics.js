@@ -3,7 +3,7 @@
 // (bot.js decide, tactics.js), with the bomb as the senses give it (senses.js bombFor): a CT that does not know
 // where the bomb lies looks for it.
 
-import { abs, clamp, distance, exp, eyeOf, flat, hypot, toward } from './geometry.js';
+import { abs, clamp, distance, exp, eyeOf, flat, hypot, toward, turn } from './geometry.js';
 import { bombFor, carrierOf, nearestMate, seenDrops } from './senses.js';
 import { WEAPONS, isPrimary, isPistol } from './weapons.js';
 import { distancesTo, findPath, nearestNode, nodePoint, reaches, searchFree } from './nav.js';
@@ -188,12 +188,30 @@ function freeGoal(c) {
   return s.free.point ? { kind: 'goto', task: 'free', point: s.free.point } : { kind: 'hold', task: 'free', point: null };
 }
 
+// A bot leaves a gun to a teammate with a weaker one that is within this range of it (units).
+const NEEDY_RANGE = 450;
+
 // Prefer a primary, then a rifle or sniper. Price breaks ties within a group.
 // Use the touch limits of csbih-player items.js with room for one more movement tick.
 function value(name) {
   if (isPistol(name)) return WEAPONS[name].price;
   if (!isPrimary(name)) return 0;
   return (['rifle', 'sniper'].includes(WEAPONS[name].kind) ? 12000 : 6000) + WEAPONS[name].price;
+}
+
+/** The bot that a gun on the floor helps most: the weakest gun in that slot, then the shortest way, of those that see it. */
+function neediest({ me, mates, team, brain }, name, point, mine) {
+  const slot = isPrimary(name) ? isPrimary : isPistol;
+  let best = { id: me.id, has: mine, d: flat(me.origin, point) };
+  for (const p of mates) {
+    if (p.id === me.id || !p.alive || !p.own || team.pickups.has(p.id)) continue;
+    const has = value(Object.keys(p.own.weapons).find(slot));
+    const d = flat(p.origin, point);
+    if (has > best.has || (has === best.has && d >= best.d) || d > NEEDY_RANGE) continue;
+    const to = toward(eyeOf(p), point);
+    if (abs(turn(to.yaw - p.yaw)) < 60 && brain.ports.traceLine(eyeOf(p), point) >= 1) best = { id: p.id, has, d };
+  }
+  return best.id;
 }
 
 function upgrade(c) {
@@ -223,6 +241,7 @@ function upgrade(c) {
     const d = flat(me.origin, point);
     // At a shared touch the engine can award the item to another player first.
     if (swap && c.mates.some((m) => m.id !== me.id && m.alive && flat(m.origin, point) < 40)) continue;
+    if (neediest(c, name, point, value(swap)) !== me.id) continue;
     const at = [point[0], point[1], point[2] + 34];
     if (left < 0.25 + d / 200 || abs(floor[2] - at[2]) > 18) continue;
     if (brain.ports.traceHull(floor, at, false) < 1 || !reaches(brain.nav, floor, at)) continue;

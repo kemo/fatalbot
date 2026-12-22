@@ -315,6 +315,7 @@ New. The reference bots have no team plan.
 - At most two bots of a team hunt one enemy (places within 400 units). The others that hear it watch for it.
 - A bot with no primary takes one from the floor when it sees it within 500 units and saw no enemy for 0.7 s, one bot
   for each gun: the nearest (`tactics.js loot`). The bomb, a trade and a clock under 30 s come first.
+- After a defuse a bot leaves a gun to the teammate near it that has the weakest one (`tactics.js neediest`).
 - The CTs rotate to a site when the team saw 60% of the living Ts near it within 6 s. They go to another site when
   the team sees more of the attack there, and home when it saw no T at the site for 20 s.
 - Before that, a part of the team goes: the first T that the team sees at a site
