@@ -72,6 +72,8 @@ Ported from `bot.js look` and `hear`, with these rules made strict:
   there is time before restart. Prefer a primary, then rifles and sniper rifles. Use price within a group.
   Reserve each item for one CT. End a chain of jumps and check the floor under a jump for the item height.
   Change an occupied slot only on the ground within touch range.
+- A CT at the bomb tries each defuse that the game can still accept: with 5 s left with a kit, 10 s without (the owner's
+  ruling of 2026-12-22). On the way it needs 0.25 s more, and the way (`tactics.js defuseNeeds`).
 - A T knows its team's bomb, as the radar shows it. Every player counts the bomb's seconds from the call.
   A T within 2,000 units hears a defuse start. After its reaction time it checks the bomb. The check ends when
   the bot sees the place empty, all CTs die, 10 s pass, or the plant ends. A silent stop gives no information.

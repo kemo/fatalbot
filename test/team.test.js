@@ -1247,3 +1247,26 @@ test('a CT that fought a step from the bomb goes on to it at once', () => {
   }
   assert.ok(slow < 60, `the key ${slow} ticks after the fight`);
 });
+
+test('a CT at the bomb tries each defuse that the game can still accept', () => {
+  // The CT stands at the bomb and looks at it for 0.5 s with much time. Then `left` s stay to the blast.
+  const goal = (kit, left, from = [540, 400, 36]) => {
+    const brain = fresh([1]);
+    let last = null;
+    for (let tick = 1; tick <= 60; tick++) {
+      const me = player(1, 'CT', from, { own: true, yaw: 180, pitch: 45 });
+      me.own.kit = kit;
+      const bomb = { state: 'planted', origin: [500, 400, 6], explodeAt: tick < 50 ? 40 : 0.6 + left, defuser: null };
+      brain.frame(frameAt(tick, [me, player(9, 'T', ABOVE)], { bomb, events: tick === 1 ? [{ type: 'planted', at: bomb.origin }] : [] }));
+      last = brain.think(1);
+    }
+    return [brain.debug(1).goal, last.use];
+  };
+  assert.deepEqual(goal(true, 5.15), ['defuse', true]);
+  assert.deepEqual(goal(false, 10.15), ['defuse', true]);
+  // Too late for the defuse alone, and too late with the way: out of the blast.
+  assert.equal(goal(true, 4.9)[0], 'escape');
+  assert.equal(goal(false, 9.9)[0], 'escape');
+  assert.equal(goal(true, 5.9, [700, 400, 36])[0], 'escape');
+  assert.equal(goal(true, 6.4, [700, 400, 36])[0], 'defuse');
+});
