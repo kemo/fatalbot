@@ -312,6 +312,7 @@ New. The reference bots have no team plan.
   forward posts of other sites away and gives the Ts more rounds (docs/measures/2026-11-11-night.md, section 4).
 - A CT with a post holds it on a contact, and watches where the enemy comes into sight. The one CT that trades
   the death of a teammate leaves its post for the time of the trade.
+- At most two bots of a team hunt one enemy (places within 400 units). The others that hear it watch for it.
 - A bot with no primary takes one from the floor when it sees it within 500 units and saw no enemy for 0.7 s, one bot
   for each gun (`tactics.js loot`). With under 20 s of the bomb's time left it does not.
 - The CTs rotate to a site when the team saw 60% of the living Ts near it within 6 s. They go to another site when

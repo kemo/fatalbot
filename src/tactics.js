@@ -31,6 +31,9 @@ const DEFUSE_BARE = 10.5;
 // The defuse alone (s).
 const DEFUSE_TIME = { kit: 5, bare: 10 };
 const DEFUSER_GAIN = 1;
+// So many bots of a team hunt one enemy: places within SAME_CONTACT units are one.
+const HUNTERS = 2;
+const SAME_CONTACT = 400;
 // A gun on the floor: seen within this range (units), this long after the last enemy in sight, for at most this long,
 // and with this much of the bomb's time left (s).
 const LOOT_RANGE = 500;
@@ -994,6 +997,12 @@ function chooseTask(c, contact) {
   if (random() < AMBUSH) return { kind: 'ambush', point: null, watch: contact.point, until: time + random(3, 3 + 9 * (1 - courage)) };
   // A place with no way to it: the bot waits for the enemy to come.
   if (!reaches(brain.nav, o, contact.point)) return { kind: 'ambush', point: null, watch: contact.point, until: time + random(3, 8) };
+  // Two of a team go for one enemy. The others watch where it comes from.
+  const hunters = c.mates.filter((p) => {
+    const task = p.id !== me.id && p.alive ? brain.bots.get(p.id)?.s.task : null;
+    return task?.kind === 'hunt' && time < task.until && distance(task.point, contact.point) < SAME_CONTACT;
+  });
+  if (hunters.length >= HUNTERS) return { kind: 'ambush', point: null, watch: contact.point, until: time + random(3, 8) };
   return { kind: 'hunt', point: [...contact.point], watch: contact.point, walk: flat(contact.point, o) < SNEAK || friends <= 1, until: time + random(8, 14) };
 }
 

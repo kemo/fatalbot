@@ -342,6 +342,21 @@ test('the place where a teammate died is dangerous for some seconds: a way goes 
   assert.equal(dangerOf(c), null);
 });
 
+test('two bots of a team hunt one runner that all of them hear, and the others watch for it', () => {
+  let hunted = 0;
+  for (let seed = 1; seed <= 12; seed++) {
+    const ids = [1, 2, 3, 4, 5];
+    const brain = createBrain({ map: flatMap({ sites: SITES, size: 80, spawns: [-900, 900], wall: 300 }), ports: flatPorts({ half: 300 }), seed });
+    for (const id of ids) brain.join(id);
+    let most = 0;
+    runAll(brain, ids, 200, (tick) => ids.map((id) => player(id, 'T', [-100 - id * 40, (id - 3) * 120, 36], { own: true })).concat({ ...player(9, 'CT', [500, -200 + tick, 36]), velocity: [0, 250, 0] }),
+      undefined, () => { most = Math.max(most, ids.filter((id) => brain.debug(id).goal === 'hunt').length); });
+    assert.ok(most <= 2, `seed ${seed}: ${most} hunt`);
+    if (most) hunted++;
+  }
+  assert.ok(hunted >= 6, 'it is a hunt in most of the seeds');
+});
+
 test('a blind bot hears: the steps of a runner and the beep of the bomb, and it sees nobody', () => {
   const blinded = (p) => {
     p.own.blindUntil = 10;
