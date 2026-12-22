@@ -177,7 +177,8 @@ test('the gun is back in the hand at a sign of an enemy near, and before the bot
     const shooter = (tick) => ({ enemy: player(2, 'CT', [400, 0, 36]), events: tick >= 100 && tick < 200 && tick % 10 === 0 ? [{ type: 'shot', player: 2 }] : [] });
     const near = hands(brainOf(seed, {}, { ...LONG, wall: 300 }), [-700, 0, 36], 2500, shooter);
     assert.equal(near[98], 'knife', `seed ${seed}: the knife is out before the shots`);
-    assert.ok(near.slice(110, 950).every((w) => w === 'ak47'), `seed ${seed}: the gun is out from the first shot on, and for 8 s after the last`);
+    assert.equal(near[110], 'knife', `seed ${seed}: no answer before a reaction`);
+    assert.ok(near.slice(160, 950).every((w) => w === 'ak47'), `seed ${seed}: the gun is out from the reaction to the first shot on, and for 8 s after the last`);
     // The shots gave the bot a task for some seconds. Then it runs on, and it is calm again.
     assert.ok(near.slice(1000).includes('knife'), `seed ${seed}: the knife comes back on a later calm run`);
     // 350 units before the bomb site with the knife in the hand: the draw of the rifle takes 0.75 s of that run.

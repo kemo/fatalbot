@@ -249,7 +249,7 @@ function command(c) {
   // The last sign of an enemy near: a sight, a hit, a sound within THREAT_RANGE, or a call of the team about a
   // place that near. A shot far away is none.
   const n = s.noise;
-  if (n && (n.distance < THREAT_RANGE || n.kind === 'hit')) s.threatAt = Math.max(s.threatAt ?? -Infinity, n.at);
+  if (n && time >= n.reactAt && (n.distance < THREAT_RANGE || n.kind === 'hit')) s.threatAt = Math.max(s.threatAt ?? -Infinity, n.at);
   s.threatAt = Math.max(s.threatAt ?? -Infinity, s.seenAt, own.hurt?.at ?? -Infinity);
   if (c.every(0.25) && c.team.enemiesSeen(time, THREAT_CALL).some((g) => hypot(g.point[0] - me.origin[0], g.point[1] - me.origin[1]) < THREAT_RANGE)) s.threatAt = time;
   // The run time of the bot in this match, and the part of it with the knife out.

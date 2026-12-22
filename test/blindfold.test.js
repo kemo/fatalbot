@@ -41,9 +41,9 @@ test('G6: a teammate that does not see an enemy never holds its exact place', ()
 });
 
 // A floor with no wall; the Ts spawn in the east, so a CT at rest looks east (yaw 0).
-const openFloor = (seed) => {
+const openFloor = (seed, options = {}) => {
   const brain = createBrain({ map: flatMap({ size: 120, spawns: [1500, -1500] }), ports: flatPorts({ half: -1 }), seed });
-  brain.join(1);
+  brain.join(1, options);
   return brain;
 };
 
@@ -386,6 +386,25 @@ test('a shot behind a bot ends its plant and its recorded route after its reacti
     }
     assert.ok(heard >= 4);
   }
+});
+
+test('a shot behind a bot with the knife on its recorded route draws its gun after its reaction, not at once', () => {
+  let heard = 0;
+  for (let seed = 1; seed <= 8; seed++) {
+    const brain = openFloor(seed, { route: () => ({ x: 0, y: 0, z: 36, yaw: 0, pitch: 0, duck: false, weapon: 'knife', bomb: false }) });
+    let reactAt = null;
+    let drawn = null;
+    for (let tick = 1; tick <= 120; tick++) {
+      brain.frame(frameAt(tick, [player(1, 'CT', [0, 0, 36], { own: true, weapon: 'knife' }), player(9, 'T', [-700, 0, 36])], { events: tick === 20 ? [{ type: 'shot', player: 9, weapon: 'ak47' }] : [] }));
+      const { weapon } = brain.think(1);
+      if (tick > 5 && weapon && weapon !== 'knife') drawn ??= tick;
+      reactAt ??= brain.bots.get(1).s.noise?.reactAt ?? null;
+    }
+    if (reactAt === null) continue;
+    heard++;
+    assert.ok(drawn === null || drawn >= Math.floor(reactAt * 100 - 1e-6), `seed ${seed}: drawn at ${drawn}, reaction at ${reactAt}`);
+  }
+  assert.ok(heard >= 5);
 });
 
 test('a sound changes no command before the reaction time of the bot ends', () => {
