@@ -220,8 +220,9 @@ docs/measures/2026-12-22-audit.md. The largest changes that a person sees:
 
 The rulings of the owner of the same day: one AWP player in each team as the default of a full buy, and grenades that go as
 the recorded players throw them (section 11 of the audit). The AWP is done: one bot of each team buys it in a full buy,
-looks through the scope at rest, and holds a long line as a CT (docs/measures/2026-12-22-awp.md). The grenades come on
-their own branch.
+looks through the scope at rest, and holds a long line as a CT (docs/measures/2026-12-22-awp.md). The HE and the
+flashbang are done too: the bots throw them on the run, at a call or where the teams meet
+(docs/measures/2026-12-22-grenades.md).
 
 The strength stays: 62.0% of the rounds against the recorded players before and 62.2% after (2,240 rounds each).
 
@@ -254,7 +255,7 @@ The strength stays: 62.0% of the rounds against the recorded players before and 
 | 6 | The view on a way looks 480 units along the path, level. No corner is checked. **Done in part** 2026-12-22: a runner looks at the way of the enemy (`watch.js runView`). | read | `walk.js:162-164` |
 | 7 | No peek. A bot runs round a corner on the shortest path. **Done in part** 2026-12-22: a side step opens 62% of the angles (53% before), the players' 90%. | read | spec 03, section 4 |
 | 8 | Ten bots are one player: one profile, no role, no AWP, no radio, no drop of a gun. | read | `hosts/csbih/kind.js:22`, `buy.js` |
-| 9 | No grenade in a default match, and none at all on the page. | read | csbih-player `fatal.js:25-28` |
+| 9 | No grenade in a default match, and none at all on the page. **Done in part** 2026-12-22: the HE and the flashbang on the run need no lineup, so they work in each host. | read | csbih-player `fatal.js:25-28` |
 | 10 | Time ducked: 1.0% and 1.7% against 9.3% and 12.7%. The duck tap on the run: **Done** 2026-11-13 (1.35 a minute; the middle player 1.3). | docs | night of 2026-11-12, section 8; feet record |
 | 11 | A blind bot walks on, and it is deaf too. An enemy flashbang is not in the frame. **The ear: done** 2026-12-22. | read | `senses.js:188` |
 | 12 | A recorded enemy near the human does not see the human, and its shots do no damage. | read | csbih-player `rails.js:333-349`, `rails.js:466-471` |
@@ -852,11 +853,13 @@ The page gives no lineups, so no bot throws there (`fatal.js:25-28`). (docs) Wit
 to 59.4%: "the stop for the throw costs more than the grenade gives". The players throw 9.5 grenades a round on
 de_dust2.
 
+**Done** 2026-12-22 (docs/measures/2026-12-22-grenades.md): the HE and the flashbang on the run, at a call of the team or
+where the teams meet, with no lineup and no stop.
+
 **Do.**
 
-1. The throw on the run and with a jump: no stop.
-2. Throws that answer the round: a flashbang for the partner's entry (D1), an HE at a called place (D2), a smoke
-   to cross a way or to cut a site off.
+1. The throw with a jump.
+2. A flashbang for the partner's entry (D1), a smoke to cross a way or to cut a site off.
 3. The lineups at the second of the plan, and the page gives them.
 
 **Measure.** Grenades a round against the players'. The share of entries with a flashbang in the 2 s before.

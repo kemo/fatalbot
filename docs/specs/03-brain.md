@@ -514,7 +514,31 @@ For a replay: a bot that plays on for a recorded player can get that player's ro
 - With the C4 in the hand of the route, in a site, the carrier plants.
 - Not built: the grenades of the player at their seconds.
 
-## 7. Grenades (`grenades.js`), an option
+## 7. Grenades (`throws.js`, `grenades.js`)
+
+### 7.1 The throw on the run (`throws.js`), the default (2026-12-22)
+
+The owner wants grenades when the bots know how and when to throw them, as the recorded players do. So each rule here comes
+from the recorded throws (docs/measures/2026-12-22-grenades.md). A bot buys and throws the HE and the flashbang.
+
+- **When.** A throw has one of two reasons. *An answer:* the team called an enemy at most 5 s ago, and the bot has no line to
+  that place. *A meeting:* before the first contact, the burst comes where the enemy is at that second.
+- **Where a CT meets the Ts.** `waysIn` (`sites.js`) gives the floors of each way of the attackers, with the second of their
+  run at each floor. The front is where a defender is as early as an attacker. The burst comes on the way, or just behind
+  the front once the Ts wait there: an HE best 1.4 s after the run of the Ts gets there, a flashbang at that second.
+- **Where a T meets the CTs.** At the posts of the site of the plan, once the CTs can be there.
+- **How.** The bot flies a fan of 24 throws from its place at the release and takes the burst that is worth the most: an HE
+  within 200 units of the place, a flashbang in sight of the place and not in the sight of the bot. The grenade comes out,
+  the view turns with 300 degrees a second at most, and the feet keep their way. A bot that stands stays still for the throw.
+- **When not.** An enemy in sight in the last 1.5 s or called within 600 units, a fight, a bomb task, or a free line to an
+  empty place. An enemy in sight during the throw brings the gun back.
+- **The own team.** No HE goes off within 380 units of a teammate, and no flashbang within 1,100 units in its sight. A teammate
+  counts where it stands and where its run takes it. The bot looks at this once more at the release, with the step of the
+  engine. A teammate waits for the burst of an HE on its way (`waitsForBurst`). Two throws of one kind go 350 units or 6 s
+  apart.
+- **The smoke grenade** is open: no rule of the team uses the cloud yet.
+
+### 7.2 The flight and the lineups (`grenades.js`), an option
 
 - The throw of the game: the view bent 10 degrees up, a speed of (90 - pitch) x 6 up to 750, plus the thrower's
   own speed (`throwOf`). The flight goes through `traceLine`, with the bounce off the normal of each hit.
@@ -527,12 +551,11 @@ For a replay: a bot that plays on for a recorded player can get that player's ro
 - Measured: with the lineups fatalbot wins fewer rounds against the reference bots. The stop for the throw costs
   more than the grenade gives while no plan times it. So the lineups are an option of the hosts (`fatal-nades`,
   `--nades`), not the default.
-- To come: the throw at the second of the team's plan, the throw on the run, and the turn away from an enemy's
-  flashbang (`frame.grenades`).
+- To come: the throw at the second of the team's plan, and the turn away from an enemy's flashbang (`frame.grenades`).
 
 ## 8. What the brain does not do yet
 
 - It does not shoot a vent or a window open on its way.
-- It drops no gun for a teammate and throws no grenade in a default match (audit of 2026-12-22, E2, E3).
+- It drops no gun for a teammate (audit of 2026-12-22, E3) and throws no smoke grenade (section 7.1).
 - The Ts choose their site at the start and do not change it for what they learn (T16).
 - Maps with no bomb: the bots hold and look about.
