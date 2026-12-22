@@ -208,15 +208,15 @@ Claude Code and Codex read the whole brain against `602b892` (docs/audit-2026-12
 repairs the faults of fair play, the trade, the pair, the retake, the rotation and the hand. The measures are in
 docs/measures/2026-12-22-audit.md. The largest changes that a person sees:
 
-- A T after the plant steps about. Its time in stands of 6 s or more fell from 28.9% to 8.9% (the players 10.5%).
+- A T after the plant steps about. Its time in stands of 6 s or more fell from 28.9% to 8.4% (the players 10.5%).
 - A bot opens a corner with a side step in 62% of the cases (53% before, the players 90%).
 - A bot fills its clip after a fight as often as the players do, and takes a gun from the floor.
-- A bot answers an enemy at every distance. Before, a rifle saw nobody past the reach of most kills: the "nearsighted" bot.
+- A bot answers an enemy at every distance while the clock has time for it. Before, a rifle saw nobody past the reach of most kills: the "nearsighted" bot.
 - Two enemies side by side, heard or in sight, do not start the reaction of a bot again and again.
 - A carrier and a defuser hold the key when a stop loses the round, and only then.
 - The support bot of a person waits on the way of that person and goes in with them.
 
-The strength stays: 62% of the rounds against the recorded players before and after (2,240 rounds each).
+The strength stays: 62.0% of the rounds against the recorded players before and 62.8% after (2,240 rounds each).
 
 ## 2. The state today
 
