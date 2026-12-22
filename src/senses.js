@@ -69,10 +69,11 @@ const NOISE_HEIGHT_ERROR = 0.15;
 const NOISE_DRIFT = 30;
 // A shot further away than this is somebody else's fight: it brings the gun out, and no turn of the head.
 const NOISE_TURN_SHOT = 1200;
-// Two sounds this near to each other for the ear are one side (degrees) or one maker that did not move (units). An enemy
-// on another side takes the attention when its distance is under this part of that of the first.
+// Two sounds this near to each other for the ear are one side (degrees). An enemy on another side takes the attention
+// when its distance is under NOISE_NEARER of that of the first. Two places further apart in height than NOISE_FLOOR
+// (units) are two floors.
 const NOISE_SIDE = 30;
-const NOISE_GAP = 100;
+const NOISE_FLOOR = 72;
 const NOISE_NEARER = 0.75;
 // An enemy heard or called this near is a threat: the gun comes out for it. A shot further away brings it out for nobody.
 export const THREAT_RANGE = 1200;
@@ -293,9 +294,10 @@ function hear(bot, other, sound, distance) {
   const to = other.origin;
   // The ear knows no names. A sound from where the last maker can be by now is the same runner. One from the same side
   // goes on with the same reaction.
-  const same = live && hypot(to[0] - n.point[0], to[1] - n.point[1], to[2] - n.point[2]) < NOISE_GAP + 2 * NOISE_ERROR * distance + FULL_RUN * (time - (n.heardAt ?? n.at));
+  const same = live && hypot(to[0] - n.point[0], to[1] - n.point[1], to[2] - n.point[2]) < 3 * NOISE_ERROR * distance + FULL_RUN * (time - (n.heardAt ?? n.at));
   const beside = same || (live && abs(turn(yawTo(from, to) - yawTo(from, n.point))) < NOISE_SIDE);
-  if (same && time - n.heardAt < NOISE_EVERY && distance > n.distance * NOISE_NEARER) {
+  // The next steps of a runner go with the step before. A shot counts anew when the bot let the sound before pass.
+  if (same && time - n.heardAt < NOISE_EVERY && distance > n.distance * NOISE_NEARER && (n.attends || sound.kind === 'step')) {
     n.at = time;
     return;
   }
@@ -322,7 +324,7 @@ function hear(bot, other, sound, distance) {
     reactAt: beside && (n.attends || !attends) ? n.reactAt : s.alarm?.since === time ? s.alarm.reactAt : time + skill.reaction * random(0.7, 1.3),
     attends: (beside && n.attends) || attends,
     // The view that the sound turned the bot to (watch.js noiseAim).
-    view: same ? n.view ?? null : null,
+    view: same && abs(to[2] - n.point[2]) < NOISE_FLOOR ? n.view ?? null : null,
   };
 }
 

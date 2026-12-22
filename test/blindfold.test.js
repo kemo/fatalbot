@@ -496,7 +496,8 @@ test('two enemies in sight that come nearer in turns: the bot stays with one and
   }
 });
 
-// The commands of a CT at rest that hears shots behind it, and its state at the end. `shots`: [tick, id, place] each.
+// The commands of a CT at rest that hears shots behind it, and its state at the end. `shots`: [tick, id, place] each,
+// with 'step' as a fourth for one step of a run.
 const listens = (seed, shots, ticks = 160) => {
   const brain = openFloor(seed);
   const commands = [];
@@ -504,8 +505,12 @@ const listens = (seed, shots, ticks = 160) => {
   for (let tick = 1; tick <= ticks; tick++) {
     const now = shots.filter(([at]) => at === tick);
     // Out of the frame of its shot each T is over the picture: the bot sees nobody.
-    const ts = [8, 9].map((id) => player(id, 'T', now.find(([, by]) => by === id)?.[2] ?? [0, 0, 6000]));
-    brain.frame(frameAt(tick, [player(1, 'CT', [0, 0, 36], { own: true, ...view }), ...ts], { events: now.map(([, id]) => ({ type: 'shot', player: id, weapon: 'ak47' })) }));
+    const ts = [8, 9].map((id) => {
+      const [, , place, kind] = now.find(([, by]) => by === id) ?? [0, id, [0, 0, 6000]];
+      return player(id, 'T', place, kind === 'step' ? { velocity: [250, 0, 0] } : {});
+    });
+    const events = now.filter(([, , , kind]) => kind !== 'step').map(([, id]) => ({ type: 'shot', player: id, weapon: 'ak47' }));
+    brain.frame(frameAt(tick, [player(1, 'CT', [0, 0, 36], { own: true, ...view }), ...ts], { events }));
     const cmd = brain.think(1);
     view = { yaw: cmd.yaw, pitch: cmd.pitch };
     commands.push([cmd.yaw.toFixed(3), cmd.pitch.toFixed(3), cmd.forward, cmd.side, cmd.weapon ?? null]);
@@ -528,5 +533,36 @@ test('a shot far away that the bot lets pass gives no answer without a reaction 
     // Another side: the sound that went past holds no attention.
     const aside = listens(seed, [[5, 8, [-1400, 0, 36]], [20, 9, [0, -1150, 36]]], 21).s;
     assert.ok(aside.noise.attends && Math.abs(aside.noise.distance - 1150) < 5, `seed ${seed}: the shot that counts`);
+  }
+});
+
+test('a step that the bot lets pass hides no shot of another enemy on the same side', () => {
+  let passed = 0;
+  for (let seed = 1; seed <= 20; seed++) {
+    const at = [-1000, 0, 36];
+    const step = listens(seed, [[5, 8, at, 'step']], 6).s.noise;
+    if (!step || step.attends) continue;
+    passed++;
+    const { s } = listens(seed, [[5, 8, at, 'step'], [10, 9, [-900, 40, 36]]], 11);
+    assert.ok(s.noise.attends && s.noise.kind === 'shot', `seed ${seed}: the shot holds the attention`);
+    assert.ok(s.noise.reactAt >= 0.1 + 0.28 * 0.7, `seed ${seed}: after its own reaction`);
+  }
+  assert.ok(passed >= 3, `${passed} seeds let the step pass`);
+});
+
+test('a shot on the other side, too far for the runner of the first one, gets its own reaction', () => {
+  for (let seed = 1; seed <= 12; seed++) {
+    const { s } = listens(seed, [[5, 8, [-20, 130, 36]], [50, 9, [-20, -90, 36]]], 51);
+    if (s.noise.heardAt < 0.5) continue;
+    assert.ok(s.noise.reactAt >= 0.5 + 0.28 * 0.7, `seed ${seed}: the reaction ends at ${s.noise.reactAt}`);
+  }
+});
+
+test('a sound from another floor drops the view of the sound before', () => {
+  for (let seed = 1; seed <= 12; seed++) {
+    const { s } = listens(seed, [[5, 8, [-700, 0, 36]], [100, 9, [-380, 120, 236]]], 101);
+    assert.ok(s.noise.distance < 500, `seed ${seed}: it hears the second shot`);
+    const first = listens(seed, [[5, 8, [-700, 0, 36]]], 101).s.noise.view;
+    if (first) assert.notEqual(s.noise.view?.yaw, first.yaw, `seed ${seed}: the view of the first`);
   }
 });
