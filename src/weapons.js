@@ -34,7 +34,7 @@ export const isGun = (name) => isPrimary(name) || isPistol(name);
 
 /**
  * The furthest that a bot opens a fight with a weapon that does no harm far away (units). With each other gun it answers
- * an enemy at any distance: recorded players with a rifle fire at 79% of the enemies that they see for a second at 1600
+ * an enemy at any distance: recorded players with a rifle fire at 86% of the enemies that they see for a second at 1600
  * to 1900 units (docs/measures/2026-12-22-audit.md).
  */
 export const ENGAGE = { m3: 700, xm1014: 700, knife: 1190 };

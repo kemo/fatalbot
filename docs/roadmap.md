@@ -202,6 +202,22 @@ nearby kills". The record is `docs/measures/2026-12-03-rulings.md`.
 - **Open:** a bot that holds an angle through the scope; an arena match with sniper rifles (`buy.js` buys
   none); the copy of fatalbot in csbih-player is older than all of this.
 
+## 1i. The audit of 2026-12-22
+
+Claude Code and Codex read the whole brain against `602b892` (docs/audit-2026-12-22.md). The branch `audit-2026-12-22`
+repairs the faults of fair play, the trade, the pair, the retake, the rotation and the hand. The measures are in
+docs/measures/2026-12-22-audit.md. The largest changes that a person sees:
+
+- A T after the plant steps about. Its time in stands of 6 s or more fell from 28.9% to 8.9% (the players 10.5%).
+- A bot opens a corner with a side step in 62% of the cases (53% before, the players 90%).
+- A bot fills its clip after a fight as often as the players do, and takes a gun from the floor.
+- A bot answers an enemy at every distance. Before, a rifle saw nobody past the reach of most kills: the "nearsighted" bot.
+- Two enemies side by side, heard or in sight, do not start the reaction of a bot again and again.
+- A carrier and a defuser hold the key when a stop loses the round, and only then.
+- The support bot of a person waits on the way of that person and goes in with them.
+
+The strength stays: 62% of the rounds against the recorded players before and after (2,240 rounds each).
+
 ## 2. The state today
 
 ### 2.1 What is good (docs)
@@ -229,7 +245,7 @@ nearby kills". The record is `docs/measures/2026-12-03-rulings.md`.
 | 4 | The CTs rotate late and never go back. A teammate's death at a site is not an input. **Done in part** 2026-12-22: a rotation ends. A death is still no input. | read | `plan.js:16-23`, `plan.js:190-212` |
 | 5 | The CTs stand too near the enemy and do not move: under 500 units from an enemy 57% against 19%. | docs | night of 2026-11-12, section 1 |
 | 6 | The view on a way looks 480 units along the path, level. No corner is checked. **Done in part** 2026-12-22: a runner looks at the way of the enemy (`watch.js runView`). | read | `walk.js:162-164` |
-| 7 | No peek. A bot runs round a corner on the shortest path. **Done in part** 2026-12-22: a side step opens 73% of the angles, the players' 90%. | read | spec 03, section 4 |
+| 7 | No peek. A bot runs round a corner on the shortest path. **Done in part** 2026-12-22: a side step opens 62% of the angles (53% before), the players' 90%. | read | spec 03, section 4 |
 | 8 | Ten bots are one player: one profile, no role, no AWP, no radio, no drop of a gun. | read | `hosts/csbih/kind.js:22`, `buy.js` |
 | 9 | No grenade in a default match, and none at all on the page. | read | csbih-player `fatal.js:25-28` |
 | 10 | Time ducked: 1.0% and 1.7% against 9.3% and 12.7%. The duck tap on the run: **Done** 2026-11-13 (1.35 a minute; the middle player 1.3). | docs | night of 2026-11-12, section 8; feet record |
