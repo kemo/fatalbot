@@ -760,6 +760,35 @@ test('the bot with the shortest way gets the dropped bomb, not the one on the fl
   }
 });
 
+test('in a pause of the fight a bot fills its clip as often as the players do: more often the emptier it is', () => {
+  // The share of 60 seeds with a reload in the 4 s after the last sight of an enemy that then dies, and its first tick.
+  const play = (weapon, clip) => {
+    const firsts = [];
+    for (let seed = 1; seed <= 60; seed++) {
+      const brain = createBrain({ map: flatMap({ size: 40 }), ports: flatPorts({ half: -1 }), seed });
+      brain.join(1);
+      let first = null;
+      for (let tick = 1; tick <= 440; tick++) {
+        const me = player(1, 'CT', [0, 0, 36], { own: true, weapon });
+        me.own.weapons = { knife: { clip: 0, reserve: 0 }, [weapon]: { clip, reserve: 60 } };
+        brain.frame(frameAt(tick, [me, player(9, 'T', [500, 0, 36], { alive: tick <= 40 })]));
+        const cmd = brain.think(1);
+        if (tick > 40 && cmd.reload) first ??= tick - 40;
+      }
+      if (first !== null) firsts.push(first);
+    }
+    firsts.sort((a, b) => a - b);
+    return { share: firsts.length / 60, middle: firsts[Math.floor(firsts.length / 2)] / 100 };
+  };
+  const rifle = play('ak47', 20);
+  assert.ok(rifle.share > 0.2 && rifle.share < 0.55, `a rifle with 20 of 30: ${rifle.share}`);
+  assert.ok(rifle.middle > 0.2 && rifle.middle < 1.2, `the middle delay is ${rifle.middle} s`);
+  assert.ok(play('ak47', 29).share < 0.35, 'one shot out of the clip');
+  assert.ok(play('ak47', 5).share > 0.7, 'a clip that is nearly empty');
+  assert.ok(play('usp', 8).share > 0.65, 'a pistol');
+  assert.ok(play('awp', 8).share < 0.15, 'a sniper rifle');
+});
+
 test('wayBack follows the shortest way, with the cost of a jump', () => {
   // Floor 0 is the start. Floor 3 has a jump from floor 1 and a walk from floor 2.
   const nav = navOf({ count: 4, xyz: new Float32Array([0, 0, 36, 40, 0, 36, 40, 40, 36, 80, 0, 36]), offsets: new Int32Array([0, 2, 3, 4, 4]), to: new Int32Array([1, 2, 3, 3]), kinds: new Uint8Array([0, 0, 2, 0]) });

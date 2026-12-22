@@ -337,7 +337,8 @@ function runHand(c, cmd, left, node) {
   const safe = time - (s.threatAt ?? -Infinity) > KNIFE_CALM && ownPart;
   // A clip to fill: the quiet reload of the brain needs the gun in the hand.
   const held = own.weapons[gun];
-  const low = own.reloading || (held.clip < (WEAPONS[gun]?.clip ?? 0) / 2 && held.reserve > 0);
+  const full = WEAPONS[gun]?.clip ?? 0;
+  const low = own.reloading || (held.reserve > 0 && (held.clip < full / 2 || (held.clip < full && s.refill?.weapon === gun && s.refill.after < Infinity)));
   if (me.weapon === 'knife') {
     if (safe && left > back) s.knifeTick = c.tick;
     else cmd.weapon = gun;

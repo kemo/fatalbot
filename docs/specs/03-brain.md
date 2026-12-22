@@ -97,6 +97,10 @@ Ported from `bot.js aimAt`, `hand` and `fight`, where the numbers were fitted to
   `weapons.js` (`drawOf`, `reloadOf`, `cycleOf`). The feet and the dodge read it; the trigger does not.
 - **New (2026-12-02):** a pistol further than 700 units fires rows of 2 to 4 taps with a rest of 0.3 to 0.5 s, as a
   rifle fires bursts. Nearer, it fires on.
+- A pause of the fight (`fight.js refills`): the bot fills its clip again as often as the recorded players do, by the
+  part of the clip that is left. For a rifle: 88% of the pauses under 20%, 60% at half, 15% over 90%. A pistol is
+  filled more often, a sniper rifle almost never. The reload starts 0.5 s (the middle) after the last shot or sight.
+  An enemy that runs near changes nothing: the players reload then as often as in quiet.
 - **New (2026-12-02):** a bot with an empty clip and no pistol to take, or with a reload under way, leaves the
   trigger alone and gives its feet to the reload (section 4), in the sight of the enemy and out of it.
 - **New (2026-12-02):** a sniper that meets an enemy within 600 units with the pistol in the hand (in the 2 s

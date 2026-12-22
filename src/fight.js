@@ -1,7 +1,7 @@
 // The fight: the gun, the point of the aim, the trigger and the feet, with the reaction, the aim and the recoil
 // control of the bot's profile. Ported from csbih-player (bot.js fight); the feet are new (moves.js fightStep).
 
-import { PI, RAD, atan2, cos, eyeOf, forwardOf, hypot, max, min, sin, toward } from './geometry.js';
+import { PI, RAD, atan2, cos, exp, eyeOf, forwardOf, hypot, max, min, sin, toward } from './geometry.js';
 import { hand, startHand } from './aim.js';
 import { approachPoint } from './watch.js';
 import { dodge, fightStep, reloadStep } from './moves.js';
@@ -110,6 +110,33 @@ export function startFight(c) {
 export function seeAgain(c) {
   const { s, skill, time, random } = c;
   s.reactAt = max(s.reactAt, time + skill.reaction * random(AGAIN[0], AGAIN[1]));
+}
+
+// The share of the pauses after shots in which the recorded players fill the clip again, by the part of the clip that is
+// left (up to the first number), and the seconds from the last shot to that reload: the middle and the spread of its
+// logarithm (docs/measures/2026-12-22-audit.md).
+const REFILL = {
+  sniper: [[0.4, 0.25], [1, 0.03]],
+  pistol: [[0.4, 0.95], [0.6, 0.89], [0.8, 0.82], [0.9, 0.7], [1, 0.67]],
+  gun: [[0.2, 0.88], [0.4, 0.78], [0.6, 0.6], [0.8, 0.36], [0.9, 0.28], [1, 0.15]],
+};
+const REFILL_DELAY = 0.5;
+const REFILL_SPREAD = 0.9;
+// Under half a clip a player fills it at the latest after so long with no enemy in sight (s).
+const REFILL_LATEST = 4;
+
+/** True when the bot fills its clip in a pause of the fight. Drawn once for each pause: `s.refill.after` is Infinity without one. */
+export function refills({ me, own, s, time, random }) {
+  const held = own.weapons[me.weapon];
+  const full = WEAPONS[me.weapon]?.clip ?? 0;
+  if (!full || !held || held.clip >= full || !(held.reserve > 0) || own.reloading) return false;
+  const quiet = time - max(s.firedAt ?? 0, s.seenAt);
+  if (!s.refill || s.refill.shot !== s.firedAt || s.refill.weapon !== me.weapon) {
+    const table = isSniper(me.weapon) ? REFILL.sniper : isPistol(me.weapon) ? REFILL.pistol : REFILL.gun;
+    const [, share] = table.find(([part]) => held.clip / full <= part);
+    s.refill = { shot: s.firedAt, weapon: me.weapon, after: random() < share ? REFILL_DELAY * exp(random.gauss() * REFILL_SPREAD) : Infinity };
+  }
+  return quiet >= s.refill.after || (held.clip < full / 2 && quiet > REFILL_LATEST);
 }
 
 /** The shots of the gun in the hand since the last tick, read off its clip. */

@@ -11,7 +11,7 @@ import { census, listen, look, track } from './senses.js';
 import { lookAt } from './aim.js';
 import { noiseAim, restLook, viewOpen } from './watch.js';
 import { giveUp, leaveLadder, makeWay, restStuck, walkTo } from './walk.js';
-import { fight, seeAgain, startFight } from './fight.js';
+import { fight, refills, seeAgain, startFight } from './fight.js';
 import { duckTap, flinch, idleJump, jumpOut, openAngle, sideStep } from './moves.js';
 import { decide, forgetGoal, tradersOf } from './tactics.js';
 import { buyList } from './buy.js';
@@ -21,7 +21,7 @@ import { planRound, updatePlan } from './plan.js';
 import { steerRoute } from './route.js';
 import { siteWays, stagePlaces } from './sites.js';
 import { idleCommand } from './contract.js';
-import { WEAPONS, bestGun, isGrenade, isMelee, isPistol, isSniper } from './weapons.js';
+import { bestGun, isGrenade, isMelee, isPistol, isSniper } from './weapons.js';
 
 /** A player of no special skill: the motor profile of the reference bots (csbih-player bot.js DEFAULT_PROFILE). */
 export const DEFAULT_PROFILE = {
@@ -353,10 +353,7 @@ function command(c) {
   if (!fighting && !knives && !c.free && goal.kind !== 'plant' && isMelee(cmd.weapon ?? me.weapon) && bestGun(own) !== 'knife' && !(s.knifeTick === c.tick || (goal.kind === 'route' && time - s.threatAt > ALERT_SECONDS))) cmd.weapon = bestGun(own);
   // In free time the knife is out: a player runs fastest with it.
   if (c.free && !fighting && own.weapons.knife && me.weapon !== 'knife') cmd.weapon = 'knife';
-  // A quiet moment: a clip under half is filled again, as players did between fights.
-  const gun = own.weapons[me.weapon];
-  const full = WEAPONS[me.weapon]?.clip ?? 0;
-  if (!fighting && full && gun && gun.clip < full / 2 && gun.reserve > 0 && !own.reloading && time - s.seenAt > 1.5) cmd.reload = true;
+  if (!fighting && refills(c)) cmd.reload = true;
   if (rush || pickup) {
     cmd.walk = cmd.attack2 = cmd.reload = false;
     // Do not change hands during use. Drop only at the item, with its slot in hand.
