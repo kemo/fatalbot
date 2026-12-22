@@ -372,8 +372,9 @@ New. The reference bots have no team plan.
   Each guard watches another one. A guard stays while the defuse beside it can end in time.
 - After a plant the CTs give the retake up by the count of players, as a call of the team: with a chance of 8%
   with the Ts one ahead and 22% with two or more ahead, drawn once for each count of the round. A CT within 500
-  units of the bomb plays on, and a teammate at the bomb ends the call. A CT that saves leaves the blast and
-  holds a place with its view to the bomb (`tactics.js saves`). The recorded CTs are alive at the blast in 16% of
+  units of the bomb plays on, and a teammate at the bomb ends the call. A CT that saves hides
+  out of the blast: near, on open floor and with few long lines to its place (`tactics.js savePlace`). It looks at the bomb
+  only with a clear line to it, else where an enemy comes into sight. The recorded CTs are alive at the blast in 16% of
   the plants.
 - A CT that comes into a round after its start (the bot of a replay takes over for a player) takes a post at the
   site nearer to it.

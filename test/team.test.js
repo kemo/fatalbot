@@ -404,6 +404,39 @@ test('after a plant the CTs give the retake up by the count of players: a team c
   for (const seed of seeds) assert.notEqual(play(seed, 1).goal, 'save');
 });
 
+test('a CT that saves and stands does not look at the bomb through a wall', () => {
+  const bombAt = [-850, 0, 36];
+  // A wall with no way round it: no floor shows an enemy that comes from the bomb.
+  const ports = flatPorts({ half: 2000 });
+  let stands = 0;
+  let stares = 0;
+  for (let seed = 1; seed <= 12; seed++) {
+    const brain = createBrain({ map: flatMap({ sites: SITES, size: 56, spawns: [-800, 600], wall: 2000 }), ports, seed });
+    brain.join(1);
+    const at = [700, 0, 36];
+    let yaw = 90;
+    let pitch = 0;
+    for (let tick = 1; tick <= 900; tick++) {
+      const late = tick > 100;
+      const ts = [7, 8, 9].map((id, i) => player(id, 'T', [-1400, 900 + 64 * i, 6000]));
+      const bomb = late ? { state: 'planted', carrier: null, origin: bombAt, explodeAt: 40, defuser: null, arming: null } : null;
+      brain.frame(frameAt(tick, [player(1, 'CT', at, { own: true, yaw, pitch }), ...ts], { bomb, events: tick === 101 ? [{ type: 'planted', at: bombAt }] : [] }));
+      const cmd = brain.think(1);
+      ({ yaw, pitch } = cmd);
+      // The body moves as the command says, at 250 units a second.
+      const a = (yaw * Math.PI) / 180;
+      at[0] += (Math.cos(a) * cmd.forward + Math.sin(a) * cmd.side) * 2.5;
+      at[1] += (Math.sin(a) * cmd.forward - Math.cos(a) * cmd.side) * 2.5;
+      if (tick < 300 || brain.debug(1).goal !== 'save' || Math.hypot(cmd.forward, cmd.side) > 0.1 || ports.traceLine(at, bombAt) >= 1) continue;
+      stands++;
+      const off = yaw - (Math.atan2(bombAt[1] - at[1], bombAt[0] - at[0]) * 180) / Math.PI;
+      if (Math.abs(((off + 900) % 360) - 180) < 5) stares++;
+    }
+  }
+  assert.ok(stands > 100, `some CTs save and stand (${stands} ticks)`);
+  assert.ok(stares / stands < 0.05, `the view is on the hidden bomb in ${stares} of ${stands} ticks`);
+});
+
 test('in retakes a CT never gives the round up: no save against three Ts, no run from a bomb it cannot reach', () => {
   const bombAt = [500, 400, 36];
   /** One CT 1300 units from the bomb against `ts` Ts, the bomb `left` s from its blast. Returns its goal after 3 s. */

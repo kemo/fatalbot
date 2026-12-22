@@ -3,7 +3,7 @@
 // (bot.js decide, tactics.js), with the bomb as the senses give it (senses.js bombFor): a CT that does not know
 // where the bomb lies looks for it.
 
-import { abs, clamp, distance, exp, eyeOf, flat, hypot, toward, turn } from './geometry.js';
+import { PI, abs, clamp, cos, distance, exp, eyeOf, flat, hypot, sin, toward, turn } from './geometry.js';
 import { PLANT_RANGE, bombFor, carrierOf, nearestMate, seenDrops } from './senses.js';
 import { WEAPONS, bestGun, isPrimary, isPistol, isSniper } from './weapons.js';
 import { distancesTo, findPath, nearestNode, nodePoint, reaches, searchFree } from './nav.js';
@@ -84,6 +84,13 @@ const FLEE_DISTANCE = 1500;
 const SAVE = [0, 0.08, 0.22];
 const SAVE_COMMITTED = 500;
 const FLEE_TRIES = 200;
+// The place of a CT that saves: a floor with this many ways off it, within SAVE_REACH; each of SAVE_RAYS level lines from it
+// that is longer than SAVE_LINE costs as much as SAVE_OPEN units of way.
+const SAVE_EDGES = 7;
+const SAVE_REACH = 1500;
+const SAVE_RAYS = 8;
+const SAVE_LINE = 450;
+const SAVE_OPEN = 200;
 // After a plant: the CT's way in is the point of its path this far from the bomb; a T holds a place between
 // POST_NEAR and POST_FAR from the bomb. The team shares the views of the ways in.
 const ENTRY_DISTANCE = 550;
@@ -681,13 +688,51 @@ function saves(c) {
   return team.saves.get(key);
 }
 
-/** A CT that keeps its gun for the next round: out of the blast, then about its place with the view to the bomb. */
+/**
+ * A CT that keeps its gun for the next round: it hides out of the blast (savePlace), and steps about there. It looks at the
+ * bomb with a clear line to it, else where an enemy comes into sight (watch.js restLook), never at the bomb through a wall.
+ */
 function saveGoal(c, bomb) {
   const { me, s, brain } = c;
   const from = bomb.point ?? (bomb.site !== null ? siteMid(brain.map.bombSites[bomb.site]) : null);
-  if (from && flat(me.origin, from) < FLEE_DISTANCE) return { kind: 'goto', task: 'save', point: fleeSpot(c, { point: from }) };
-  s.saveAt ??= { at: [...me.origin], spots: spotsAbout(brain, me.origin) };
-  return steppingHold(c, 'save', s.saveAt.at, s.saveAt.spots, from ? toward(eyeOf(me), eyeAt(from)) : null);
+  const key = from ? pointKey(from) : 'none';
+  if (s.saveAt?.key !== key) {
+    const at = savePlace(c, from);
+    s.saveAt = { key, at, spots: spotsAbout(brain, at), there: false };
+  }
+  const place = s.saveAt;
+  if (flat(me.origin, place.at) < 40) place.there = true;
+  if (!place.there) return { kind: 'goto', task: 'save', point: place.at };
+  const sees = from && brain.ports.traceLine(eyeOf(me), eyeAt(from)) >= 1;
+  return steppingHold(c, 'save', place.at, place.spots, sees ? toward(eyeOf(me), eyeAt(from)) : null);
+}
+
+/**
+ * The place to hide from the blast at `from`: near, on open floor (no doorway, no ledge) and with few long lines to it.
+ * The own place with no better one.
+ */
+function savePlace(c, from) {
+  const { me, brain } = c;
+  const { nav, ports } = brain;
+  const o = me.origin;
+  let at = null;
+  let best = Infinity;
+  const step = Math.max(1, Math.floor(nav.count / FLEE_TRIES));
+  for (let i = 0; i < nav.count; i += step) {
+    if (nav.offsets[i + 1] - nav.offsets[i] < SAVE_EDGES) continue;
+    const p = nodePoint(nav, i);
+    const way = flat(p, o);
+    if (way >= best || way > SAVE_REACH || (from && flat(p, from) < FLEE_DISTANCE)) continue;
+    let cost = way;
+    const eye = eyeAt(p);
+    for (let r = 0; r < SAVE_RAYS && cost < best; r++) {
+      const a = (r / SAVE_RAYS) * PI * 2;
+      if (ports.traceLine(eye, [eye[0] + cos(a) * SAVE_LINE, eye[1] + sin(a) * SAVE_LINE, eye[2]]) >= 1) cost += SAVE_OPEN;
+    }
+    if (cost < best && reaches(nav, o, p)) [at, best] = [p, cost];
+  }
+  if (at) return at;
+  return from && flat(o, from) < FLEE_DISTANCE ? fleeSpot(c, { point: from }) : [...o];
 }
 
 /** Whether this T is one of the STOPPERS bots with the shortest way to the bomb. */
