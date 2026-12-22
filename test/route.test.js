@@ -94,6 +94,22 @@ test('a bot that is hit leaves its route', () => {
   assert.equal(brain.debug(1).route, 'hit');
 });
 
+test('a bot on its route is no trader of a death: the next free teammates go', () => {
+  const west = walkEast(-100);
+  const route = (s) => ({ ...west(s), x: 100 * s });
+  const brain = fresh({ 1: route });
+  for (const id of [2, 3, 4]) brain.join(id);
+  for (let tick = 1; tick <= 60; tick++) {
+    // T 2 looks at its killer. The wall hides the killer from the others.
+    brain.frame(frameAt(tick, [lagging(1, route, tick * 0.01), player(2, 'T', [520, 100, 36], { own: true, yaw: -90, alive: tick < 50 }),
+      player(3, 'T', [0, 0, 36], { own: true, yaw: 180 }), player(4, 'T', [-300, 100, 36], { own: true, yaw: 180 }), player(9, 'CT', [520, -150, 36])],
+    { events: tick === 50 ? [{ type: 'kill', killer: 9, victim: 2, weapon: 'm4a1' }] : [] }));
+    for (const id of [1, 2, 3, 4]) brain.think(id);
+  }
+  assert.equal(brain.debug(1).route, 'on');
+  assert.deepEqual(brain.teams.T.fallen[0].traders, [3, 4]);
+});
+
 test('a bot with no route has none', () => {
   const brain = fresh({});
   brain.join(1);

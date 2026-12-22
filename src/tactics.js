@@ -12,7 +12,7 @@ import { placeAt, placesOf } from './places.js';
 import { pointKey } from './walk.js';
 import { choosePost, inBombSite, nearestSite, postSpots, siteInfo, siteMid, siteWays, spotsAbout, stageSpots, touches } from './sites.js';
 import { lineupGoal } from './grenades.js';
-import { routeGaveUp, routeGoal, routeHere } from './route.js';
+import { onRoute, routeGaveUp, routeGoal, routeHere } from './route.js';
 
 // A defuser stops this near the bomb, from its body: the game takes the use key 64 from the player.
 const DEFUSE_NEAR = 56;
@@ -727,7 +727,7 @@ function contactOf(c, calls = true) {
 
 /**
  * The teammates that go for the trade of a death, the nearest to it first: living bots of this brain within
- * TRADE_REACH of the place of death, not the bomb carrier, not hurt, and not in a fight of their own. Chosen once,
+ * TRADE_REACH of the place of death, not the bomb carrier, not hurt, not on a route, and not in a fight of their own. Chosen once,
  * at the death: a choice made again each tick would change as the bots move.
  */
 export function tradersOf(brain, side, death) {
@@ -736,8 +736,10 @@ export function tradersOf(brain, side, death) {
   const near = [];
   for (const p of brain.census[side].players) {
     if (!p.alive || !p.own || p.id === death.victim || p.id === carrier || p.health < HURT) continue;
-    const s = brain.bots.get(p.id)?.s;
-    if (!s || (s.target && death.time - s.seenAt < IN_SIGHT)) continue;
+    const bot = brain.bots.get(p.id);
+    const s = bot?.s;
+    // A bot on the route of its player keeps the route.
+    if (!s || onRoute({ bot, s, frame: brain.now }) || (s.target && death.time - s.seenAt < IN_SIGHT)) continue;
     const d = flat(p.origin, death.at);
     if (d <= TRADE_REACH[side]) near.push([d, p.id]);
   }

@@ -316,7 +316,8 @@ New. The reference bots have no team plan.
 - **New (2026-12-02): the death of a teammate** (`tactics.js deathToAnswer`, `tradersOf`). Each living teammate
   within 1,200 units answers the death after its reaction time. With a recent call of the killer, the
   nearest free teammates within reach go for the trade: two Ts within 1,000 units, one CT within 700. Free is: a
-  bot of this brain, not the bomb carrier, not under 35 of health, with no enemy in its own sight. They are chosen
+  bot of this brain, not the bomb carrier, not on the route of a recorded player, not under 35 of health, with no
+  enemy in its own sight. They are chosen
   once, at the death. A partner gets 240 units off its distance for this choice, after the test for reach.
   A trader runs for the killer's place, and holds its angle once it has a line to that place.
   Every other teammate within reach turns to where the killer comes into sight and watches for 3 to 6 s: a CT
