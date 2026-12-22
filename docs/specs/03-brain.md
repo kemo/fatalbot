@@ -48,9 +48,12 @@ Ported from `bot.js look` and `hear`, with these rules made strict:
   A hit gives its direction once. Later silent movement cannot change either estimate.
 - A sound gives the place of its maker at most each 0.3 s (the step of a run), each time with a new error of 8% of
   the distance. Between two the bot keeps the last place: it does not track a runner through a wall.
-- **New (2026-12-22):** the nearest maker of a sound holds the attention (`senses.js hear`). Sounds from one side (30
-  degrees) are one alarm with one reaction. An enemy on another side takes the attention only when it is nearer than 75% of
-  the distance of the first. Before, two enemies that ran side by side started the reaction again on nearly each tick.
+- **New (2026-12-22):** two things follow a sound (`senses.js hear`). The alarm: one reaction after the first sound within
+  1200 units the gun comes out, whoever makes the next sounds. The attention: the view and the tasks go to the nearest
+  maker. The ear knows no names: a sound from where the last maker can be by now is the same runner. A sound from the same
+  side (30 degrees) goes on with the same reaction. A maker on another side takes the attention only when it is nearer than
+  75% of the distance of the first, or when the bot let the first sound pass. Before, two enemies that ran side by side
+  started the reaction again on nearly each tick.
 - **New (2026-12-02):** the height of a heard place has an error of 15% of the distance, and the place takes the
   height of the floor of the graph nearest to it: a sound from the floor above can seem to come from the bot's own
   floor. After the last sound the place lies 30 units further off for each second (`senses.js ageNoise`). The view

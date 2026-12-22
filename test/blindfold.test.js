@@ -495,3 +495,38 @@ test('two enemies in sight that come nearer in turns: the bot stays with one and
     assert.ok(first !== null && first < 80, `seed ${seed}: the first shot at tick ${first}`);
   }
 });
+
+// The commands of a CT at rest that hears shots behind it, and its state at the end. `shots`: [tick, id, place] each.
+const listens = (seed, shots, ticks = 160) => {
+  const brain = openFloor(seed);
+  const commands = [];
+  let view = { yaw: 0, pitch: 0 };
+  for (let tick = 1; tick <= ticks; tick++) {
+    const now = shots.filter(([at]) => at === tick);
+    // Out of the frame of its shot each T is over the picture: the bot sees nobody.
+    const ts = [8, 9].map((id) => player(id, 'T', now.find(([, by]) => by === id)?.[2] ?? [0, 0, 6000]));
+    brain.frame(frameAt(tick, [player(1, 'CT', [0, 0, 36], { own: true, ...view }), ...ts], { events: now.map(([, id]) => ({ type: 'shot', player: id, weapon: 'ak47' })) }));
+    const cmd = brain.think(1);
+    view = { yaw: cmd.yaw, pitch: cmd.pitch };
+    commands.push([cmd.yaw.toFixed(3), cmd.pitch.toFixed(3), cmd.forward, cmd.side, cmd.weapon ?? null]);
+  }
+  return { commands, s: brain.bots.get(1).s };
+};
+
+test('G6: who made a sound that the bot does not see changes no command', () => {
+  for (let seed = 1; seed <= 6; seed++) {
+    const shots = (second) => [[5, 8, [-181, 0, 36]], [120, second, [-60, 154, 36]]];
+    assert.deepEqual(listens(seed, shots(8)).commands, listens(seed, shots(9)).commands, `seed ${seed}`);
+  }
+});
+
+test('a shot far away that the bot lets pass gives no answer without a reaction to a new one near', () => {
+  for (let seed = 1; seed <= 6; seed++) {
+    const { s } = listens(seed, [[5, 8, [-1600, 0, 36]], [100, 9, [-200, 0, 36]]], 101);
+    assert.ok(s.noise.attends && s.noise.distance < 300, `seed ${seed}: it hears the shot near it`);
+    assert.ok(s.noise.reactAt >= 1 + 0.28 * 0.7 && s.alarm.reactAt >= 1 + 0.28 * 0.7, `seed ${seed}: a new reaction`);
+    // Another side: the sound that went past holds no attention.
+    const aside = listens(seed, [[5, 8, [-1400, 0, 36]], [20, 9, [0, -1150, 36]]], 21).s;
+    assert.ok(aside.noise.attends && Math.abs(aside.noise.distance - 1150) < 5, `seed ${seed}: the shot that counts`);
+  }
+});

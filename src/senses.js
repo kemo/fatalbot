@@ -67,10 +67,13 @@ const NOISE_HEIGHT_ERROR = 0.15;
 const NOISE_DRIFT = 30;
 // A shot further away than this is somebody else's fight: it brings the gun out, and no turn of the head.
 const NOISE_TURN_SHOT = 1200;
-// Two sounds this near to each other for the ear (degrees) are one side. An enemy on another side takes the attention
-// when its distance is under this part of that of the first.
+// Two sounds this near to each other for the ear are one side (degrees) or one maker that did not move (units). An enemy
+// on another side takes the attention when its distance is under this part of that of the first.
 const NOISE_SIDE = 30;
+const NOISE_GAP = 100;
 const NOISE_NEARER = 0.75;
+// An enemy heard or called this near is a threat: the gun comes out for it. A shot further away brings it out for nobody.
+export const THREAT_RANGE = 1200;
 // A hit whose shot the bot did not hear tells the side it came from, not the place (the HUD lights the sides of the
 // Damage message's origin: cl_dll health.cpp CalcDamageDirection). The error of that side (degrees), and the
 // distance at which the bot puts the shooter. A grenade's hit tells no side of the thrower.
@@ -265,7 +268,10 @@ function noticeDelay(off, distance, drawn, random) {
   return base * random(0.6, 1.4);
 }
 
-/** An enemy within earshot: the nearest one holds the bot's attention (`s.noise`). */
+/**
+ * An enemy within earshot. The first near sound of a row starts the alarm (`s.alarm`): one reaction later the gun comes
+ * out, whoever makes the next sounds. The nearest maker holds the attention (`s.noise`): the view and the tasks go there.
+ */
 function hear(bot, other, sound, distance) {
   const { s, skill, random } = bot;
   const { brain } = bot.c;
@@ -275,20 +281,29 @@ function hear(bot, other, sound, distance) {
     (s.shots ??= new Map()).set(other.id, time);
   }
   s.alertAt = time;
+  if (distance < THREAT_RANGE) {
+    if (!s.alarm || time - s.alarm.at >= NOISE_KEEP) s.alarm = { since: time, at: time, reactAt: time + skill.reaction * random(0.7, 1.3) };
+    s.alarm.at = time;
+  }
   const n = s.noise;
   const live = n && time - n.at < NOISE_KEEP;
-  // Sounds from one side are one alarm: another enemy there starts no new reaction. An enemy on another side takes the
-  // attention only when it is clearly nearer: else two that come nearer in turns start the reaction again and again.
-  const me = brain.census.byId.get(bot.id).origin;
-  const beside = live && abs(turn(yawTo(me, other.origin) - yawTo(me, n.point))) < NOISE_SIDE;
-  if (live && n.id !== other.id && n.distance * (beside ? 1 : NOISE_NEARER) < distance) return;
-  const same = live && (n.id === other.id || beside);
-  if (same && time - n.heardAt < NOISE_EVERY && (n.id === other.id || sound.kind === 'step')) {
+  const from = brain.census.byId.get(bot.id).origin;
+  const to = other.origin;
+  // The ear knows no names. A sound from where the last maker can be by now is the same runner. One from the same side
+  // goes on with the same reaction.
+  const same = live && hypot(to[0] - n.point[0], to[1] - n.point[1], to[2] - n.point[2]) < NOISE_GAP + 2 * NOISE_ERROR * distance + FULL_RUN * (time - (n.heardAt ?? n.at));
+  const beside = same || (live && abs(turn(yawTo(from, to) - yawTo(from, n.point))) < NOISE_SIDE);
+  if (same && time - n.heardAt < NOISE_EVERY && distance > n.distance * NOISE_NEARER) {
     n.at = time;
     return;
   }
+  // Another maker takes the attention when it is nearer: clearly nearer when it is on another side. Else two that come
+  // nearer in turns start the reaction again and again. A sound that the bot let pass holds no attention.
+  const nearer = !live || same || distance < n.distance * (beside || !n.attends ? 1 : NOISE_NEARER);
+  if (!nearer && n.attends) return;
   // The further off, the likelier it goes past (the official bot's chance); a shot far off never turns the head.
   const attends = sound.kind === 'shot' ? distance < NOISE_TURN_SHOT : random() < 1.25 - distance / sound.radius;
+  if (!nearer && !attends) return;
   const spread = distance * NOISE_ERROR;
   const off = [random.gauss() * spread, random.gauss() * spread];
   const o = other.origin;
@@ -302,8 +317,8 @@ function hear(bot, other, sound, distance) {
     id: other.id, at: time, heardAt: time, distance, point, kind: sound.kind,
     // The place as it was heard, and the direction of its miss: the place of now grows from them (ageNoise).
     heard: [...point], drift: miss > 0 ? [off[0] / miss, off[1] / miss] : [0, 0],
-    reactAt: same ? n.reactAt : time + skill.reaction * random(0.7, 1.3),
-    attends: same ? n.attends || attends : attends,
+    reactAt: beside && (n.attends || !attends) ? n.reactAt : s.alarm?.since === time ? s.alarm.reactAt : time + skill.reaction * random(0.7, 1.3),
+    attends: (beside && n.attends) || attends,
     // The view that the sound turned the bot to (watch.js noiseAim).
     view: same ? n.view ?? null : null,
   };

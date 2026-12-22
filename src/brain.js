@@ -7,7 +7,7 @@ import { seeded } from './random.js';
 import { navOf, searchCount } from './nav.js';
 import { placesOf } from './places.js';
 import { Team } from './team.js';
-import { census, listen, look, track } from './senses.js';
+import { THREAT_RANGE, census, listen, look, track } from './senses.js';
 import { lookAt } from './aim.js';
 import { noiseAim, restLook, viewOpen } from './watch.js';
 import { giveUp, leaveLadder, makeWay, restStuck, walkTo } from './walk.js';
@@ -75,10 +75,7 @@ const DEFUSE_LAST = 1;
 const RIFLE_BACK = 2;
 // A sniper holds its scope this long (s) after the last sight of an enemy, and with the feet not in a fight.
 const SCOPE_HOLD = 1;
-// A sound of an enemy within this distance is a sign of an enemy near: no knife on a run for a while after it
-// (walk.js runHand). A step sounds to 1100 units; a shot further away is somebody else's fight.
-const THREAT_RANGE = 1200;
-// A call of the team within this many seconds counts as that sign too.
+// A call of the team within this many seconds counts as a sign of an enemy near (senses.js THREAT_RANGE).
 const THREAT_CALL = 5;
 // A run: over this speed (units a second), as a profile counts the run time of its player. A bot starts a match
 // with this many seconds of run on its count, as if it came from a round before: the knife can come out in its
@@ -248,8 +245,7 @@ function command(c) {
   else s.reloadAt ??= time;
   // The last sign of an enemy near: a sight, a hit, a sound within THREAT_RANGE, or a call of the team about a
   // place that near. A shot far away is none.
-  const n = s.noise;
-  if (n && time >= n.reactAt && (n.distance < THREAT_RANGE || n.kind === 'hit')) s.threatAt = Math.max(s.threatAt ?? -Infinity, n.at);
+  if (s.alarm && time >= s.alarm.reactAt) s.threatAt = Math.max(s.threatAt ?? -Infinity, s.alarm.at);
   s.threatAt = Math.max(s.threatAt ?? -Infinity, s.seenAt, own.hurt?.at ?? -Infinity);
   if (c.every(0.25) && c.team.enemiesSeen(time, THREAT_CALL).some((g) => hypot(g.point[0] - me.origin[0], g.point[1] - me.origin[1]) < THREAT_RANGE)) s.threatAt = time;
   // The run time of the bot in this match, and the part of it with the knife out.
