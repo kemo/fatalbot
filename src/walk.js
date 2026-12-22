@@ -5,7 +5,7 @@
 import { PI, RAD, abs, atan2, cos, hypot, max, min, sign, sin } from './geometry.js';
 import { JUMP, LADDER, WALK, findPath, navParts, nearestNode, nodePoint, searchFree, waysTo } from './nav.js';
 import { lookAt } from './aim.js';
-import { restLook } from './watch.js';
+import { restLook, runView } from './watch.js';
 import { WEAPONS, bestGun, drawOf, maxSpeedOf } from './weapons.js';
 import { runsOf } from './sites.js';
 import { hop } from './moves.js';
@@ -220,8 +220,9 @@ export function walkTo(c, cmd, point, facing, share = false) {
   const run = (atan2(dy, dx) * 180) / PI;
   // The view looks along the way a little ahead, not at the next floor of the grid: a player looks where they go.
   if (facing) {
-    const ahead = lookAhead(path, s.pathIndex, o) ?? target;
-    lookAt(c, cmd, (atan2(ahead[1] - o[1], ahead[0] - o[0]) * 180) / PI, 0);
+    const view = c.free ? null : runView(c, run);
+    const ahead = view ? null : lookAhead(path, s.pathIndex, o) ?? target;
+    lookAt(c, cmd, view?.yaw ?? (atan2(ahead[1] - o[1], ahead[0] - o[0]) * 180) / PI, view?.pitch ?? 0);
   }
   const rel = (run - cmd.yaw) * RAD;
   cmd.forward = cos(rel);

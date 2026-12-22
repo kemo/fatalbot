@@ -322,6 +322,21 @@ export function distancesFrom(nav, from) {
   return distances(nav, (nav.dists ??= new Map()), from, nav.offsets, nav.to, (e) => steps[e] + KIND_COST[nav.kinds[e]]);
 }
 
+/** The last `most` nodes of the shortest way from node `from` to node `to`, from `to` back, by one search for a start. */
+export function wayBack(nav, from, to, most) {
+  const dist = distancesFrom(nav, from);
+  const { offsets, ends } = backOf(nav);
+  const out = [];
+  let n = to;
+  while (out.length < most && n !== from && dist[n] < Infinity) {
+    let best = n;
+    for (let e = offsets[n]; e < offsets[n + 1]; e++) if (dist[ends[e]] < dist[best]) best = ends[e];
+    if (best === n) break;
+    out.push((n = best));
+  }
+  return out;
+}
+
 /** The length of the shortest way from every node to `to`, Infinity with none: distancesFrom against the ways. */
 export function distancesTo(nav, to) {
   const steps = stepsOf(nav);

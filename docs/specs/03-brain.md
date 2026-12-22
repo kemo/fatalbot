@@ -139,6 +139,10 @@ round a teammate, the jump of a stuck bot, the island of the graph.
 
 - **New:** a jump is dear. The game slows the run for 1.3 s after it. The search prices a jump edge at 180 units,
   and on a walk edge the bot jumps at a ledge only once the ledge holds it up. The reference bot jumps on stairs.
+- **New (2026-12-22):** the view on a run with no enemy known (`watch.js runView`). For 75% of the spells of 1 to 2.5 s
+  the bot looks at the furthest floor in its sight on the way of the enemy from its spawn, when that floor lies 12 to
+  100 degrees off the run and the enemy can be there within 5 s. Recorded players look there with a middle error of 13
+  degrees (44 degrees to the line of the run). Before that time, and in the other spells, the view goes along the run.
 - **New (2026-12-22):** the side step into a known angle (`moves.js openAngle`). On the way to a sound, a hunt or a
   trade, when 40 or 72 units to a side open the line to the place of the enemy, the bot takes that step first.
 - **New:** the bunny hop (`hop`): by the profile's habit (`jumpRate`, `hopChain`), on a straight open run, never in

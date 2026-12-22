@@ -261,3 +261,29 @@ test('the line to a known place opens with a side step: to the side that opens i
   assert.equal(step(c(400)), null, 'the line is open');
   assert.equal(step(c(270, { brain: { ports: flatPorts({ half: 200, floor: (x, y) => y < 290 }) } })), null, 'no floor at the end of the step');
 });
+
+test('a bot that runs with no enemy known looks at the way of the enemy for most of the time, and keeps its course', () => {
+  let watched = 0;
+  let all = 0;
+  for (let seed = 1; seed <= 6; seed++) {
+    const sites = [{ mins: [-60, 1200, 0], maxs: [60, 1300, 72] }];
+    const brain = createBrain({ map: flatMap({ sites, size: 90, spawns: [0, 900] }), ports: flatPorts({ half: -1 }), seed });
+    brain.join(1);
+    // The spawn of the CTs lies to the right of the run to the north.
+    const at = [0, -600, 36];
+    let view = { yaw: 90, pitch: 0 };
+    for (let tick = 1; tick <= 400; tick++) {
+      brain.frame(frameAt(tick, [player(1, 'T', at, { own: true, ...view, velocity: [0, 250, 0] }), player(9, 'CT', [1400, -1400, 36])]));
+      const cmd = brain.think(1);
+      view = { yaw: cmd.yaw, pitch: cmd.pitch };
+      if (brain.debug(1).goal !== 'carry' && brain.debug(1).goal !== 'site') continue;
+      const course = cmd.yaw + Math.atan2(-cmd.side, cmd.forward) * 180 / Math.PI;
+      assert.ok(Math.abs(course - 90) < 20, `seed ${seed}: it runs north (${course.toFixed(0)})`);
+      at[1] += 2.5;
+      const spawn = Math.atan2(-at[1], 900 - at[0]) * 180 / Math.PI;
+      all++;
+      if (Math.abs(cmd.yaw - spawn) < 15) watched++;
+    }
+  }
+  assert.ok(all > 1000 && watched / all > 0.5 && watched / all < 0.95, `${watched} of ${all} ticks`);
+});
