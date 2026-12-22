@@ -18,6 +18,12 @@ import { onRoute, routeGaveUp, routeGoal, routeHere } from './route.js';
 const DEFUSE_NEAR = 56;
 // A planted bomb's guards stand this far from it.
 const GUARD = 320;
+// The post of a guard: this far from the bomb (units), chosen among this many floors, with its view to a call this
+// fresh (s).
+const GUARD_NEAR = 150;
+const GUARD_FAR = 450;
+const GUARD_TRIES = 40;
+const GUARD_CALL = 10;
 // The defuse's seconds with a margin to walk in and start; the way is longer than the straight line by this much.
 const DEFUSE_KIT = 5.5;
 const DEFUSE_BARE = 10.5;
@@ -483,8 +489,10 @@ function retake(c, bomb) {
   // One CT gets the defuse. The others near the bomb guard its way, but with no T left all of them run for it.
   const waits = bomb.defuser === null && !alone && toBomb < GUARD * 2 && ![null, me.id].includes(defuserOf(c, bomb.point));
   if (guards || waits) {
-    const at = guardSpot(c, bomb.point);
-    return { kind: 'hold', task: 'guard', point: at, look: flat(at, o) < 32 ? { yaw: me.yaw, pitch: 0 } : null, rest: true };
+    const { at, watch } = guardPost(c, bomb.point);
+    const there = flat(at, o) < 32;
+    if (there && watch) return { kind: 'hold', task: 'guard', point: at, look: toward(eyeOf(me), eyeAt(watch)) };
+    return { kind: 'hold', task: 'guard', point: at, look: there ? { yaw: me.yaw, pitch: 0 } : null, rest: true };
   }
   const near = mine || distance(o, bomb.point) <= DEFUSE_NEAR;
   return { kind: 'defuse', point: near ? null : over(bomb.point), near, ends: mine ? ends : Infinity, look: near ? toward(eyeOf(me), bomb.point) : null };
@@ -610,6 +618,41 @@ function fleeSpot(c, bomb) {
   const at = best ?? [o[0] + ((o[0] - bomb.point[0]) / away) * FLEE_DISTANCE, o[1] + ((o[1] - bomb.point[1]) / away) * FLEE_DISTANCE, o[2]];
   s.flee = { key, at };
   return at;
+}
+
+/**
+ * The post of a CT that guards a defuse: {at, watch}. A floor GUARD_NEAR to GUARD_FAR units from the bomb with a line
+ * to it, with cover from where the Ts are (`watch`: the freshest call, or null), away from the other guards. Chosen
+ * again every POST_EVERY seconds.
+ */
+function guardPost(c, bomb) {
+  const { me, bot, s, time, team, brain } = c;
+  const { nav, ports } = brain;
+  const o = me.origin;
+  const key = pointKey(bomb);
+  if (s.guard?.key === key && time < s.guard.until) return s.guard;
+  const watch = team.enemiesSeen(time, GUARD_CALL)[0]?.point ?? null;
+  const taken = team.takenBy('guard', bot.id);
+  const plant = [bomb[0], bomb[1], bomb[2] + 8];
+  const near = [];
+  for (let i = 0; i < nav.count; i++) {
+    const d = hypot(nav.xyz[i * 3] - bomb[0], nav.xyz[i * 3 + 1] - bomb[1]);
+    if (d >= GUARD_NEAR && d <= GUARD_FAR && abs(nav.xyz[i * 3 + 2] - bomb[2]) < 160) near.push(i);
+  }
+  let at = null;
+  let best = -Infinity;
+  const step = Math.max(1, Math.floor(near.length / GUARD_TRIES));
+  for (let k = 0; k < near.length; k += step) {
+    const n = nodePoint(nav, near[k]);
+    if (taken.some((t) => flat(t, n) < 180) || !reaches(nav, o, n) || ports.traceLine(eyeAt(n), plant) < 1) continue;
+    const kept = s.guard?.key === key && flat(s.guard.at, n) < 1 ? 0.5 : 0;
+    const score = kept - flat(n, o) / 300 + (watch ? shelter(ports, n, watch) + (ports.traceLine(eyeAt(n), eyeAt(watch)) >= 1 ? 0.5 : 0) : 0);
+    if (score > best) [at, best] = [n, score];
+  }
+  at ??= guardSpot(c, bomb);
+  team.take('guard', bot.id, at);
+  s.guard = { key, at, watch, until: time + POST_EVERY };
+  return s.guard;
 }
 
 /** The place of a guard of a planted bomb: GUARD units from it toward the bot, where the graph has a floor. */

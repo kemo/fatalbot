@@ -507,6 +507,29 @@ test('the CT that would end the defuse first gets it, by its way and its kit, an
   assert.ok(all(left.slice(45), 'defuse'), 'the guard takes over when the defuser dies');
 });
 
+test('two guards of a defuse take floors apart from each other, near the bomb, with cover from the last call', () => {
+  // The wall (x = 320) lies between the bomb and nobody: the call of the T comes from the west of it.
+  const ports = flatPorts({ half: 200 });
+  for (let seed = 1; seed <= 4; seed++) {
+    const brain = createBrain({ map: flatMap({ sites: SITES, size: 56, spawns: [-800, 600], wall: 200 }), ports, seed });
+    for (const id of [1, 2, 3]) brain.join(id);
+    const at = { 1: [460, 0, 36], 2: [560, 40, 36], 3: [600, -40, 36] };
+    const bomb = { state: 'planted', origin: [500, 0, 0], explodeAt: 35, defuser: 1 };
+    for (let tick = 1; tick <= 40; tick++) {
+      brain.frame(frameAt(tick, [...[1, 2, 3].map((id) => player(id, 'CT', at[id], { own: true })), player(9, 'T', [-900, 300, 36])], { bomb, events: tick === 1 ? [{ type: 'planted', at: bomb.origin }] : [] }));
+      if (tick === 1) brain.teams.CT.call(9, [-100, 0, 36], 0, 0.01);
+      for (const id of [1, 2, 3]) brain.think(id);
+    }
+    const [a, b] = [2, 3].map((id) => brain.debug(id));
+    assert.deepEqual([a.goal, b.goal], ['guard', 'guard']);
+    assert.ok(flat(a.point, b.point) >= 180, `seed ${seed}: apart (${flat(a.point, b.point).toFixed(0)})`);
+    for (const g of [a, b]) {
+      assert.ok(flat(g.point, bomb.origin) >= 150 && flat(g.point, bomb.origin) <= 450);
+      assert.ok(ports.traceLine([g.point[0], g.point[1], 64], [500, 0, 8]) >= 1, 'a line to the defuser');
+    }
+  }
+});
+
 test('a moment of sight does not end a defuse: the key stays down through the reaction, and comes back after the enemy', () => {
   // CT 1 defuses in the open. A T stands behind the bomb, in the picture of the CT, from tick `from` for `ticks` ticks.
   const play = (seed, from, ticks, kit = false) => {
