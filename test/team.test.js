@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { createBrain } from '../src/brain.js';
 import { flat } from '../src/geometry.js';
 import { siteOf } from '../src/senses.js';
+import { huntersOf } from '../src/tactics.js';
 import { choosePost, nearestSite, postSpots, siteInfo, stagePlaces, stageSpots } from '../src/sites.js';
 import { flatMap, flatPorts, frameAt, player, twoFloors } from './support/flat-host.js';
 
@@ -555,6 +556,10 @@ test('two guards of a defuse take floors apart from each other, near the bomb, w
       assert.ok(flat(g.point, bomb.origin) >= 150 && flat(g.point, bomb.origin) <= 450);
       assert.ok(ports.traceLine([g.point[0], g.point[1], 64], [500, 0, 8]) >= 1, 'a line to the defuser');
     }
+    for (const id of [2, 3]) {
+      const { at: from, watch } = brain.bots.get(id).s.guard;
+      assert.ok(ports.traceLine([from[0], from[1], 53], [watch[0], watch[1], 53]) >= 1, `seed ${seed}: guard ${id} sees the place that it watches`);
+    }
   }
 });
 
@@ -669,19 +674,42 @@ test('a bot with only a pistol takes a rifle that it sees on the floor, one bot 
   assert.deepEqual(play({ gone: 40 }), [true, false], 'it does not know that the gun is gone');
 });
 
+test('two bots that go for a gun do not take the places of a hunt', () => {
+  const brain = fresh([1, 2, 3]);
+  const hunts = [];
+  const pistol = { knife: { clip: 0, reserve: 0 }, usp: { clip: 12, reserve: 24 } };
+  const drops = [{ id: 7, name: 'ak47', point: [160, -60, 0] }, { id: 8, name: 'ak47', point: [160, 60, 0] }];
+  for (let tick = 1; tick <= 20; tick++) {
+    const cts = [1, 2, 3].map((id) => player(id, 'CT', [0, id * 60 - 120, 36], { own: true }));
+    for (const id of [1, 2]) cts[id - 1].own.weapons = pistol;
+    brain.frame({ ...frameAt(tick, [...cts, player(9, 'T', [-1400, -1400, 36])]), drops });
+    for (const id of [1, 2, 3]) {
+      brain.think(id);
+      const { s } = brain.bots.get(id);
+      if (id < 3) s.task = { kind: 'hunt', point: [600, 0, 36], watch: [600, 0, 36], until: 99 };
+    }
+  }
+  assert.deepEqual([1, 2].map((id) => brain.debug(id).goal), ['loot', 'loot']);
+  const c = { me: { id: 3 }, brain, time: 0.2 };
+  assert.equal(huntersOf(c, [600, 0, 36]), 0);
+  brain.bots.get(1).s.loot = null;
+  assert.equal(huntersOf(c, [600, 0, 36]), 1);
+});
+
 test('after a defuse the CT with the weaker gun gets the rifle on the floor, in each order of the commands', () => {
   const guns = { 1: 'mp5', 2: 'usp' };
   for (const order of [[1, 2], [2, 1]]) {
-    for (const [yaw, taker] of [[0, 2], [180, 1]]) {
+    for (const [yaw, taker, blindUntil] of [[0, 2, 0], [180, 1, 0], [0, 1, 9]]) {
       const brain = fresh([1, 2]);
       for (let tick = 1; tick <= 20; tick++) {
         const cts = [1, 2].map((id) => player(id, 'CT', [0, id * 60, 36], { own: true, yaw: id === 2 ? yaw : 0, weapon: guns[id] }));
         cts.forEach((p) => (p.own.weapons = { knife: { clip: 0, reserve: 0 }, usp: { clip: 12, reserve: 24 }, [guns[p.id]]: { clip: 12, reserve: 24 } }));
+        cts[1].own.blindUntil = blindUntil;
         const frame = { ...frameAt(tick, [...cts, player(9, 'T', [-1400, -1400, 36], { alive: false })], { bomb: { state: 'defused' } }), drops: [{ id: 7, name: 'm4a1', point: [200, 60, 2] }], restartAt: 5 };
         brain.frame(frame);
         for (const id of order) brain.think(id);
       }
-      assert.deepEqual([1, 2].filter((id) => brain.debug(id).goal === 'pickup'), [taker], `order ${order}, view ${yaw}`);
+      assert.deepEqual([1, 2].filter((id) => brain.debug(id).goal === 'pickup'), [taker], `order ${order}, view ${yaw}, blind until ${blindUntil}`);
     }
   }
 });

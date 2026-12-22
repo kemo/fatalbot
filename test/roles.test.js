@@ -93,7 +93,9 @@ test('the support bot of a person waits on the way that this person takes, and g
     const { spots } = brain.teams.T.plan;
     assert.equal(new Set(spots.values()).size, 3, 'each bot has its own place');
     const spot = spots.get(mate);
-    step(451, at([1000, near[1], 36], 240));
+    step(451, at([1000, near[1], 36], -240));
+    assert.equal(brain.debug(mate).goal, 'stage', 'a person who comes back from the site does not go in');
+    step(452, at([1000, near[1], 36], 240));
     assert.notEqual(brain.debug(mate).goal, 'stage', 'the person goes in');
     return spot[1];
   };

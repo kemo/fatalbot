@@ -27,6 +27,8 @@ const GUARD_TRIES = 40;
 const GUARD_CALL = 10;
 // Two guards watch places this far apart (units).
 const GUARD_VIEWS = 300;
+// What a clear line to the watched place is worth in the choice of the floor (cover is 0 to 2).
+const GUARD_SEES = 1;
 // The defuse's seconds with a margin to walk in and start; the way is longer than the straight line by this much.
 const DEFUSE_KIT = 5.5;
 const DEFUSE_BARE = 10.5;
@@ -205,16 +207,16 @@ function value(name) {
 }
 
 /** The bot that a gun on the floor helps most: the weakest gun in that slot, then the shortest way, of those that see it. */
-function neediest({ me, mates, team, brain }, name, point, mine) {
+function neediest({ me, mates, team, brain, time }, name, point, mine) {
   const slot = isPrimary(name) ? isPrimary : isPistol;
   let best = { id: me.id, has: mine, d: flat(me.origin, point) };
   for (const p of mates) {
-    if (p.id === me.id || !p.alive || !p.own || team.pickups.has(p.id)) continue;
+    if (p.id === me.id || !p.alive || !p.own || p.own.blindUntil > time || team.pickups.has(p.id)) continue;
     const has = value(Object.keys(p.own.weapons).find(slot));
     const d = flat(p.origin, point);
     if (has > best.has || (has === best.has && d >= best.d) || d > NEEDY_RANGE) continue;
     const to = toward(eyeOf(p), point);
-    if (abs(turn(to.yaw - p.yaw)) < 60 && brain.ports.traceLine(eyeOf(p), point) >= 1) best = { id: p.id, has, d };
+    if (abs(turn(to.yaw - p.yaw)) < 60 && brain.ports.traceLine(eyeOf(p), point) >= 1 && reaches(brain.nav, p.origin, over(point))) best = { id: p.id, has, d };
   }
   return best.id;
 }
@@ -468,7 +470,7 @@ function stageGoal(c) {
   const person = c.mates.find((p) => p.id === partner && p.alive && !p.own);
   if (person && time >= (s.besideAt ?? 0)) {
     s.besideAt = time + BESIDE_EVERY;
-    const next = placeBeside(brain, plan.site, plan.spots, bot.id, person);
+    const next = placeBeside(brain, plan.site, new Map([...plan.spots].filter(([id]) => c.mates.some((p) => p.id === id && p.alive))), bot.id, person);
     if (next) {
       plan.spots.set(bot.id, (spot = next));
       s.eta = undefined;
@@ -521,7 +523,10 @@ function stageGoal(c) {
 /** True when the person whose partner this bot is goes past its waiting place to the site: the bot goes in with them. */
 function wentIn(brain, site, spot, person) {
   const [vx, vy] = person.velocity;
-  return hypot(vx, vy) > WENT_SPEED && siteWay(brain, site, person.origin) < siteWay(brain, site, spot) - WENT_PAST;
+  if (hypot(vx, vy) < WENT_SPEED) return false;
+  const way = siteWay(brain, site, person.origin);
+  const soon = siteWay(brain, site, [person.origin[0] + vx * 0.5, person.origin[1] + vy * 0.5, person.origin[2]]);
+  return soon < way && way < siteWay(brain, site, spot) - WENT_PAST;
 }
 
 /** True when the bot goes in with a person who walks to the plan's site with the bomb: before they pass it. */
@@ -761,7 +766,9 @@ function guardPost(c, bomb) {
   const site = nearestSite(brain, bomb);
   const views = [...team.enemiesSeen(time, GUARD_CALL).map((g) => g.point), ...(site >= 0 ? siteInfo(brain, site).entries : [])];
   const watched = team.takenBy('guarded', bot.id);
-  const watch = views.find((p) => watched.every((q) => flat(p, q) > GUARD_VIEWS)) ?? views[0] ?? null;
+  const free = views.filter((p) => watched.every((q) => flat(p, q) > GUARD_VIEWS));
+  const open = free.length ? free : views;
+  let watch = open[0] ?? null;
   const taken = team.takenBy('guard', bot.id);
   const plant = [bomb[0], bomb[1], bomb[2] + 8];
   const near = [];
@@ -776,8 +783,10 @@ function guardPost(c, bomb) {
     const n = nodePoint(nav, near[k]);
     if (taken.some((t) => flat(t, n) < 180) || !reaches(nav, o, n) || ports.traceLine(eyeAt(n), plant) < 1) continue;
     const kept = s.guard?.key === key && flat(s.guard.at, n) < 1 ? 0.5 : 0;
-    const score = kept - flat(n, o) / 300 + (watch ? shelter(ports, n, watch) + (ports.traceLine(eyeAt(n), eyeAt(watch)) >= 1 ? 0.5 : 0) : 0);
-    if (score > best) [at, best] = [n, score];
+    const seen = open.find((p) => ports.traceLine(eyeAt(n), eyeAt(p)) >= 1);
+    const view = seen ?? open[0] ?? null;
+    const score = kept - flat(n, o) / 300 + (view ? shelter(ports, n, view) : 0) + (seen ? GUARD_SEES : 0);
+    if (score > best) [at, watch, best] = [n, view, score];
   }
   at ??= guardSpot(c, bomb);
   team.take('guard', bot.id, at);
@@ -1076,12 +1085,19 @@ function chooseTask(c, contact) {
   // A place with no way to it: the bot waits for the enemy to come.
   if (!reaches(brain.nav, o, contact.point)) return { kind: 'ambush', point: null, watch: contact.point, until: time + random(3, 8) };
   // Two of a team go for one enemy. The others watch where it comes from.
-  const hunters = c.mates.filter((p) => {
-    const task = p.id !== me.id && p.alive ? brain.bots.get(p.id)?.s.task : null;
-    return task?.kind === 'hunt' && time < task.until && distance(task.point, contact.point) < SAME_CONTACT;
-  });
-  if (hunters.length >= HUNTERS) return { kind: 'ambush', point: null, watch: contact.point, until: time + random(3, 8) };
+  if (huntersOf(c, contact.point) >= HUNTERS) return { kind: 'ambush', point: null, watch: contact.point, until: time + random(3, 8) };
   return { kind: 'hunt', point: [...contact.point], watch: contact.point, walk: flat(contact.point, o) < SNEAK || friends <= 1, until: time + random(8, 14) };
+}
+
+/** So many teammates hunt an enemy near `point`. One that goes for a gun first hunts nobody. */
+export function huntersOf({ me, brain, time }, point) {
+  let n = 0;
+  for (const [id, bot] of brain.bots) {
+    const { task, loot } = bot.s ?? {};
+    if (id === me.id || bot.side !== brain.bots.get(me.id).side || loot || task?.kind !== 'hunt' || time >= task.until) continue;
+    if (brain.census.byId.get(id)?.alive && distance(task.point, point) < SAME_CONTACT) n++;
+  }
+  return n;
 }
 
 /**
