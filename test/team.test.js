@@ -417,16 +417,19 @@ test('a player that waits for a known enemy steps between floors, and plants its
   // A T with no post hears an enemy run behind the wall (x = 320, y from -600 to 600), and waits for it or goes
   // for it. `x`: where the enemy runs. Returns the floors of the first seed that draws a long wait.
   const sites = [{ mins: [1200, -50, 0], maxs: [1300, 50, 72] }];
-  const ports = flatPorts({ half: 600 });
-  const wait = (x) => {
+  const flats = flatPorts({ half: 600 });
+  // `up`: the enemy runs on a second floor, that high over the first. The slab between them stops a line.
+  const wait = (x, up = 0) => {
+    const ports = { ...flats, traceLine: (a, b, out) => ((a[2] - 150) * (b[2] - 150) < 0 ? 0.5 : flats.traceLine(a, b, out)) };
+    const level = flatMap({ sites, size: 96, spawns: [-1200, 1400], wall: 600 });
     for (const seed of [1, 2, 3, 4, 5, 6, 7, 8]) {
-      const brain = createBrain({ map: flatMap({ sites, size: 96, spawns: [-1200, 1400], wall: 600 }), ports, seed });
+      const brain = createBrain({ map: up ? twoFloors(level, up) : level, ports, seed });
       brain.join(1);
       const floors = [];
       let waited = 0;
       for (let tick = 1; tick <= 1200; tick++) {
         const at = brain.debug(1)?.goal === 'ambush' && brain.debug(1).point ? brain.debug(1).point : [0, 0, 36];
-        const runner = player(9, 'CT', [x, -200 + (tick % 400), 36]);
+        const runner = player(9, 'CT', [x, -200 + (tick % 400), 36 + up]);
         runner.velocity = [0, 250, 0];
         brain.frame(frameAt(tick, [player(1, 'T', at, { own: true, yaw: 0 }), runner]));
         brain.think(1);
@@ -450,6 +453,10 @@ test('a player that waits for a known enemy steps between floors, and plants its
   const near = wait(500);
   assert.ok(near, 'a seed drew a wait for the near enemy');
   assert.equal(near.length, 1);
+  // As near, but on the floor over the bot: it comes by a long way, and the bot steps.
+  const over = wait(500, 240);
+  assert.ok(over, 'a seed drew a wait for the enemy over the bot');
+  assert.ok(over.length >= 2, `it stood on ${over.length} floors`);
 });
 
 test('the post of a dead CT is free: a CT that chooses a post later can take its place', () => {

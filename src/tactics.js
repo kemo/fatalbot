@@ -116,6 +116,7 @@ const SHIFT_CALM = 1.5;
 // fatalbot lost 19 of 474 rounds in the places of recorded CTs (docs/measures/2026-11-11-hold-and-route.md).
 const THREAT_FRESH = 2;
 const THREAT_NEAR = 700;
+const THREAT_RISE = 72;
 // Free time: a run to a floor this far off (units), for this long at most (s).
 const FREE_REACH = [250, 800];
 const FREE_SECONDS = [2, 6];
@@ -906,7 +907,9 @@ function contactTask(c) {
   // with its view where the enemy comes into sight. With the enemy about to come, it plants its feet.
   const sign = Math.max(s.seenAt, s.noise?.at ?? -Infinity);
   // A hit by a shooter that it does not see gives a side, not a place: no reason to stand in that shooter's line.
-  const steady = time - sign < THREAT_FRESH && flat(task.watch, o) < THREAT_NEAR && !(s.noise?.kind === 'hit' && s.noise.at === sign);
+  // An enemy on another floor comes by a long way, unless the bot sees its place.
+  const near = flat(task.watch, o) < THREAT_NEAR && (abs(task.watch[2] - o[2]) < THREAT_RISE || c.brain.ports.traceLine(eye, eyeAt(task.watch)) >= 1);
+  const steady = time - sign < THREAT_FRESH && near && !(s.noise?.kind === 'hit' && s.noise.at === sign);
   if (task.kind === 'ambush') {
     // An anchor waits at its post of this moment: a rotation moves it while it watches.
     const post = task.anchor ? c.post?.point ?? null : null;
