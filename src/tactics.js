@@ -710,7 +710,7 @@ function contactOf(c, calls = true) {
   const { me, s, time, team } = c;
   let best = null;
   const n = s.noise;
-  if (n?.attends && time - n.at < CONTACT_SECONDS) best = { point: n.point, at: n.at, kind: 'noise' };
+  if (n?.attends && time >= n.reactAt && time - n.at < CONTACT_SECONDS) best = { point: n.point, at: n.at, kind: 'noise' };
   // In sight now it is a fight, no task.
   if (time - s.seenAt < IN_SIGHT) return null;
   if (s.lastSeen && time - s.seenAt < CONTACT_SECONDS && (!best || s.seenAt >= best.at)) best = { point: s.lastSeen, at: s.seenAt, kind: 'seen' };

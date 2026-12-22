@@ -345,3 +345,31 @@ test('G6: an enemy over or under the picture of a player is no target until the 
     }
   }
 });
+
+test('a sound changes no command before the reaction time of the bot ends', () => {
+  let answered = 0;
+  for (let seed = 1; seed <= 12; seed++) {
+    const play = (shot) => {
+      const brain = walled(seed, [2]);
+      let reactAt = null;
+      let task = null;
+      const commands = runAll(brain, [2], 120, () => [mate(), player(9, 'CT', [520, 0, 36])],
+        (tick) => ({ events: shot && tick === 20 ? [{ type: 'shot', player: 9, weapon: 'ak47' }] : [] }), (tick) => {
+          const { s } = brain.bots.get(2);
+          reactAt ??= s.noise?.attends ? s.noise.reactAt : null;
+          if (s.task) task ??= tick;
+        });
+      return { commands: commands[2], reactAt, task };
+    };
+    const shot = play(true);
+    const quiet = play(false);
+    if (shot.reactAt === null) continue;
+    answered++;
+    const until = Math.floor(shot.reactAt / 0.01 - 1e-6);
+    assert.ok(until > 25, 'the reaction takes some ticks');
+    const moves = (list) => list.slice(0, until).map((c) => [c.yaw, c.pitch, c.forward, c.side, c.walk]);
+    assert.deepEqual(moves(shot.commands), moves(quiet.commands), `seed ${seed}`);
+    assert.ok(shot.task > until && shot.task <= until + 12, `seed ${seed}: the task starts after the reaction (tick ${shot.task}, reaction ${until})`);
+  }
+  assert.ok(answered >= 8, `${answered} seeds heard the shot`);
+});

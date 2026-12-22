@@ -16,6 +16,7 @@ const STEP_SPEED = 150;
 const FULL_RUN = 250;
 const SHOT_EARSHOT = 2000;
 const SILENCED_EARSHOT = 500;
+// A shot draws the eye to its maker for this long after the reaction to it (s).
 const SHOT_FRESH = 0.5;
 const RELOAD_EARSHOT = 500;
 const LADDER_EARSHOT = 900;
@@ -337,7 +338,7 @@ export function look(c) {
     if (sound && dir.distance <= sound.radius) hear(c.bot, other, sound, dir.distance);
     // A sound this near draws the eye: in the view field its maker is noticed at once. Out of it the sound turns the
     // view (s.noise, watch.js noiseAim) and gives no target: a player does not see what is behind them.
-    const heard = (sound?.kind === 'step' && dir.distance <= min(sound.radius, skill.hearing)) || time - (s.shots?.get(other.id) ?? -Infinity) < SHOT_FRESH;
+    const heard = (sound?.kind === 'step' && dir.distance <= min(sound.radius, skill.hearing)) || time - (s.shots?.get(other.id) ?? -Infinity) < SHOT_FRESH + skill.reaction;
     if (!inView(c, dir, BODY_HALF)) continue;
     // Beyond the reach of its gun a player opens no fight, unless that enemy hit it a moment ago.
     const hitBy = own.hurt?.by === other.id && time - own.hurt.at < 3;
