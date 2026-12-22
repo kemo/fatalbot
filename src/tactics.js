@@ -156,7 +156,7 @@ export function will(skill) {
 function quietToPlant(c) {
   const { me, s, team, time, frame } = c;
   if (c.mateCount <= 1 || frame.round.timeLeft < PLANT_CLOCK) return true;
-  if (time - s.seenAt < PLANT_QUIET || (s.noise && time - s.noise.at < PLANT_QUIET && flat(s.noise.point, me.origin) < PLANT_RANGE)) return false;
+  if (time - s.seenAt < PLANT_QUIET || (s.noise && time >= s.noise.reactAt && time - s.noise.at < PLANT_QUIET && flat(s.noise.point, me.origin) < PLANT_RANGE)) return false;
   return !team.enemiesSeen(time, PLANT_QUIET).some((g) => flat(g.point, me.origin) < PLANT_RANGE);
 }
 

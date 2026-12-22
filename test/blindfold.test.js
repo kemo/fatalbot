@@ -360,6 +360,34 @@ test('G6: a player that looks down does not see a ducked enemy past the edge of 
   }
 });
 
+test('a shot behind a bot ends its plant and its recorded route after its reaction, not at once', () => {
+  const site = [{ mins: [-80, -80, 0], maxs: [80, 80, 72] }];
+  for (const goal of ['plant', 'route']) {
+    let heard = 0;
+    for (let seed = 1; seed <= 6; seed++) {
+      const brain = createBrain({ map: flatMap({ sites: site, size: 56, spawns: [-700, 700] }), ports: flatPorts({ half: -1 }), seed });
+      brain.join(1, goal === 'route' ? { route: () => ({ x: 0, y: 0, z: 36, yaw: 0, pitch: 0, duck: false, weapon: 'ak47', bomb: false }) } : {});
+      brain.join(2);
+      const goals = [];
+      let reactAt = null;
+      for (let tick = 1; tick <= 120; tick++) {
+        brain.frame(frameAt(tick, [player(1, 'T', [0, 0, 36], { own: true }), player(2, 'T', [-800, -800, 36], { own: true, yaw: 180 }), player(9, 'CT', [-300, 0, 36])],
+          { bomb: { state: 'carried', carrier: goal === 'plant' ? 1 : 2 }, events: tick === 20 ? [{ type: 'shot', player: 9, weapon: 'm4a1' }] : [] }));
+        brain.think(1);
+        goals[tick] = brain.debug(1).goal;
+        reactAt ??= brain.bots.get(1).s.noise?.reactAt ?? null;
+      }
+      if (reactAt === null) continue;
+      heard++;
+      const until = Math.floor(reactAt * 100 - 1e-6);
+      assert.ok(until > 25);
+      assert.ok(goals.slice(5, until).every((g) => g === goal), `seed ${seed}: ${goal} until tick ${until}`);
+      assert.notEqual(goals[until + 5], goal, `seed ${seed}: then it answers`);
+    }
+    assert.ok(heard >= 4);
+  }
+});
+
 test('a sound changes no command before the reaction time of the bot ends', () => {
   let answered = 0;
   for (let seed = 1; seed <= 12; seed++) {
