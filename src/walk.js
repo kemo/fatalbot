@@ -72,6 +72,8 @@ const KNIFE_CALM = 8;
 // teams leave their spawns at the same time, so nearer to the middle an enemy can come into sight before the gun
 // is out.
 const CONTACT_ROOM = 600;
+// The tasks with no time for a walk at the end of the way (`s.lastGoal`).
+const NO_WALK = new Set(['defuse', 'search', 'escape', 'save', 'fetch', 'stop-defuse']);
 // On the last floor of its way a bot that came no nearer to the point for this long is there. Where the level leaves
 // the straight walk to the point free, it tries again after END_AGAIN: what stood in its way was a player.
 const END_SECONDS = 0.5;
@@ -121,11 +123,6 @@ export function pointKey(p) {
   return (Math.round(p[0] / 32) * 73856093) ^ (Math.round(p[1] / 32) * 19349663) ^ (Math.round(p[2] / 32) * 83492791);
 }
 
-/** The end of a walk: at the point, at its height (a ladder's top is right over its foot). */
-export function atPoint(o, point) {
-  return hypot(point[0] - o[0], point[1] - o[1]) < 24 && abs(point[2] - o[2]) < 20;
-}
-
 /**
  * Walks to a point by the graph: the way is found again when the point moves, every few seconds, or when stuck.
  * Without a graph it walks straight. `facing` turns the view along the way. Returns true while it walks, false
@@ -136,7 +133,8 @@ export function walkTo(c, cmd, point, facing, share = false) {
   const { nav, ports } = brain;
   const o = me.origin;
   const left = hypot(point[0] - o[0], point[1] - o[1]);
-  if (atPoint(o, point)) {
+  // There: at the point, at its height (a ladder's top is right over its foot).
+  if (left < 24 && abs(point[2] - o[2]) < 20) {
     s.stood = c.tick;
     if (facing) rest(c, cmd);
     return false;
@@ -150,12 +148,12 @@ export function walkTo(c, cmd, point, facing, share = false) {
   }
   const resumed = s.walked !== c.tick - 1;
   s.walked = c.tick;
-  // The player's habit on the way: the walk near the end of it. An urgent run (brain.js) has no time for it.
+  // The player's habit on the way: the walk near the end of it. A run with a clock has no time for it.
   if (s.walkFor !== key) {
     s.walkFor = key;
     s.walkNear = random() < skill.walkShare * 2;
   }
-  if (s.walkNear && left < 500 && !s.urgent) cmd.walk = true;
+  if (s.walkNear && left < 500 && !NO_WALK.has(s.lastGoal)) cmd.walk = true;
   // With no enemy left (free time) every run is a calm one.
   const calm = c.free || (time - s.seenAt > 5 && time - (s.alertAt ?? -Infinity) > 5);
   // At the island's floor with the way out: the way from there is found at once.

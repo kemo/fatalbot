@@ -10,7 +10,7 @@ import { Team } from './team.js';
 import { THREAT_RANGE, census, listen, look, track } from './senses.js';
 import { lookAt } from './aim.js';
 import { noiseAim, restLook, viewOpen } from './watch.js';
-import { atPoint, giveUp, leaveLadder, makeWay, restStuck, walkTo } from './walk.js';
+import { giveUp, leaveLadder, makeWay, restStuck, walkTo } from './walk.js';
 import { fight, refills, seeAgain, startFight } from './fight.js';
 import { duckTap, flinch, idleJump, jumpOut, openAngle, sideStep } from './moves.js';
 import { decide, forgetGoal, tradersOf } from './tactics.js';
@@ -92,11 +92,6 @@ const ALERT_SECONDS = 8;
 // The tasks that the round waits for, and the seconds of the round clock under which every run is one.
 const HURRY = new Set(['fetch', 'search', 'escape', 'stop-defuse', 'guard', 'lineup', 'pickup', 'loot']);
 const HURRY_CLOCK = 30;
-// An enemy far away (senses.js FAR_FIGHT) does not stop a run with less time to spare (`goal.spare`, s) than a fight takes:
-// 9 of 10 fights of recorded players past that distance end within 3.4 s (docs/measures/2026-12-22-audit.md).
-const FAR_FIGHT_SECONDS = 3.4;
-// The estimate of the way falls faster than the clock on a straight run: a run that is urgent stays so for this much more.
-const URGENT_MARGIN = 2;
 // The tasks that go for the place of an enemy.
 const ANGLED = new Set(['hunt', 'trade']);
 // A bot buys this long after the round's start, as a hand goes through the menu.
@@ -273,10 +268,8 @@ function command(c) {
     cmd.buy = buyList(c);
   }
   const goal = decide(c);
-  const urgentStill = s.urgent && s.lastGoal === (goal.task ?? goal.kind);
   s.lastGoal = goal.task ?? goal.kind;
   s.lastPoint = goal.point ?? null;
-  s.urgent = Boolean(goal.point) && goal.kind !== 'hold' && (goal.spare < FAR_FIGHT_SECONDS + (urgentStill ? URGENT_MARGIN : 0) || ((s.lastGoal === 'carry' || s.lastGoal === 'fetch') && frame.round.timeLeft < HURRY_CLOCK)) && !atPoint(me.origin, goal.point);
   // Where the bot goes when no grenade asks for a step aside (grenades.js lineupGoal).
   if (goal.task !== 'lineup' && goal.point) s.goingTo = goal.point;
   const rush = me.team === 'CT' && c.team.enemiesLived && !c.enemyCount && (goal.kind === 'defuse' || goal.task === 'search');
@@ -297,13 +290,7 @@ function command(c) {
   }
   let feet = false;
   let heard = null;
-  if (fighting) {
-    feet = fight(c, cmd);
-    // An enemy far away stops no run that the round waits for. At the end of the run the bot fights.
-    if (s.urgent && !s.closeFight) {
-      feet = cmd.attack = cmd.attack2 = cmd.duck = cmd.jump = cmd.walk = false;
-    }
-  }
+  if (fighting) feet = fight(c, cmd);
   else {
     if (!holds) s.target = null;
     // An enemy heard and not seen: the eyes go where it will come from, whatever the goal wants of them.
