@@ -88,6 +88,11 @@ Ported from `bot.js look` and `hear`, with these rules made strict:
   the call. Without a recent call, or for a grenade kill, the record has no place for a trade. After a kill with a
   gun the bots then watch the place of death.
 
+- **New (2026-12-23): a plant that no event told** (`plantTold`). A retake server puts the bomb down itself, after the step
+  of the world, so no event came: the CTs held their normal posts for 7 to 20 s, and the Ts did not know the site of their
+  bomb. The brain now reads the state of the bomb in the frame, as the game tells a plant to every player. On a retake
+  server the CTs know the site too, for the server announces it.
+
 ## 3. The hand (`aim.js`, `fight.js`)
 
 Ported from `bot.js aimAt`, `hand` and `fight`, where the numbers were fitted to the players of the demos:

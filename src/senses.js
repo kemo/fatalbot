@@ -112,6 +112,18 @@ export function census(frame) {
 }
 
 /**
+ * The game tells every player that the bomb is planted. The Ts know where. The CTs hear that it is planted, not where; a
+ * retake server announces the site of the round to all.
+ */
+function plantTold(brain, at, time) {
+  const { T, CT } = brain.teams;
+  const site = siteOf(brain, at);
+  T.bomb = { state: 'planted', point: [...at], site, time };
+  CT.bomb = { state: 'planted', point: null, site: brain.retake ? site : null, time };
+  CT.noBomb.clear();
+}
+
+/**
  * Give each bot the sounds of this frame in earshot. Keep each estimate on the bot.
  * Also the facts that the game tells a whole team: a kill (the feed), a plant (the call to everybody), the bomb to
  * the Ts (their radar).
@@ -159,13 +171,13 @@ export function listen(brain, frame) {
       own?.free(e.victim);
       other?.lost(e.victim);
     } else if (e.type === 'planted') {
-      teams.T.bomb = { state: 'planted', point: [...e.at], site: siteOf(brain, e.at), time };
-      // The CTs hear that it is planted, not where.
-      teams.CT.bomb = { state: 'planted', point: null, site: null, time };
-      teams.CT.noBomb.clear();
+      plantTold(brain, e.at, time);
     } else if (e.type === 'dropped') teams.T.bomb = { state: 'dropped', point: [...e.at], site: null, time };
     else if (e.type === 'picked') teams.T.bomb = { state: 'carried', point: null, site: null, time };
   }
+  // A plant that no event told: a retake server puts the bomb down itself, and the bomb of the last round can lie there
+  // until this one starts.
+  if (frame.bomb?.state === 'planted' && frame.round.phase === 'live' && teams.T.bomb?.state !== 'planted') plantTold(brain, frame.bomb.origin, time);
   // The HUD gives a direction at the hit, even between looks. Keep that direction once.
   for (const { id, s } of brain.bots.values()) {
     const me = brain.census.byId.get(id);
