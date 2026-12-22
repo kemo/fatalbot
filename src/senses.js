@@ -40,10 +40,12 @@ const ZOOM = { awp: [40, 10], scout: [40, 15], g3sg1: [40, 15], sg550: [40, 15],
 const VIEW_UP = 37;
 const BODY_HALF = 36;
 const DUCKED_HALF = 18;
-// The part of its distance that counts for the enemy of the running fight, in the choice of the nearest one. An enemy
-// further away than FAR_FIGHT units (the bot does not stop an urgent run for it) never keeps the bot from one within.
+// The part of its distance that counts for the enemy of the running fight, in the choice of the nearest one. A bot does
+// not stop an urgent run (`s.urgent`) for an enemy further away than FAR_FIGHT units: on such a run one that is
+// FAR_MARGIN nearer than that comes first.
 const TARGET_KEEP = 0.75;
 export const FAR_FIGHT = 1600;
+const FAR_MARGIN = 50;
 // A CT this near the middle of a site that hears no beep knows that no bomb lies there.
 const SITE_CHECK = 400;
 
@@ -400,7 +402,7 @@ export function look(c) {
     if (s.target?.id === other.id && time - s.seenAt < 1) [kept, keptD] = [other, dir.distance];
   }
   // The fight stays with its enemy until another one is clearly nearer: each change starts the reaction and the aim anew.
-  if (kept && keptD * TARGET_KEEP < bestD && (keptD <= FAR_FIGHT || bestD > FAR_FIGHT)) best = kept;
+  if (kept && keptD * TARGET_KEEP < bestD && !(s.urgent && keptD > FAR_FIGHT && bestD < FAR_FIGHT - FAR_MARGIN)) best = kept;
   for (const id of exposed.keys()) if (!visible.has(id)) exposed.delete(id);
   ageNoise(c);
   if (blind) {

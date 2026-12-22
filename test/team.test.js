@@ -1119,3 +1119,31 @@ test('a CT at the place where it saves its gun fires at an enemy far away', () =
   }
   assert.ok(fired >= 3, `${fired} seeds save and fire`);
 });
+
+test('a CT runs to the bomb past an enemy far away until it can use the key', () => {
+  for (let seed = 1; seed <= 6; seed++) {
+    const brain = createBrain({ map: map(), ports: open(), seed });
+    brain.join(1, { profile: { moveInFight: 0, walkShare: 0 } });
+    const at = [-700, 0, 36];
+    let yaw = 0;
+    let velocity = [0, 0, 0];
+    let used = null;
+    for (let tick = 1; tick <= 600 && used === null; tick++) {
+      const me = player(1, 'CT', [...at], { own: true, yaw, velocity });
+      me.own.kit = true;
+      const bomb = { state: 'planted', origin: [0, 0, 0], explodeAt: 10, defuser: null };
+      brain.frame(frameAt(tick, [me, player(9, 'T', [1800, 0, 36])], { bomb, events: tick === 1 ? [{ type: 'planted', at: bomb.origin }] : [] }));
+      const cmd = brain.think(1);
+      yaw = cmd.yaw;
+      // The host here: the keys move the bot at once, at the speed of a run or of a walk.
+      const speed = cmd.walk ? 130 : 250;
+      const [sin, cos] = [Math.sin((yaw * Math.PI) / 180), Math.cos((yaw * Math.PI) / 180)];
+      velocity = [(cos * cmd.forward + sin * cmd.side) * speed, (sin * cmd.forward - cos * cmd.side) * speed, 0];
+      at[0] += velocity[0] / 100;
+      at[1] += velocity[1] / 100;
+      if (cmd.use) used = tick;
+    }
+    assert.ok(used !== null && Math.hypot(at[0], at[1], 36) < 64, `seed ${seed}: the key at tick ${used}, ${at.map(Math.round)}`);
+    assert.ok(used <= 475, `seed ${seed}: in time for a kit, at tick ${used}`);
+  }
+});

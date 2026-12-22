@@ -121,6 +121,11 @@ export function pointKey(p) {
   return (Math.round(p[0] / 32) * 73856093) ^ (Math.round(p[1] / 32) * 19349663) ^ (Math.round(p[2] / 32) * 83492791);
 }
 
+/** The end of a walk: at the point, at its height (a ladder's top is right over its foot). */
+export function atPoint(o, point) {
+  return hypot(point[0] - o[0], point[1] - o[1]) < 24 && abs(point[2] - o[2]) < 20;
+}
+
 /**
  * Walks to a point by the graph: the way is found again when the point moves, every few seconds, or when stuck.
  * Without a graph it walks straight. `facing` turns the view along the way. Returns true while it walks, false
@@ -131,8 +136,7 @@ export function walkTo(c, cmd, point, facing, share = false) {
   const { nav, ports } = brain;
   const o = me.origin;
   const left = hypot(point[0] - o[0], point[1] - o[1]);
-  // There: at the point, at its height (a ladder's top is right over its foot).
-  if (left < 24 && abs(point[2] - o[2]) < 20) {
+  if (atPoint(o, point)) {
     s.stood = c.tick;
     if (facing) rest(c, cmd);
     return false;

@@ -481,18 +481,20 @@ test('a bot answers an enemy far away in its picture; with a shotgun it calls th
 });
 
 test('two enemies in sight that come nearer in turns: the bot stays with one and fires', () => {
-  for (let seed = 1; seed <= 8; seed++) {
+  // 1,600 units is the limit of an urgent run (senses.js FAR_FIGHT). Here there is none.
+  for (const away of [500, 1600]) for (let seed = 1; seed <= 8; seed++) {
     const brain = openFloor(seed);
     let view = { yaw: 0, pitch: 0 };
     let first = null;
     for (let tick = 1; tick <= 200; tick++) {
       const turn = Math.floor(tick / 15) % 2 ? 4 : -4;
-      brain.frame(frameAt(tick, [player(1, 'CT', [0, 0, 36], { own: true, ...view }), player(8, 'T', [500 + turn, 40, 36]), player(9, 'T', [500 - turn, -40, 36])]));
+      brain.frame(frameAt(tick, [player(1, 'CT', [0, 0, 36], { own: true, ...view }), player(8, 'T', [away + turn, 40, 36]), player(9, 'T', [away - turn, -40, 36])]));
       const cmd = brain.think(1);
-      view = { yaw: cmd.yaw, pitch: cmd.pitch };
+      // The view holds still until the bot has a target: at rest it can turn away before.
+      if (brain.bots.get(1).s.target) view = { yaw: cmd.yaw, pitch: cmd.pitch };
       if (cmd.attack) first ??= tick;
     }
-    assert.ok(first !== null && first < 80, `seed ${seed}: the first shot at tick ${first}`);
+    assert.ok(first !== null && first < 120, `${away} units, seed ${seed}: the first shot at tick ${first}`);
   }
 });
 
