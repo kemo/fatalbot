@@ -10,7 +10,7 @@ import { distancesTo, findPath, nearestNode, nodePoint, reaches, searchFree } fr
 import { approachPoint } from './watch.js';
 import { placeAt, placesOf } from './places.js';
 import { pointKey } from './walk.js';
-import { choosePost, inBombSite, nearestSite, postSpots, siteInfo, siteMid, siteWay, siteWays, spotsAbout, stageSpots, touches } from './sites.js';
+import { choosePost, inBombSite, nearestSite, postSpots, siteInfo, siteMid, siteWay, siteWays, spotsAbout, stageSpots, toSite, touches } from './sites.js';
 import { lineupGoal } from './grenades.js';
 import { killLag, placeBeside } from './roles.js';
 import { onRoute, routeGaveUp, routeGoal, routeHere } from './route.js';
@@ -30,9 +30,8 @@ const GUARD_VIEWS = 300;
 // What a clear line to the watched place is worth in the choice of the floor (cover is 0 to 2).
 const GUARD_SEES = 1;
 // The defuse's seconds with a margin to walk in and start; the way is longer than the straight line by this much.
-const DEFUSE_MARGIN = 0.5;
-const DEFUSE_KIT = 5 + DEFUSE_MARGIN;
-const DEFUSE_BARE = 10 + DEFUSE_MARGIN;
+const DEFUSE_KIT = 5.5;
+const DEFUSE_BARE = 10.5;
 // The defuse alone (s).
 const DEFUSE_TIME = { kit: 5, bare: 10 };
 const DEFUSER_GAIN = 1;
@@ -54,6 +53,7 @@ const LOOT_NEARER = 50;
 const STOPPERS = 2;
 const PATH_STRETCH = 1.3;
 const RUN_SPEED = 240;
+const FULL_SPEED = 250;
 // A place of a formation that a teammate stands on: this near it is there.
 const NEAR_ENOUGH = 160;
 // A T of a plan goes at the latest with this much of the round clock left over its way to the site (the plant and
@@ -567,8 +567,11 @@ function objective(c) {
   return { kind: 'hold', point: null };
 }
 
-/** The seconds that a run to the bomb has to spare. A run that comes too late for the defuse in any case has no hurry. */
-const spareOf = (seconds) => (seconds > -DEFUSE_MARGIN ? seconds : Infinity);
+/**
+ * The seconds that a run to a defuse has to spare: `need` is the careful estimate, `least` the straight way at full speed.
+ * A run that is too late even by `least` has no hurry.
+ */
+const spareOf = (left, need, least) => (left > least ? left - need : Infinity);
 
 /** The seconds that a run out of the blast has to spare. */
 const fleeSpare = (o, bomb, left) => left - (Math.max(0, FLEE_DISTANCE - flat(o, bomb)) * PATH_STRETCH) / RUN_SPEED;
@@ -582,6 +585,7 @@ function retake(c, bomb) {
   const alone = c.team.enemiesLived && !c.enemyCount;
   if (alone && bomb.defuser !== null && bomb.defuser !== me.id) return freeGoal(c);
   const useTime = own.kit ? DEFUSE_KIT : DEFUSE_BARE;
+  const seconds = own.kit ? DEFUSE_TIME.kit : DEFUSE_TIME.bare;
   // In retakes there is no next round to save a gun for: the CTs always play the retake (brain.retake).
   if (!brain.retake && !bomb.point && bomb.defuser === null && left < useTime) return saveGoal(c, bomb);
   if (!brain.retake && bomb.defuser === null && (!bomb.point || flat(o, bomb.point) > SAVE_COMMITTED) && saves(c)) return saveGoal(c, bomb);
@@ -591,7 +595,7 @@ function retake(c, bomb) {
     const pick = bomb.site === null ? nearestSite(brain, o, open) : open(bomb.site) ? bomb.site : -1;
     // To a floor inside the site: its middle can lie in a crate.
     const at = pick >= 0 ? siteSpot(c, pick) ?? siteMid(brain.map.bombSites[pick]) : null;
-    return at ? { kind: 'goto', task: 'search', point: at, spare: spareOf(left - useTime - (flat(o, at) * PATH_STRETCH) / RUN_SPEED) } : { kind: 'hold', point: null };
+    return at ? { kind: 'goto', task: 'search', point: at, spare: spareOf(left, useTime + (flat(o, at) * PATH_STRETCH) / RUN_SPEED, seconds + toSite(brain.map.bombSites[pick], o) / FULL_SPEED) } : { kind: 'hold', point: null };
   }
   const toBomb = flat(o, bomb.point);
   const mine = bomb.defuser === me.id;
@@ -611,10 +615,9 @@ function retake(c, bomb) {
   }
   const near = mine || distance(o, bomb.point) <= DEFUSE_NEAR;
   // With no time for a fight and a new start, this defuse is the last one, when it can end in time.
-  const seconds = own.kit ? DEFUSE_TIME.kit : DEFUSE_TIME.bare;
   const last = near && left < seconds + DEFUSE_FIGHT && (mine ? ends <= bomb.explodeAt : left > seconds + Math.max(0, DEFUSE_START - (time - (s.useAt ?? time))));
   s.useAt = last && !mine ? s.useAt ?? time : null;
-  return { kind: 'defuse', point: near ? null : over(bomb.point), near, last, spare: spareOf(left - need), ends: mine ? ends : Infinity, look: near ? toward(eyeOf(me), bomb.point) : null };
+  return { kind: 'defuse', point: near ? null : over(bomb.point), near, last, spare: spareOf(left, need, seconds + Math.max(0, toBomb - DEFUSE_NEAR) / FULL_SPEED), ends: mine ? ends : Infinity, look: near ? toward(eyeOf(me), bomb.point) : null };
 }
 
 /**

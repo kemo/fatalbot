@@ -148,6 +148,7 @@ export function walkTo(c, cmd, point, facing, share = false) {
     if (facing) rest(c, cmd);
     return false;
   }
+  const resumed = s.walked !== c.tick - 1;
   s.walked = c.tick;
   // The player's habit on the way: the walk near the end of it. An urgent run (brain.js) has no time for it.
   if (s.walkFor !== key) {
@@ -196,7 +197,8 @@ export function walkTo(c, cmd, point, facing, share = false) {
     // needs the bot at it: it goes on.
     if (s.pathIndex === path.length - 1 && !c.grab && !s.escape && me.onGround && !me.onLadder) {
       const gap = hypot(left, point[2] - o[2]);
-      if (s.endKey !== key || gap < s.endBest - 1) {
+      // A walk that goes on after a fight is a new one.
+      if (s.endKey !== key || resumed || gap < s.endBest - 1) {
         s.endKey = key;
         s.endBest = gap;
         s.endAt = time;

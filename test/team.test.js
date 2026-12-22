@@ -1120,31 +1120,47 @@ test('a CT at the place where it saves its gun fires at an enemy far away', () =
   assert.ok(fired >= 3, `${fired} seeds save and fire`);
 });
 
-test('a CT runs to the bomb past an enemy far away until it can use the key', () => {
-  for (let seed = 1; seed <= 6; seed++) {
-    const brain = createBrain({ map: map(), ports: open(), seed });
-    brain.join(1, { profile: { moveInFight: 0 } });
-    const at = [-700, 0, 36];
-    let yaw = 0;
-    let velocity = [0, 0, 0];
-    let used = null;
-    for (let tick = 1; tick <= 600 && used === null; tick++) {
+test('a CT with no time to lose runs to the bomb past an enemy far away until it can use the key', () => {
+  // The host here: the keys move the bot at once, at the speed of a run or of a walk. The enemy stands still.
+  const run = (seed, { from, enemy, left, bomb: x = 0, sites, retake = false }) => {
+    const brain = createBrain({ map: flatMap({ size: 90, sites, spawns: [1500, -1500] }), ports: open(), seed, retake });
+    brain.join(1, { profile: { moveInFight: 0, walkShare: 0 } });
+    const at = [from, 0, 36];
+    let [yaw, velocity, changes, was] = [0, [0, 0, 0], 0, null];
+    for (let tick = 1; tick <= left * 100; tick++) {
       const me = player(1, 'CT', [...at], { own: true, yaw, velocity });
       me.own.kit = true;
-      const bomb = { state: 'planted', origin: [0, 0, 0], explodeAt: 10, defuser: null };
-      brain.frame(frameAt(tick, [me, player(9, 'T', [1800, 0, 36])], { bomb, events: tick === 1 ? [{ type: 'planted', at: bomb.origin }] : [] }));
+      const bomb = { state: 'planted', origin: [x, 0, 0], explodeAt: left, defuser: null };
+      brain.frame(frameAt(tick, [me, player(9, 'T', [enemy, 0, 36])], { bomb, events: tick === 1 ? [{ type: 'planted', at: bomb.origin }] : [] }));
       const cmd = brain.think(1);
       yaw = cmd.yaw;
-      // The host here: the keys move the bot at once, at the speed of a run or of a walk.
       const speed = cmd.walk ? 130 : 250;
       const [sin, cos] = [Math.sin((yaw * Math.PI) / 180), Math.cos((yaw * Math.PI) / 180)];
       velocity = [(cos * cmd.forward + sin * cmd.side) * speed, (sin * cmd.forward - cos * cmd.side) * speed, 0];
       at[0] += velocity[0] / 100;
       at[1] += velocity[1] / 100;
-      if (cmd.use) used = tick;
+      const { urgent } = brain.bots.get(1).s;
+      // On the way only: without inertia the brake key moves the bot out of the reach of the use key again.
+      if (was !== null && urgent !== was && Math.abs(at[0] - x) > 80) changes++;
+      was = urgent;
+      if (cmd.use) return { used: tick, changes, gap: Math.hypot(at[0] - x, at[1], 36) };
     }
-    assert.ok(used !== null && Math.hypot(at[0], at[1], 36) < 64, `seed ${seed}: the key at tick ${used}, ${at.map(Math.round)}`);
-    assert.ok(used <= 475, `seed ${seed}: in time for a kit, at tick ${used}`);
+    return { used: null, changes, at: at.map(Math.round) };
+  };
+  const small = [{ mins: [-100, -100, 0], maxs: [100, 100, 72] }];
+  for (let seed = 1; seed <= 6; seed++) {
+    // The careful estimate says 9.3 s for the second one: the straight way takes 2.6 s, and the kit 5 s. Only in a
+    // retake a CT tries it.
+    for (const [left, retake] of [[10, false], [8.5, true]]) {
+      const { used, gap, at } = run(seed, { from: -700, enemy: 1800, left, sites: small, retake });
+      assert.ok(used !== null && gap < 64 && used <= (left - 5.1) * 100, `seed ${seed}, ${left} s: the key at tick ${used}, ${at ?? gap}`);
+    }
+    // The bomb lies at the near edge of a large site, and the bot does not know where.
+    const large = run(seed, { from: -2200, enemy: 1320, left: 15.5, bomb: -390, sites: [{ mins: [-400, -200, 0], maxs: [400, 200, 72] }] });
+    assert.ok(large.used !== null && large.used <= 1040, `seed ${seed}: the bomb that it looks for, at tick ${large.used}, ${large.at ?? ''}`);
+    // The time to spare grows on a straight run: the run does not stop and start.
+    const { used, changes } = run(seed, { from: -900, enemy: 1800, left: 13.6, sites: small });
+    assert.ok(used !== null && changes <= 2, `seed ${seed}: ${changes} changes, the key at tick ${used}`);
   }
 });
 
@@ -1265,6 +1281,6 @@ test('a CT on its way to the bomb fires at an enemy far away while the clock has
   for (let seed = 1; seed <= 8; seed++) {
     assert.ok(fires(seed, 40), `seed ${seed}: 40 s left, a fight`);
     assert.ok(!fires(seed, 15.9), `seed ${seed}: no second to lose, no fight`);
-    assert.ok(fires(seed, 11), `seed ${seed}: too late for the defuse in any case, a fight`);
+    assert.ok(fires(seed, 10), `seed ${seed}: too late for the defuse in any case, a fight`);
   }
 });

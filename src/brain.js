@@ -95,6 +95,8 @@ const HURRY_CLOCK = 30;
 // An enemy far away (senses.js FAR_FIGHT) does not stop a run with less time to spare (`goal.spare`, s) than a fight takes:
 // 9 of 10 fights of recorded players past that distance end within 3.4 s (docs/measures/2026-12-22-audit.md).
 const FAR_FIGHT_SECONDS = 3.4;
+// The estimate of the way falls faster than the clock on a straight run: a run that is urgent stays so for this much more.
+const URGENT_MARGIN = 2;
 // The tasks that go for the place of an enemy.
 const ANGLED = new Set(['hunt', 'trade']);
 // A bot buys this long after the round's start, as a hand goes through the menu.
@@ -273,7 +275,7 @@ function command(c) {
   const goal = decide(c);
   s.lastGoal = goal.task ?? goal.kind;
   s.lastPoint = goal.point ?? null;
-  s.urgent = Boolean(goal.point) && goal.kind !== 'hold' && (goal.spare < FAR_FIGHT_SECONDS || ((s.lastGoal === 'carry' || s.lastGoal === 'fetch') && frame.round.timeLeft < HURRY_CLOCK)) && !atPoint(me.origin, goal.point);
+  s.urgent = Boolean(goal.point) && goal.kind !== 'hold' && (goal.spare < FAR_FIGHT_SECONDS + (s.urgent ? URGENT_MARGIN : 0) || ((s.lastGoal === 'carry' || s.lastGoal === 'fetch') && frame.round.timeLeft < HURRY_CLOCK)) && !atPoint(me.origin, goal.point);
   // Where the bot goes when no grenade asks for a step aside (grenades.js lineupGoal).
   if (goal.task !== 'lineup' && goal.point) s.goingTo = goal.point;
   const rush = me.team === 'CT' && c.team.enemiesLived && !c.enemyCount && (goal.kind === 'defuse' || goal.task === 'search');

@@ -101,6 +101,9 @@ export function touches(site, origin) {
   return Boolean(site) && x + 16 > site.mins[0] && x - 16 < site.maxs[0] && y + 16 > site.mins[1] && y - 16 < site.maxs[1] && z + 36 > site.mins[2] && z - 36 < site.maxs[2];
 }
 
+/** The level distance from a point to a bomb site: 0 inside it. */
+export const toSite = (site, [x, y]) => hypot(Math.max(site.mins[0] - x, 0, x - site.maxs[0]), Math.max(site.mins[1] - y, 0, y - site.maxs[1]));
+
 /** True when the box of a player at `origin` touches a bomb site of the map. */
 export const inBombSite = (map, origin) => map.bombSites.some((site) => touches(site, origin));
 
