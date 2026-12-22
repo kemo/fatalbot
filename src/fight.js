@@ -112,13 +112,13 @@ export function seeAgain(c) {
   s.reactAt = max(s.reactAt, time + skill.reaction * random(AGAIN[0], AGAIN[1]));
 }
 
-// The share of the pauses after shots in which the recorded players fill the clip again, by the part of the clip that is
-// left (up to the first number), and the seconds from the last shot to that reload: the middle and the spread of its
-// logarithm (docs/measures/2026-12-22-audit.md).
+// The share of the pauses after shots at an enemy in view in which the recorded players fill the clip again, by the part
+// of the clip that is left (up to the first number), and the seconds from the last shot to that reload: the middle and
+// the spread of its logarithm (docs/measures/2026-12-22-audit.md).
 const REFILL = {
-  sniper: [[0.4, 0.25], [1, 0.03]],
-  pistol: [[0.4, 0.95], [0.6, 0.89], [0.8, 0.82], [0.9, 0.7], [1, 0.67]],
-  gun: [[0.2, 0.88], [0.4, 0.78], [0.6, 0.6], [0.8, 0.36], [0.9, 0.28], [1, 0.15]],
+  sniper: [[1, 0.02]],
+  pistol: [[0.2, 0.98], [0.6, 0.88], [0.8, 0.77], [1, 0.47]],
+  gun: [[0.2, 0.68], [0.4, 0.62], [0.6, 0.5], [0.8, 0.2], [1, 0.15]],
 };
 const REFILL_DELAY = 0.5;
 const REFILL_SPREAD = 0.9;
@@ -131,10 +131,11 @@ export function refills({ me, own, s, time, random }) {
   const full = WEAPONS[me.weapon]?.clip ?? 0;
   if (!full || !held || held.clip >= full || !(held.reserve > 0) || own.reloading) return false;
   const quiet = time - max(s.firedAt ?? 0, s.seenAt);
-  if (!s.refill || s.refill.shot !== s.firedAt || s.refill.weapon !== me.weapon) {
+  // The clip too: the shot of a kill ends the fight before the fight counts it.
+  if (s.refill?.weapon !== me.weapon || s.refill.shot !== s.firedAt || s.refill.clip !== held.clip) {
     const table = isSniper(me.weapon) ? REFILL.sniper : isPistol(me.weapon) ? REFILL.pistol : REFILL.gun;
     const [, share] = table.find(([part]) => held.clip / full <= part);
-    s.refill = { shot: s.firedAt, weapon: me.weapon, after: random() < share ? REFILL_DELAY * exp(random.gauss() * REFILL_SPREAD) : Infinity };
+    s.refill = { shot: s.firedAt, weapon: me.weapon, clip: held.clip, after: random() < share ? REFILL_DELAY * exp(random.gauss() * REFILL_SPREAD) : Infinity };
   }
   return quiet >= s.refill.after || (held.clip < full / 2 && quiet > REFILL_LATEST);
 }

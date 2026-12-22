@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createBrain } from '../src/brain.js';
+import { refills } from '../src/fight.js';
 import { canReach, distancesFrom, distancesTo, navOf, nearestNode, noWayBack, reaches, wayBack, waysTo } from '../src/nav.js';
 import { checkCommand, checkFrame, checkMap } from '../src/contract.js';
 import { turn } from '../src/geometry.js';
@@ -781,12 +782,25 @@ test('in a pause of the fight a bot fills its clip as often as the players do: m
     return { share: firsts.length / 60, middle: firsts[Math.floor(firsts.length / 2)] / 100 };
   };
   const rifle = play('ak47', 20);
-  assert.ok(rifle.share > 0.2 && rifle.share < 0.55, `a rifle with 20 of 30: ${rifle.share}`);
+  assert.ok(rifle.share > 0.08 && rifle.share < 0.35, `a rifle with 20 of 30: ${rifle.share}`);
   assert.ok(rifle.middle > 0.2 && rifle.middle < 1.2, `the middle delay is ${rifle.middle} s`);
   assert.ok(play('ak47', 29).share < 0.35, 'one shot out of the clip');
-  assert.ok(play('ak47', 5).share > 0.7, 'a clip that is nearly empty');
+  assert.ok(play('ak47', 14).share > rifle.share + 0.1, 'a clip at half');
+  assert.ok(play('ak47', 5).share > 0.5, 'a clip that is nearly empty');
   assert.ok(play('usp', 8).share > 0.65, 'a pistol');
   assert.ok(play('awp', 8).share < 0.15, 'a sniper rifle');
+});
+
+test('each pause has its own draw for the reload, also when the shot of a kill was not counted', () => {
+  const random = Object.assign(() => 0.99, { gauss: () => 0 });
+  const c = { me: { weapon: 'ak47' }, own: { weapons: { ak47: { clip: 29, reserve: 90 } }, reloading: false }, s: { seenAt: 0, firedAt: 0 }, time: 1, random };
+  assert.equal(refills(c), false);
+  // The clip falls with no count of the shots. The next draw says yes.
+  Object.assign(c, { time: 3, random: Object.assign(() => 0, { gauss: () => 0 }) });
+  c.s.seenAt = 2;
+  assert.equal(refills(c), false, 'the draw of the pause stays');
+  c.own.weapons.ak47.clip = 20;
+  assert.equal(refills(c), true);
 });
 
 test('wayBack follows the shortest way, with the cost of a jump', () => {
