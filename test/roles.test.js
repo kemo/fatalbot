@@ -74,6 +74,41 @@ test('the two places of a pair have a short way between them, not only a short l
   assert.equal(spots.get(1)[2], spots.get(2)[2], 'one floor for the pair');
 });
 
+test('the support bot of a person waits on the way that this person takes, and goes in with them', () => {
+  const run = (y, seed) => {
+    const brain = createBrain({ map: flatMap({ sites, size: 96, spawns: [-1200, 1400], wall: 600 }), ports: flatPorts({ half: 600 }), seed });
+    for (const id of [1, 2, 3]) brain.join(id, { profile: { walkShare: 0, jumpRate: 0 } });
+    const bots = [1, 2, 3].map((id) => player(id, 'T', [-1200, id * 40, 36], { own: true }));
+    const at = (origin, vx = 0) => player(8, 'T', origin, { velocity: [vx, 0, 0] });
+    const step = (tick, person) => {
+      brain.frame(frameAt(tick, [...bots, person]));
+      for (const id of [1, 2, 3]) brain.think(id);
+    };
+    step(1, at([-1200, 0, 36]));
+    const mate = [1, 2, 3].find((id) => brain.debug(id).partner === 8);
+    const places = siteInfo(brain, 0).stage;
+    const near = places.filter((p) => p[1] * y > 0).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]))[0];
+    for (let tick = 2; tick <= 450; tick++) step(tick, at(near));
+    assert.equal(brain.debug(mate).goal, 'stage');
+    const { spots } = brain.teams.T.plan;
+    assert.equal(new Set(spots.values()).size, 3, 'each bot has its own place');
+    const spot = spots.get(mate);
+    step(451, at([1000, near[1], 36], 240));
+    assert.notEqual(brain.debug(mate).goal, 'stage', 'the person goes in');
+    return spot[1];
+  };
+  for (let seed = 1; seed <= 4; seed++) for (const y of [1, -1]) assert.ok(run(y, seed) * y > 0, `seed ${seed}: the end of the wall at the side ${y}`);
+});
+
+test('two places with no way between them are no pair: the second player shares the first place', () => {
+  const map = twoFloors(flatMap({ sites, size: 96, spawns: [-1200, 1400], wall: 600 }), 200);
+  const brain = createBrain({ map, ports: flatPorts({ half: 600 }), seed: 4 });
+  brain.frame(frameAt(1, ts()));
+  const roles = new Map([[1, { role: 'entry', partner: 2 }], [2, { role: 'support', partner: 1 }]]);
+  const spots = pairPlaces(brain, 0, roles, [[-600, 0, 36], [-600, 275, 236]]);
+  assert.equal(spots.get(1), spots.get(2));
+});
+
 test('preferences stay with a player across joins and rounds, but the carrier always gets support duty', () => {
   const brain = make();
   brain.frame(frameAt(1, ts()));

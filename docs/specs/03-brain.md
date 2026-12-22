@@ -366,6 +366,8 @@ New. The reference bots have no team plan.
   between them, so a pair does not stand on two floors. The support bot prefers a place behind its partner with
   a clear line between them. On the way it walks when its partner runs just ahead within 160 units.
   An urgent task, a fight or a clock under 30 s takes priority. A bot never waits for a missing partner.
+- The support bot of a person looks every 2 s where that person is, and waits behind the place of the attack that they
+  are at (`roles.js placeBeside`). It goes in when the person runs past its place to the site.
 - At the planned time the first players add 0 to 0.5 s, support adds 1 to 2 s and the lurker adds 2 to 4 s.
   After the first kill they can leave early: the first player of a pair after 2 to 4 s, its partner 0.4 to 0.8 s
   after it, and the lurker after 6 to 8 s. The support of a person leaves after 2 to 8 s.

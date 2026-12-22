@@ -3,7 +3,7 @@
 import { abs, distance, eyeOf, flat } from './geometry.js';
 import { carrierOf } from './senses.js';
 import { findPath, nearestNode, pathLength } from './nav.js';
-import { siteWay } from './sites.js';
+import { siteWay, stagePlaces } from './sites.js';
 
 // The median distance to the nearest teammate for a T at second 16 in the demos (tools/rounds.js).
 const GAP = 275;
@@ -16,6 +16,9 @@ const KILL_LAST = 8;
 const LINK_FAR = 1000;
 const LINK_WORST = 1200;
 const LINK_SEARCH = 60000;
+// A person this near a place of the attack is at it. The bot beside them changes its place for a gain over BESIDE_KEEP.
+const BESIDE = 500;
+const BESIDE_KEEP = 200;
 
 // Both hosts can use numbers or strings for ids. Keep a draw independent of the order of joins and commands.
 const keyOf = (id) => [...String(id)].reduce((key, ch) => (Math.imul(key, 31) + ch.codePointAt(0)) | 0, 17);
@@ -95,21 +98,48 @@ export function pairPlaces(brain, site, roles, places) {
   };
   const best = (score) => free.reduce((b, at) => (b && score(b) >= score(at) ? b : at), null);
   const room = (p) => Math.min(1600, ...[...spots.values()].map((q) => distance(p, q)));
-  const behind = (lead, { p, i, way }) => {
-    const link = links[i][lead.i];
-    const clear = brain.ports.traceLine(eye(p), eye(lead.p)) >= 1;
-    return -Math.min(LINK_WORST, abs(link - GAP)) - (way < lead.way ? GAP : 0) - (clear ? 0 : GAP);
-  };
+  const behind = (lead, at) => placeBehind(brain, links, lead, at);
   for (const [id, job] of roles) {
     if (job.role !== 'entry') continue;
     const second = (lead) => Math.max(-LINK_WORST, ...free.filter((at) => at !== lead).map((at) => behind(lead, at)));
     const lead = best((at) => room(at.p) - at.way * 0.25 + second(at));
     if (!lead) break;
     take(id, lead);
-    take(job.partner, best((at) => behind(lead, at)));
+    const next = best((at) => behind(lead, at));
+    // Without a way between them two places are no pair: the second player shares the place of the first.
+    if (next && links[next.i][lead.i] < Infinity) take(job.partner, next);
+    else spots.set(job.partner, lead.p);
   }
   for (const id of roles.keys()) if (!spots.has(id)) take(id, best(({ p }) => room(p)));
   return spots;
+}
+
+/** The worth of the place `at` for the second player of a pair whose first stands at `lead`: both are {p, i, way}. */
+function placeBehind(brain, links, lead, { p, i, way }) {
+  const clear = brain.ports.traceLine(eye(p), eye(lead.p)) >= 1;
+  return -Math.min(LINK_WORST, abs(links[i][lead.i] - GAP)) - (way < lead.way ? GAP : 0) - (clear ? 0 : GAP);
+}
+
+/**
+ * The waiting place of a bot whose partner is a person: behind the place of the attack that this person is at. A person
+ * chooses their own way, so the bot looks again and again. Null when its present place is as good.
+ */
+export function placeBeside(brain, site, spots, id, person) {
+  const places = stagePlaces(brain, site);
+  const all = places.map((p, i) => ({ p, i, way: siteWay(brain, site, p) }));
+  const lead = all.reduce((b, at) => (b && distance(b.p, person.origin) <= distance(at.p, person.origin) ? b : at), null);
+  if (!lead || distance(lead.p, person.origin) > BESIDE) return null;
+  const links = linksOf(brain, places);
+  const mine = spots.get(id);
+  const taken = [...spots].filter(([mate]) => mate !== id).map(([, p]) => p);
+  let best = null;
+  let most = -Infinity;
+  for (const at of all) {
+    if (at === lead || taken.includes(at.p) || links[at.i][lead.i] === Infinity) continue;
+    const worth = placeBehind(brain, links, lead, at) + (at.p === mine ? BESIDE_KEEP : 0);
+    if (worth > most) [best, most] = [at.p, worth];
+  }
+  return best === mine ? null : best;
 }
 
 /** Slow down only while the partner is moving ahead along the same way. Never wait for a missing player. */

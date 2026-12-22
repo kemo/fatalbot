@@ -10,9 +10,9 @@ import { distancesTo, findPath, nearestNode, nodePoint, reaches, searchFree } fr
 import { approachPoint } from './watch.js';
 import { placeAt, placesOf } from './places.js';
 import { pointKey } from './walk.js';
-import { choosePost, inBombSite, nearestSite, postSpots, siteInfo, siteMid, siteWays, spotsAbout, stageSpots, touches } from './sites.js';
+import { choosePost, inBombSite, nearestSite, postSpots, siteInfo, siteMid, siteWay, siteWays, spotsAbout, stageSpots, touches } from './sites.js';
 import { lineupGoal } from './grenades.js';
-import { killLag } from './roles.js';
+import { killLag, placeBeside } from './roles.js';
 import { onRoute, routeGaveUp, routeGoal, routeHere } from './route.js';
 
 // A defuser stops this near the bomb, from its body: the game takes the use key 64 from the player.
@@ -55,6 +55,11 @@ const CLOCK_MARGIN = 30;
 // The Ts go in with a person who carries the bomb while that person's way to the site is at most this much longer than
 // their own.
 const AHEAD = 400;
+// The partner of a person looks this often where they are (s), and goes in when they run (units a second) and are this
+// much nearer to the site than its place (units).
+const BESIDE_EVERY = 2;
+const WENT_SPEED = 100;
+const WENT_PAST = 300;
 // A dropped bomb is out of reach after this many seconds of tries from this near, on the same floor.
 const GRAB_NEAR = 100;
 const GRAB_RISE = 72;
@@ -457,8 +462,18 @@ function postOf(c) {
 function stageGoal(c) {
   const { me, bot, s, team, time, brain, frame } = c;
   const plan = team.plan;
-  const spot = plan?.spots?.get(bot.id);
+  let spot = plan?.spots?.get(bot.id);
   if (!spot || plan.te === null || s.go || s.liveAt === undefined) return null;
+  const partner = plan.roles?.get(me.id)?.partner;
+  const person = c.mates.find((p) => p.id === partner && p.alive && !p.own);
+  if (person && time >= (s.besideAt ?? 0)) {
+    s.besideAt = time + BESIDE_EVERY;
+    const next = placeBeside(brain, plan.site, plan.spots, bot.id, person);
+    if (next) {
+      plan.spots.set(bot.id, (spot = next));
+      s.eta = undefined;
+    }
+  }
   // Until the search has its turn (nav.js searchFree) the way is as long as its line says.
   let eta = s.eta;
   if (eta === undefined) {
@@ -485,7 +500,7 @@ function stageGoal(c) {
     s.killLag = killLag(c, job);
   }
   const fought = team.firstKill !== null && time >= team.firstKill + s.killLag;
-  if (fought || withCarrier(c, plan) || time - s.liveAt >= plan.te - eta + s.goLag || frame.round.timeLeft < eta + CLOCK_MARGIN) {
+  if (fought || withCarrier(c, plan) || (person && wentIn(brain, plan.site, spot, person)) || time - s.liveAt >= plan.te - eta + s.goLag || frame.round.timeLeft < eta + CLOCK_MARGIN) {
     s.go = true;
     return null;
   }
@@ -501,6 +516,12 @@ function stageGoal(c) {
   // At its place a T looks where the player of the formation looked (the fourth number of the place).
   const there = taken || flat(spot, me.origin) < 40;
   return { kind: 'hold', task: 'stage', point: taken ? null : spot, look: there && spot.length > 3 ? { yaw: spot[3], pitch: 0 } : null, rest: there };
+}
+
+/** True when the person whose partner this bot is goes past its waiting place to the site: the bot goes in with them. */
+function wentIn(brain, site, spot, person) {
+  const [vx, vy] = person.velocity;
+  return hypot(vx, vy) > WENT_SPEED && siteWay(brain, site, person.origin) < siteWay(brain, site, spot) - WENT_PAST;
 }
 
 /** True when the bot goes in with a person who walks to the plan's site with the bomb: before they pass it. */
