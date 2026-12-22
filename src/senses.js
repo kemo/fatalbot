@@ -79,6 +79,8 @@ const NOISE_FLOOR = 72;
 const NOISE_NEARER = 0.75;
 // An enemy heard or called this near is a threat: the gun comes out for it. A shot further away brings it out for nobody.
 export const THREAT_RANGE = 1200;
+// A carrier plants with no enemy seen or heard this near (tactics.js quietToPlant).
+export const PLANT_RANGE = 1000;
 // A hit whose shot the bot did not hear tells the side it came from, not the place (the HUD lights the sides of the
 // Damage message's origin: cl_dll health.cpp CalcDamageDirection). The error of that side (degrees), and the
 // distance at which the bot puts the shooter. A grenade's hit tells no side of the thrower.
@@ -289,6 +291,8 @@ function hear(bot, other, sound, distance) {
   if (distance < THREAT_RANGE) {
     if (!s.alarm || time - s.alarm.at >= NOISE_KEEP) s.alarm = { since: time, at: time, reactAt: time + skill.reaction * random(0.7, 1.3) };
     s.alarm.at = time;
+    // A sound further away can take the attention from this one: the plant waits for both (tactics.js quietToPlant).
+    if (distance < PLANT_RANGE) s.close = { at: time, reactAt: s.alarm.reactAt };
   }
   const n = s.noise;
   const live = n && time - n.at < NOISE_KEEP;

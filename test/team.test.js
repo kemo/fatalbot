@@ -1180,3 +1180,26 @@ test('the clocks of the bomb: a plant with 3.5 s left starts in a fight, and a d
     assert.equal(uses, 0, `seed ${seed}: no key for a defuse that the blast ends`);
   }
 });
+
+test('a shot further away does not make a site quiet: the plant waits for the enemy near it', () => {
+  const site = [{ mins: [-80, -80, 0], maxs: [80, 80, 72] }];
+  const plants = (seed, shots) => {
+    const brain = createBrain({ map: flatMap({ sites: site, size: 56, spawns: [-800, 600] }), ports: open(), seed });
+    for (const id of [1, 2]) brain.join(id);
+    const out = [];
+    for (let tick = 1; tick <= 200; tick++) {
+      const now = shots.filter(([at]) => at === tick);
+      const me = player(1, 'T', [0, 0, 36], { own: true, yaw: 0 });
+      me.own.weapons.c4 = { clip: 0, reserve: 0 };
+      const cts = [8, 9].map((id) => player(id, 'CT', now.find(([, by]) => by === id)?.[2] ?? ABOVE));
+      brain.frame(frameAt(tick, [me, player(2, 'T', [900, 900, 36], { own: true }), ...cts], { bomb: { state: 'carried', carrier: 1 }, events: now.map(([, id]) => ({ type: 'shot', player: id, weapon: 'm4a1' })) }));
+      out[tick] = brain.think(1).weapon === 'c4' || brain.debug(1).goal === 'plant';
+      brain.think(2);
+    }
+    return out;
+  };
+  for (let seed = 1; seed <= 12; seed++) {
+    const out = plants(seed, [[50, 8, [-950, 0, 36]], [165, 9, [-1600, 0, 36]]]);
+    assert.ok(!out.slice(100, 200).some(Boolean), `seed ${seed}: it plants at tick ${out.findIndex((x, i) => i >= 100 && x)}`);
+  }
+});

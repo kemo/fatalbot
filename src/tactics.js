@@ -4,7 +4,7 @@
 // where the bomb lies looks for it.
 
 import { abs, clamp, distance, exp, eyeOf, flat, hypot, toward, turn } from './geometry.js';
-import { bombFor, carrierOf, nearestMate, seenDrops } from './senses.js';
+import { PLANT_RANGE, bombFor, carrierOf, nearestMate, seenDrops } from './senses.js';
 import { WEAPONS, isPrimary, isPistol } from './weapons.js';
 import { distancesTo, findPath, nearestNode, nodePoint, reaches, searchFree } from './nav.js';
 import { approachPoint } from './watch.js';
@@ -120,10 +120,9 @@ const TRADE_SECONDS = [5, 9];
 // A bot that could not answer a death at once (it carried the bomb, it was on a route) does not answer it later.
 const DEATH_FRESH = 2;
 // With nothing known a bot waits at its place this long before it goes to look; a place is sought for at most SEEK_SECONDS.
-// The carrier plants once no enemy was seen or heard within PLANT_RANGE of it for PLANT_QUIET seconds, and at
+// The carrier plants once no enemy was seen or heard within PLANT_RANGE (senses.js) of it for PLANT_QUIET seconds, and at
 // once with less than PLANT_CLOCK seconds of the round left.
 const PLANT_QUIET = 3;
-const PLANT_RANGE = 1000;
 const PLANT_CLOCK = 40;
 const WAIT_MIN = 10;
 const WAIT_MAX = 25;
@@ -173,6 +172,7 @@ function quietToPlant(c) {
   // It arms the bomb and has not reacted to the sight yet.
   if (s.armAt != null && s.target && time < s.reactAt) return true;
   if (time - s.seenAt < PLANT_QUIET || (s.noise && time >= s.noise.reactAt && time - s.noise.at < PLANT_QUIET && flat(s.noise.point, me.origin) < PLANT_RANGE)) return false;
+  if (s.close && time >= s.close.reactAt && time - s.close.at < PLANT_QUIET) return false;
   return !team.enemiesSeen(time, PLANT_QUIET).some((g) => flat(g.point, me.origin) < PLANT_RANGE);
 }
 
