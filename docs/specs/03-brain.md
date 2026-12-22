@@ -314,7 +314,7 @@ New. The reference bots have no team plan.
   the death of a teammate leaves its post for the time of the trade.
 - At most two bots of a team hunt one enemy (places within 400 units). The others that hear it watch for it.
 - A bot with no primary takes one from the floor when it sees it within 500 units and saw no enemy for 0.7 s, one bot
-  for each gun (`tactics.js loot`). With under 20 s of the bomb's time left it does not.
+  for each gun: the nearest (`tactics.js loot`). The bomb, a trade and a clock under 30 s come first.
 - The CTs rotate to a site when the team saw 60% of the living Ts near it within 6 s. They go to another site when
   the team sees more of the attack there, and home when it saw no T at the site for 20 s.
 - Before that, a part of the team goes: the first T that the team sees at a site
@@ -344,8 +344,9 @@ New. The reference bots have no team plan.
 - A defuser looks at the bomb: the recorded defusers have it 6 degrees off the middle of the view, 18 at p90. It
   holds the use key until it has reacted to an enemy in its sight, and goes back to the key 0.3 s after the last sight.
   With under 1 s of the defuse left it does not let go. The CT that would end the defuse first gets it, by its way and
-  its kit (`tactics.js defuserOf`); the other CTs within 640 units of the bomb guard. With no T alive all run for it. A guard takes a floor 150 to 450
-  units from the bomb with a line to it, with cover from the freshest call, 180 units from the other guards. A guard stays while the defuse beside it can end in time.
+  its kit (`tactics.js defuserOf`), but not a CT in a fight and not one with too little time; the other CTs within 640 units of the bomb guard. With no T alive all run for it. A guard takes a floor 150 to 450
+  units from the bomb with a line to it, with cover from a fresh call or a way in, 180 units from the other guards.
+  Each guard watches another one. A guard stays while the defuse beside it can end in time.
 - After a plant the CTs give the retake up by the count of players, as a call of the team: with a chance of 8%
   with the Ts one ahead and 22% with two or more ahead, drawn once for each count of the round. A CT within 500
   units of the bomb plays on, and a teammate at the bomb ends the call. A CT that saves leaves the blast and
