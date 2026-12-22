@@ -489,9 +489,14 @@ export function openAngle(c, cmd, place) {
   const { ports } = brain;
   const o = me.origin;
   const a = s.angle;
-  if (a && time < a.until && hypot(a.to[0] - o[0], a.to[1] - o[1]) > ANGLE_THERE) {
-    stepTo(c, cmd, a.to);
-    return true;
+  if (a && time < a.until) {
+    // The step ends at its end or past it, when the line is open, and when nobody asks for the place any more.
+    const left = (a.to[0] - o[0]) * a.x + (a.to[1] - o[1]) * a.y;
+    if (place && left > ANGLE_THERE && ports.traceLine([o[0], o[1], o[2] + me.eye], a.at) < 1) {
+      stepTo(c, cmd, a.to);
+      return true;
+    }
+    a.until = time;
   }
   if (!place || !me.onGround || time < (a?.next ?? -Infinity) || !c.every(STEP_CHECK)) return false;
   const x = place[0] - o[0];
@@ -507,7 +512,7 @@ export function openAngle(c, cmd, place) {
       const to = [o[0] + (y / d) * k * reach, o[1] - (x / d) * k * reach, o[2]];
       if (ports.traceLine([to[0], to[1], to[2] + me.eye], at) < 1 || ports.traceHull(o, to, me.ducked) < 1) continue;
       if (ports.traceHull(to, [to[0], to[1], to[2] - DROP], me.ducked) >= 1) continue;
-      s.angle = { to, until: time + ANGLE_SECONDS + reach / (cmd.walk ? 120 : 240), next: time + ANGLE_AGAIN };
+      s.angle = { to, at, x: (y / d) * k, y: (-x / d) * k, until: time + ANGLE_SECONDS + reach / (cmd.walk ? 120 : 240), next: time + ANGLE_AGAIN };
       stepTo(c, cmd, to);
       return true;
     }

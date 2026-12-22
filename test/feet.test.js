@@ -254,7 +254,14 @@ test('the line to a known place opens with a side step: to the side that opens i
     const cmd = step(ctx);
     assert.ok(cmd && cmd.side < -0.8, `y ${y}: across the line`);
     assert.ok(Math.abs(distance(ctx.s.angle.to, ctx.me.origin) - reach) < 1, `y ${y}: ${reach} units`);
-    ctx.time += 0.8;
+    // Past the end of the step, and with nobody to ask for the place: no step back.
+    const { to } = ctx.s.angle;
+    const from = ctx.me.origin;
+    ctx.time += 0.1;
+    ctx.me.origin = [0, 1, 2].map((i) => to[i] + (to[i] - from[i]) * 14 / reach);
+    assert.equal(step(ctx), null, 'the step is done');
+    ctx.me.origin = from;
+    ctx.time += 0.7;
     assert.equal(step(ctx), null, 'no second step at once');
   }
   assert.equal(step(c(0)), null, 'too deep behind the wall for one step');
