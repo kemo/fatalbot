@@ -118,7 +118,7 @@ function midOf(spawns, team) {
  * Use: `join(id)` for each bot, then each tick `frame(f)` once and `think(id)` for each bot.
  */
 export function createBrain({ map, ports, seed = 1, retake = false }) {
-  const nav = navOf(map.nav);
+  const nav = navOf(map.nav, ports);
   const brain = {
     map, ports, nav, seed,
     // Retakes (a game server of gamerz.ba): every round starts with the bomb planted and nobody buys, so a CT never

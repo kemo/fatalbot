@@ -3,7 +3,7 @@
 // which holds the fixes of many stuck bots; the traces go through the ports.
 
 import { PI, RAD, abs, atan2, cos, hypot, max, min, sign, sin } from './geometry.js';
-import { JUMP, LADDER, WALK, findPath, navParts, nearestNode, nodePoint, searchFree, waysTo } from './nav.js';
+import { DUCK, JUMP, LADDER, WALK, findPath, navParts, nearestNode, nodePoint, searchFree, waysTo } from './nav.js';
 import { lookAt } from './aim.js';
 import { restLook, runView } from './watch.js';
 import { WEAPONS, bestGun, drawOf, maxSpeedOf } from './weapons.js';
@@ -115,6 +115,9 @@ const LADDER_LEAVE = 400;
 const DANGER_SECONDS = 10;
 const DANGER_STEP = 40;
 
+// The duck starts this far before a ducked link of the way: the box is down 0.4 s later, at the speed of a ducked walk.
+const DUCK_LEAD = 40;
+
 const fits = (ports, origin, ducked) => ports.traceHull(origin, origin, ducked) >= 1;
 const tr = { fraction: 1, startSolid: false, end: [0, 0, 0] };
 
@@ -163,7 +166,9 @@ export function walkTo(c, cmd, point, facing, share = false) {
   }
   // On a ladder the way holds: its floors lie far below and above, and a new search would pick a wrong one. After
   // another search of this command the way waits a tick (nav.js searchFree).
-  if (nav && !me.onLadder && (s.pathKey !== key || time - s.pathAt > 4 || (s.stuckSince !== null && time - s.stuckSince > 1)) && searchFree(c)) findWay(c, point, key);
+  // In a window or under a wagon the way holds too: the floors near the bot lie before the gap and behind it.
+  const inGap = s.path?.[s.pathIndex]?.kind === DUCK && s.pathKey === key && s.stuckSince === null;
+  if (nav && !me.onLadder && !inGap && (s.pathKey !== key || time - s.pathAt > 4 || (s.stuckSince !== null && time - s.stuckSince > 1)) && searchFree(c)) findWay(c, point, key);
   // Off the island: the way is found again at once.
   if (s.escape && hypot(s.escape[0] - o[0], s.escape[1] - o[1]) < 24) {
     s.escape = null;
@@ -237,6 +242,14 @@ export function walkTo(c, cmd, point, facing, share = false) {
   if (stepBack(c, cmd)) return true;
   if (share && kind === WALK && left > 100 && me.onGround && !me.onLadder && !s.escape && !s.hop &&
       spread(c, cmd, dx / distance, dy / distance)) return true;
+  // A window, or the room under a wagon: ducked from a little before it to the far side.
+  const gap = path ? path.findIndex((n, i) => i >= s.pathIndex && i <= s.pathIndex + 4 && n.kind === DUCK) : -1;
+  if (gap >= 0 && (gap === s.pathIndex || hypot(path[gap - 1].point[0] - o[0], path[gap - 1].point[1] - o[1]) < DUCK_LEAD)) {
+    cmd.duck = true;
+    cmd.walk = false;
+    stuckCheck(c, cmd, false, dx / distance, dy / distance);
+    return true;
+  }
   // A long straight run with nothing to fear: a jump, or a chain of bunny hops, as the player's habit has it.
   if (facing && calm && !cmd.walk && hop(c, cmd, path, target, run, distance, kind)) return true;
   if (!me.onGround) {
