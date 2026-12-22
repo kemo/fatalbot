@@ -7,10 +7,10 @@ import { createBrain } from '../src/brain.js';
 import { flat, turn, yawTo } from '../src/geometry.js';
 import { noiseAim } from '../src/watch.js';
 import { dangerOf } from '../src/walk.js';
-import { findPath, nearestNode } from '../src/nav.js';
+import { findPath, nearestNode, searchCount } from '../src/nav.js';
 import { placesOf } from '../src/places.js';
 import { checkMap } from '../src/contract.js';
-import { WALL_X, flatMap, flatPorts, player, run, runAll, twoFloors } from './support/flat-host.js';
+import { WALL_X, flatMap, flatPorts, frameAt, player, run, runAll, twoFloors } from './support/flat-host.js';
 
 // The wall (x = 320, y from -200 to 200) with the graph cut at it. East of it bot 1 sees the enemy; west of it
 // bot 2 has the wall between itself and the enemy.
@@ -287,4 +287,23 @@ test('a blind bot hears: the steps of a runner and the beep of the bomb, and it 
     assert.equal(brain.teams.CT.enemies.size, 0, 'no call of an enemy that nobody sees');
     assert.equal(brain.teams.CT.clear.size, 0, 'a blind bot calls no place clear');
   }
+});
+
+test('the view leaves a sound that a corner hides after a short step of the bot', () => {
+  // The bot steps along the end of the wall. From y = 260 its eye has a line to the sound, from y = 240 the wall is in it.
+  const ports = flatPorts();
+  const brain = createBrain({ map: flatMap({ sites: SITES, size: 56, spawns: [-700, 700], wall: 200 }), ports, seed: 3 });
+  brain.join(1);
+  const s = { noise: { point: [450, 150, 36], kind: 'step', at: 1, reactAt: 1, attends: true } };
+  const at = (y, time) => {
+    brain.frame({ ...frameAt(Math.round(time * 100), [player(1, 'T', [200, y, 36], { own: true })]) });
+    const me = { origin: [200, y, 36], eye: 17 };
+    noiseAim({ brain, s, me, team: { searched: -1 }, tick: brain.tick, searchAt: searchCount(brain.nav), time });
+    return [...s.approach.values()].at(-1).aim;
+  };
+  const eye = (y) => [200, y, 53];
+  assert.deepEqual(at(260, 1), [450, 150, 53], 'the place of the sound itself');
+  assert.ok(ports.traceLine(eye(240), [450, 150, 53]) < 1, 'the corner hides it 20 units on');
+  const aim = at(240, 1.2);
+  assert.ok(aim && ports.traceLine(eye(240), aim) >= 1, `a place that the eye sees (${aim})`);
 });

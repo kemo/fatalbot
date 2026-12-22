@@ -13,6 +13,8 @@ const NOISE_KEEP = 1.5;
 const APPROACH_EVERY = 1.5;
 const APPROACH_MOVED = 64;
 const APPROACH_STEPPED = 48;
+// An aim that a corner hides now is looked for again at most this often.
+const APPROACH_AGAIN = 0.15;
 const APPROACH_KEPT = 4;
 const APPROACH_NODES = 60;
 // A point nearer than this is the wall at the bot's own shoulder, no place to watch.
@@ -44,7 +46,9 @@ export function approachPoint(c, eye, point) {
   const key = (Math.round(point[0] / APPROACH_MOVED) * 73856093) ^ (Math.round(point[1] / APPROACH_MOVED) * 19349663) ^ (Math.round(point[2] / APPROACH_MOVED) * 83492791);
   const answers = (s.approach ??= new Map());
   const cached = answers.get(key);
-  if (cached && time < cached.until && hypot(cached.from[0] - me.origin[0], cached.from[1] - me.origin[1], cached.from[2] - me.origin[2]) < APPROACH_STEPPED) return cached.aim;
+  if (cached && time < cached.until && hypot(cached.from[0] - me.origin[0], cached.from[1] - me.origin[1], cached.from[2] - me.origin[2]) < APPROACH_STEPPED &&
+      // A short step can bring a corner between the eye and the aim.
+      (!cached.aim || time - cached.at < APPROACH_AGAIN || ports.traceLine(eye, cached.aim) >= 1)) return cached.aim;
   const at = [point[0], point[1], point[2] + STANDING_EYE];
   const open = ports.traceLine(eye, at) >= 1;
   // After another search of this command: the old answer for a tick, and nothing kept. With no old answer there is
@@ -67,7 +71,7 @@ export function approachPoint(c, eye, point) {
       }
     }
   }
-  answers.set(key, { from: [...me.origin], until: time + APPROACH_EVERY, aim });
+  answers.set(key, { from: [...me.origin], at: time, until: time + APPROACH_EVERY, aim });
   return aim;
 }
 
