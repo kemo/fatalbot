@@ -16,6 +16,8 @@ const KEPT = new Set(['ak47', 'm4a1', 'aug', 'sg552', 'awp', 'g3sg1', 'sg550', '
 const CARRY = { flashbang: 2, hegrenade: 1, smokegrenade: 1 };
 // What a fill of the ammo of a gun costs at most, for the count of the money.
 const AMMO_FILL = 240;
+// The ammo of an AWP: three packs of 125 dollars.
+const AWP_FILL = 375;
 // A team that is short of the money after a lost round forces a buy with this chance, else it saves. The recorded
 // teams have a force buy in 16 to 23% of their rounds (docs/measures/2026-11-11-economy.md).
 const FORCE = 0.4;
@@ -39,6 +41,28 @@ function teamCall(c) {
   else if (brain.lastWinner === me.team || (team.random ?? c.random)() < FORCE) team.buyCall = 'force';
   else team.buyCall = 'save';
   return team.buyCall;
+}
+
+/**
+ * True when this bot buys the AWP of its team: the owner's default for each round of a full buy (2026-12-22). A team has
+ * one AWP: no bot buys it while a teammate has one. The same bot stays the AWP player while it can pay (the recorded
+ * holder of a round has the AWP again in 91% of the next ones); else the bot with the most money takes over. A bot with a
+ * gun to keep does not change it.
+ */
+function buysAwp(c) {
+  const { me, team, mates } = c;
+  if (team.awp === undefined) {
+    team.awp = null;
+    const has = (p) => (p.own ? 'awp' in p.own.weapons : p.weapon === 'awp');
+    const pays = (p) => p.own && p.own.money >= WEAPONS.awp.price + AWP_FILL + (p.own.armor >= 100 ? 0 : EQUIPMENT.vest) && !Object.keys(p.own.weapons).some((key) => KEPT.has(key));
+    const alive = mates.filter((p) => p.alive);
+    if (teamCall(c) === 'buy' && !alive.some(has)) {
+      const able = alive.filter(pays);
+      team.awp = able.find((p) => p.id === team.awper)?.id ?? able.reduce((best, p) => (best && best.own.money >= p.own.money ? best : p), null)?.id ?? null;
+      if (team.awp !== null) team.awper = team.awp;
+    }
+  }
+  return team.awp === me.id;
 }
 
 /** The items that the bot buys now, in order. */
@@ -77,14 +101,15 @@ export function buyList(c) {
   // In a save a bot spends when it holds a gun to keep, or has the money of this buy and of the next one.
   const spends = teamCall(c) !== 'save' || keeps || money >= FULL_BUY[side] * 2;
   if (spends && !keeps) {
-    if (money >= FULL_BUY[side]) armed = buy(RIFLE[side]) || armed;
+    if (buysAwp(c) && buy('awp')) armed = true;
+    else if (money >= FULL_BUY[side]) armed = buy(RIFLE[side]) || armed;
     // Short of that money: the lesser rifle, or a submachine gun, each with a vest.
     else if (!armed && money >= kit(LESSER[side])) armed = buy(LESSER[side]);
     else if (!armed && money >= kit(SMG)) armed = buy(SMG);
   }
   if (armed) {
     list.push('primammo');
-    money -= Math.min(money, AMMO_FILL);
+    money -= Math.min(money, list.includes('awp') ? AWP_FILL : AMMO_FILL);
     if (spends) {
       if (money >= 1000) buy('vesthelm');
       else buy('vest');

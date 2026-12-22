@@ -10,11 +10,11 @@ const PISTOL = { T: 'glock18', CT: 'usp' };
 
 /**
  * The buy lists of a team of bots in the freeze time of a round: `bots` are [{money, weapons (names beside the knife
- * and the pistol)}], one for each bot; `people` more teammates that no brain drives. `won`: the team won (true) or
+ * and the pistol)}], one for each bot; `people` more teammates that no brain drives, with `held` in the hand. `won`: the team won (true) or
  * lost (false) the round before, by the score of the frames. Returns the lists in the order of `bots`, with the
  * team's call as `call`.
  */
-function buysOf(side, bots, { seed = 1, people = 0, lineups = [], won = null } = {}) {
+function buysOf(side, bots, { seed = 1, people = 0, held = null, lineups = [], won = null } = {}) {
   const brain = createBrain({ map: { ...flatMap({ sites: [{ mins: [-64, 200, 0], maxs: [64, 328, 72] }] }), lineups }, ports: flatPorts(), seed });
   const ids = bots.map((_, i) => i + 1);
   ids.forEach((id) => brain.join(id));
@@ -27,7 +27,7 @@ function buysOf(side, bots, { seed = 1, people = 0, lineups = [], won = null } =
       p.own.weapons = { knife: { ...KNIFE }, [PISTOL[side]]: { clip: 12, reserve: 24 }, ...Object.fromEntries((b.weapons ?? []).map((w) => [w, { clip: 30, reserve: 90 }])) };
       return p;
     });
-    for (let k = 0; k < people; k++) players.push(player(50 + k, side, [side === 'T' ? -300 : 300, -40 * (k + 1), 36], { weapon: PISTOL[side] }));
+    for (let k = 0; k < people; k++) players.push(player(50 + k, side, [side === 'T' ? -300 : 300, -40 * (k + 1), 36], { weapon: held ?? PISTOL[side] }));
     players.push(player(99, other, [side === 'T' ? 300 : -300, 0, 36]));
     return players;
   };
@@ -75,9 +75,9 @@ test('a bot buys a grenade only for a throw that its side has on the map', () =>
   }
   // A flashbang of the CTs and a smoke of the Ts: each side takes its own kind only.
   const lineups = [{ team: 'CT', kind: 'flash', from: [300, 0, 100], velocity: [-600, 0, 100], at: 10 }, { team: 'T', kind: 'smoke', from: [-300, 0, 100], velocity: [600, 0, 100], at: 10 }];
-  const ct = buysOf('CT', [{ money: 6000 }], { lineups })[0];
+  const ct = buysOf('CT', [{ money: 5500 }], { lineups })[0];
   assert.deepEqual(ct.filter((key) => GRENADES.includes(key)), ['flashbang', 'flashbang']);
-  assert.deepEqual(buysOf('T', [{ money: 6000 }], { lineups })[0].filter((key) => GRENADES.includes(key)), ['smokegrenade']);
+  assert.deepEqual(buysOf('T', [{ money: 5500 }], { lineups })[0].filter((key) => GRENADES.includes(key)), ['smokegrenade']);
 });
 
 const GUNS = ['m4a1', 'famas', 'ak47', 'galil', 'awp', 'mp5'];
@@ -88,13 +88,65 @@ test('a team buys together: with one player short of the money the others buy, a
   for (const seed of [1, 2, 3]) {
     const lists = buysOf('CT', [{ money: 5000 }, { money: 4200 }, { money: 6000 }, { money: 3200 }, { money: 4500 }], { seed });
     assert.equal(lists.call, 'buy');
-    assert.deepEqual(lists.map(gunOf), ['m4a1', 'm4a1', 'm4a1', 'famas', 'm4a1'], `seed ${seed}`);
+    assert.deepEqual(lists.map(gunOf), ['m4a1', 'm4a1', 'awp', 'famas', 'm4a1'], `seed ${seed}`);
     assert.ok(lists[3].includes('vest'), 'the lesser rifle comes with a vest');
     // Less money: a submachine gun with a vest; still less: a vest and a better pistol.
     const poor = buysOf('T', [{ money: 5000 }, { money: 4200 }, { money: 6000 }, { money: 2500 }, { money: 4500 }], { seed })[3];
     assert.deepEqual(poor.slice(0, 3), ['mp5', 'primammo', 'vest']);
     assert.deepEqual(buysOf('T', [{ money: 5000 }, { money: 4200 }, { money: 6000 }, { money: 1400 }, { money: 4500 }], { seed })[3], ['vest', 'deagle', 'secammo']);
   }
+});
+
+test('one bot of a team buys the AWP in a full buy, with its ammo and a vest', () => {
+  const RICH = [{ money: 9000 }, { money: 7000 }, { money: 16000 }, { money: 8000 }, { money: 6000 }];
+  for (const side of ['T', 'CT']) {
+    for (const seed of SEEDS) {
+      const lists = buysOf(side, RICH, { seed });
+      assert.deepEqual(lists.map(gunOf).filter((gun) => gun === 'awp').length, 1, `${side}, seed ${seed}: one AWP`);
+      assert.deepEqual(lists[2].slice(0, 3), ['awp', 'primammo', 'vesthelm'], `${side}, seed ${seed}: the bot with the most money`);
+    }
+    // 4750 for the gun, 375 for its ammo and 650 for the vest: with less no bot takes it.
+    assert.deepEqual(buysOf(side, [{ money: 5775 }, { money: 5000 }])[0], ['awp', 'primammo', 'vest', 'secammo'], `${side}: just enough`);
+    assert.ok(!buysOf(side, [{ money: 5774 }, { money: 5000 }]).map(gunOf).includes('awp'), `${side}: one dollar short`);
+  }
+});
+
+test('no AWP on a force or a save, and none beside the AWP of a teammate', () => {
+  const calls = new Set();
+  for (const seed of SEEDS) {
+    // Two of three are short: no full buy.
+    const lists = buysOf('CT', [{ money: 12000 }, { money: 2000 }, { money: 2000 }], { seed, won: false });
+    calls.add(lists.call);
+    assert.notEqual(gunOf(lists[0]), 'awp', `seed ${seed}, ${lists.call}`);
+    assert.deepEqual(buysOf('CT', [{ money: 9000 }, { money: 300, weapons: ['awp'] }, { money: 9000 }], { seed }).map(gunOf), ['m4a1', null, 'm4a1'], `seed ${seed}: a bot kept one`);
+    assert.deepEqual(buysOf('T', [{ money: 9000 }, { money: 9000 }], { seed, people: 1, held: 'awp' }).map(gunOf), ['ak47', 'ak47'], `seed ${seed}: a person has one in the hand`);
+    // A gun to keep stays, whatever the money.
+    assert.deepEqual(buysOf('T', [{ money: 16000, weapons: ['ak47'] }, { money: 9000 }], { seed }).map(gunOf), [null, 'awp'], `seed ${seed}: the other one buys it`);
+  }
+  assert.deepEqual([...calls].sort(), ['force', 'save']);
+});
+
+test('the AWP player of a team stays the same bot while it can pay', () => {
+  const brain = createBrain({ map: flatMap({ sites: [{ mins: [-64, 200, 0], maxs: [64, 328, 72] }] }), ports: flatPorts(), seed: 3 });
+  [1, 2, 3].forEach((id) => brain.join(id));
+  let tick = 0;
+  const round = (number, money) => {
+    const buys = {};
+    for (let i = 0; i < 320; i++) {
+      const players = money.map((m, k) => {
+        const p = player(k + 1, 'CT', [300, k * 40, 36], { own: true, weapon: 'usp' });
+        Object.assign(p.own, { money: m, canBuy: true, weapons: { knife: { ...KNIFE }, usp: { clip: 12, reserve: 24 } } });
+        return p;
+      });
+      brain.frame(frameAt(++tick, [...players, player(9, 'T', [-300, 0, 36])], { phase: 'freeze', number }));
+      for (const id of [1, 2, 3]) buys[id] = brain.think(id).buy ?? buys[id];
+    }
+    return [1, 2, 3].filter((id) => buys[id].includes('awp'));
+  };
+  assert.deepEqual(round(1, [7000, 9000, 8000]), [2], 'the richest');
+  assert.deepEqual(round(2, [16000, 6000, 8000]), [2], 'the same bot, not the richest');
+  assert.deepEqual(round(3, [7000, 4500, 8000]), [3], 'it cannot pay: the richest of the others');
+  assert.deepEqual(round(4, [9000, 9000, 6000]), [3], 'the new one stays');
 });
 
 test('a team short of the money after a lost round saves together, or forces a buy together by chance', () => {
