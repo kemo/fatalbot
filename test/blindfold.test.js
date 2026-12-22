@@ -327,3 +327,21 @@ test('G6: a CT does not see the planted bomb through smoke, and hears its beep t
   assert.equal(knows(600, smoke), false, '1200 units, smoke on the line');
   assert.equal(knows(200, smoke), true, '800 units: the beep');
 });
+
+test('G6: an enemy over or under the picture of a player is no target until the view comes to it', () => {
+  // The enemy is 300 units ahead of a bot that is high over the floor. The view holds level, then on the enemy.
+  for (const [rise, sees] of [[0, true], [200, true], [330, false], [564, false], [-330, false]]) {
+    for (let seed = 1; seed <= 4; seed++) {
+      const look = (pitch) => {
+        const brain = openFloor(seed);
+        for (let tick = 1; tick <= 300; tick++) {
+          brain.frame(frameAt(tick, [player(1, 'CT', [0, 0, 636], { own: true, pitch }), player(9, 'T', [300, 0, 636 + rise])]));
+          brain.think(1);
+        }
+        return Boolean(brain.bots.get(1).s.target);
+      };
+      assert.equal(look(0), sees, `seed ${seed}: ${rise} units up, a level view`);
+      assert.equal(look((-Math.atan2(rise, 300) * 180) / Math.PI), true, `seed ${seed}: ${rise} units up, the view on it`);
+    }
+  }
+});

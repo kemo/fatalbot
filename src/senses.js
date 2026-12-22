@@ -3,7 +3,7 @@
 // The rules of sight and hearing are ported from csbih-player (bot.js look and hear, senses.js noiseOf): the view
 // field, the line to the head or the chest, the smoke, the time to notice, the earshot of each sound.
 
-import { RAD, abs, cos, distance, eyeOf, flat, hypot, max, min, sin, toward, turn } from './geometry.js';
+import { RAD, abs, atan2, cos, distance, eyeOf, flat, hypot, max, min, sin, toward, turn } from './geometry.js';
 import { ENGAGE, ENGAGE_DEFAULT, bestGun, isGrenade } from './weapons.js';
 import { placeAt } from './places.js';
 import { nearestNode, nodePoint } from './nav.js';
@@ -30,6 +30,10 @@ export const DEFUSE_HEARD = 2000;
 const DEFUSE_SECONDS = 10;
 // The field of view of each zoom level (csbih-player weapons.js ZOOM).
 const ZOOM = { awp: [40, 10], scout: [40, 15], g3sg1: [40, 15], sg550: [40, 15], aug: [55], sg552: [55] };
+// Half the height of the picture without a scope (degrees): 74 degrees for default_fov 90 at 4:3, and for the wider
+// picture of a 16:9 screen.
+const VIEW_UP = 37;
+const BODY_HALF = 36;
 // A CT this near the middle of a site that hears no beep knows that no bomb lies there.
 const SITE_CHECK = 400;
 
@@ -206,12 +210,16 @@ function noiseOf(c, other) {
   return radius ? { radius, kind: 'step' } : null;
 }
 
-/** Through a scope the picture is smaller. Check its height as well as its width. */
-function inView(c, dir) {
+/**
+ * The picture has a width and a height, and a scope makes both smaller. `half` is half the height of the thing (units):
+ * near the edge of the picture a part of it is enough.
+ */
+function inView(c, dir, half = 0) {
   const yaw = abs(turn(dir.yaw - c.me.yaw));
   if (yaw > c.skill.fov) return false;
+  const pitch = abs(dir.pitch - c.me.pitch);
   const fov = ZOOM[c.me.weapon]?.[c.own.zoom - 1];
-  return !fov || hypot(yaw, dir.pitch - c.me.pitch) <= fov / 2;
+  return fov ? hypot(yaw, pitch) <= fov / 2 : pitch <= VIEW_UP + atan2(half, dir.distance) / RAD;
 }
 
 /**
@@ -330,7 +338,7 @@ export function look(c) {
     // A sound this near draws the eye: in the view field its maker is noticed at once. Out of it the sound turns the
     // view (s.noise, watch.js noiseAim) and gives no target: a player does not see what is behind them.
     const heard = (sound?.kind === 'step' && dir.distance <= min(sound.radius, skill.hearing)) || time - (s.shots?.get(other.id) ?? -Infinity) < SHOT_FRESH;
-    if (!inView(c, dir)) continue;
+    if (!inView(c, dir, BODY_HALF)) continue;
     // Beyond the reach of its gun a player opens no fight, unless that enemy hit it a moment ago.
     const hitBy = own.hurt?.by === other.id && time - own.hurt.at < 3;
     if (dir.distance > reach && !hitBy) continue;
@@ -416,7 +424,8 @@ export function seenDrops(c) {
   const eye = eyeOf(me);
   return frame.drops.filter(({ point, id }) => {
     const dir = toward(eye, point);
-    if (dir.distance > 450 || abs(dir.pitch - me.pitch) > 50 || !inView(c, dir)) {
+    // A glance down at an item near the feet is no turn of the head: 50 degrees in place of the picture's height.
+    if (dir.distance > 450 || abs(dir.pitch - me.pitch) > 50 || !inView(c, dir, Infinity)) {
       if (s.pickup !== id || flat(me.origin, point) > 64) return false;
     }
     return brain.ports.traceLine(eye, point) >= 1 && !smoked(frame.smokes, eye, point);

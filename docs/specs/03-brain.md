@@ -29,8 +29,10 @@ Ported from `bot.js look` and `hear`, with these rules made strict:
   clear line to the head or the chest, no smoke between, within the reach of its gun. A sound near it draws the eye
   to its maker at once inside that field. Out of it the sound turns the view after the bot's reaction, and gives no
   target (2026-12-12; before: 70 degrees, and a shot from behind up to 1400 units was seen in the same look).
+- The picture is 37 degrees high each side of its middle. A part of the body in it is enough (2026-12-22; before: no
+  limit, and a bot saw an enemy right over its head).
 - With zoom, the angle from the centre must also fit in half the field of the current zoom level. This check
-  uses both yaw and pitch for an enemy and for a bomb on the floor.
+  uses both yaw and pitch for an enemy and for a bomb on the floor. Smoke hides that bomb too.
 - Between looks the target moves at its last visible velocity. The kill feed can end the fight.
 - Seen is not noticed: an enemy at the edge of the view or far away takes longer, as in csbih-player.
 - **New:** an enemy that the bot cannot see or hear changes no command. The reference bot draws its gun for an
