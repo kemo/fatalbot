@@ -61,7 +61,7 @@ export function attackRoles(brain, bots) {
 }
 
 /** The length of the way from each place to each other one, as [from][to] (cached for the list of places). */
-function linksOf(brain, places) {
+export function linksOf(brain, places) {
   let links = known.get(places);
   if (links) return links;
   const { nav } = brain;

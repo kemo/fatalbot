@@ -16,7 +16,7 @@ import { duckTap, flinch, idleJump, jumpOut, openAngle, sideStep } from './moves
 import { decide, forgetGoal, tradersOf } from './tactics.js';
 import { buyList } from './buy.js';
 import { flashToAvoid, lineupThrow } from './grenades.js';
-import { giveRoom, initiative } from './roles.js';
+import { giveRoom, initiative, linksOf } from './roles.js';
 import { planRound, updatePlan } from './plan.js';
 import { steerRoute } from './route.js';
 import { siteWays, stagePlaces } from './sites.js';
@@ -217,7 +217,7 @@ export function createBrain({ map, ports, seed = 1, retake = false }) {
   // the places where the attackers wait: on a large level they take a quarter of a second.
   placesOf(nav, map);
   map.bombSites.forEach((_, k) => {
-    stagePlaces(brain, k);
+    linksOf(brain, stagePlaces(brain, k));
     siteWays(brain, k);
   });
   return brain;

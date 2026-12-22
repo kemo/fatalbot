@@ -325,13 +325,17 @@ export function distancesFrom(nav, from) {
 /** The last `most` nodes of the shortest way from node `from` to node `to`, from `to` back, by one search for a start. */
 export function wayBack(nav, from, to, most) {
   const dist = distancesFrom(nav, from);
-  const { offsets, ends } = backOf(nav);
+  const steps = stepsOf(nav);
+  const { offsets, ends, edges } = backOf(nav);
   const out = [];
   let n = to;
   while (out.length < most && n !== from && dist[n] < Infinity) {
-    let best = n;
-    for (let e = offsets[n]; e < offsets[n + 1]; e++) if (dist[ends[e]] < dist[best]) best = ends[e];
-    if (best === n) break;
+    let best = -1;
+    let least = Infinity;
+    for (let e = offsets[n]; e < offsets[n + 1]; e++) {
+      const d = dist[ends[e]] + steps[edges[e]] + KIND_COST[nav.kinds[edges[e]]];
+      if (d < least) [best, least] = [ends[e], d];
+    }
     out.push((n = best));
   }
   return out;
@@ -343,6 +347,9 @@ export function distancesTo(nav, to) {
   const back = backOf(nav);
   return distances(nav, (nav.distsTo ??= new Map()), to, back.offsets, back.ends, (e) => steps[back.edges[e]] + KIND_COST[nav.kinds[back.edges[e]]]);
 }
+
+// So many distance fields of a graph are kept: 75 kB each on a level of 9,400 floors.
+const FIELDS = 32;
 
 function distances(nav, kept, start, offsets, ends, price) {
   let out = kept.get(start);
@@ -364,7 +371,7 @@ function distances(nav, kept, start, offsets, ends, price) {
       }
     }
   }
-  if (kept.size >= 8) kept.clear();
+  if (kept.size >= FIELDS) kept.clear();
   kept.set(start, out);
   return out;
 }

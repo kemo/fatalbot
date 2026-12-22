@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createBrain } from '../src/brain.js';
-import { canReach, distancesFrom, distancesTo, navOf, nearestNode, noWayBack, reaches, waysTo } from '../src/nav.js';
+import { canReach, distancesFrom, distancesTo, navOf, nearestNode, noWayBack, reaches, wayBack, waysTo } from '../src/nav.js';
 import { checkCommand, checkFrame, checkMap } from '../src/contract.js';
 import { turn } from '../src/geometry.js';
 import { WALL_X, flatMap, flatPorts, frameAt, player, run, twoFloors } from './support/flat-host.js';
@@ -758,6 +758,13 @@ test('the bot with the shortest way gets the dropped bomb, not the one on the fl
     // 12 s of T 1 over the bomb are no try to take it.
     assert.deepEqual([1, 2, 3].filter((id) => brain.debug(id).goal === 'fetch'), [2], `tick ${tick}`);
   }
+});
+
+test('wayBack follows the shortest way, with the cost of a jump', () => {
+  // Floor 0 is the start. Floor 3 has a jump from floor 1 and a walk from floor 2.
+  const nav = navOf({ count: 4, xyz: new Float32Array([0, 0, 36, 40, 0, 36, 40, 40, 36, 80, 0, 36]), offsets: new Int32Array([0, 2, 3, 4, 4]), to: new Int32Array([1, 2, 3, 3]), kinds: new Uint8Array([0, 0, 2, 0]) });
+  assert.ok(distancesFrom(nav, 0)[1] < distancesFrom(nav, 0)[2]);
+  assert.deepEqual(wayBack(nav, 0, 3, 10), [2, 0]);
 });
 
 test('distancesTo gives the length of the way from each floor, also where a way goes in one direction', () => {
