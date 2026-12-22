@@ -761,7 +761,8 @@ function deathToAnswer(c, task) {
     if (time - death.time > DEATH_FRESH || flat(me.origin, death.at) > DEATH_REACH) continue;
     s.alertAt = time;
     s.pathAt = -Infinity;
-    if (death.point) s.deaths.push({ death, reactAt: time + skill.reaction * random(0.8, 1.25) });
+    // A grenade or a fall leaves no enemy to look for.
+    if (death.killer !== null) s.deaths.push({ death, reactAt: time + skill.reaction * random(0.8, 1.25) });
   }
   const due = s.deaths.filter((d) => time >= d.reactAt);
   if (!due.length) return null;
@@ -777,10 +778,11 @@ function deathToAnswer(c, task) {
 /**
  * The task that answers the death of a teammate. A hurt bot takes cover from the killer's place. A trader goes for
  * that place when the graph has a way to it. Every other bot turns to it and watches: a CT with a post from its post.
+ * With no call of the killer the team knows only where the teammate died: the bots watch the way to that place.
  */
 function deathTask(c, death) {
   const { me, team, time, random } = c;
-  const point = team.where(death, time);
+  const point = death.point ? team.where(death, time) : death.at;
   if (me.health < HURT) {
     const spot = coverFrom(c, point);
     if (spot) return { kind: 'cover', point: spot, watch: point, until: time + random(3, 8) };

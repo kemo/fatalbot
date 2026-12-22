@@ -71,7 +71,8 @@ Ported from `bot.js look` and `hear`, with these rules made strict:
 - The deaths and the places found empty go to the team at once.
 - The kill feed names the killer. The victim's team keeps the place of death from the radar. For a trade it
   uses a call of the killer less than 1 s old, with the error and age of that call. A death does not refresh
-  the call. Without a recent call, or for a grenade kill, the record has no place for a trade.
+  the call. Without a recent call, or for a grenade kill, the record has no place for a trade. After a kill with a
+  gun the bots then watch the place of death.
 
 ## 3. The hand (`aim.js`, `fight.js`)
 
@@ -312,15 +313,17 @@ New. The reference bots have no team plan.
   They go back when no T was seen at that site for 20 s, or when the team sees an attack at another site
   (`plan.js lean`). The recorded CTs travel after the first death of a round; the bots held their posts
   (docs/measures/2026-11-12-night.md).
-- **New (2026-12-02): the death of a teammate** (`tactics.js deathToAnswer`, `tradersOf`). With a recent call of the
-  killer, each living teammate within 1,200 units answers the death after its reaction time. The
+- **New (2026-12-02): the death of a teammate** (`tactics.js deathToAnswer`, `tradersOf`). Each living teammate
+  within 1,200 units answers the death after its reaction time. With a recent call of the killer, the
   nearest free teammates within reach go for the trade: two Ts within 1,000 units, one CT within 700. Free is: a
   bot of this brain, not the bomb carrier, not under 35 of health, with no enemy in its own sight. They are chosen
   once, at the death. A partner gets 240 units off its distance for this choice, after the test for reach.
   A trader runs for the killer's place, and holds its angle once it has a line to that place.
   Every other teammate within reach turns to where the killer comes into sight and watches for 3 to 6 s: a CT
-  with a post from its post. A bot under 35 of health takes cover from the killer's place. A death that the
-  killer's own death avenged asks for nothing. Until a bot has taken the death in, the call of the killer starts
+  with a post from its post. With no call of the killer nobody trades, and the teammates watch the way to the place
+  of death. A bot under 35 of health takes cover from the killer's place. A death that the
+  killer's own death avenged asks for nothing, and a trade or a watch that runs for it ends. Each death has its own
+  answer: a second death does not erase the first, and a trade goes on over the watch of another death. Until a bot has taken the death in, the call of the killer starts
   no task for it. A bot that plays the route of a recorded player keeps its route.
 - **New (2026-12-02):** the place where a teammate died is dangerous for 10 s (`walk.js dangerOf`, by
   `team.js deathsAt`): each of its floors costs a way 40 units more, so a way round it that is up to 480 units

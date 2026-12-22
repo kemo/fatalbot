@@ -261,6 +261,33 @@ test('a second death does not take away the answer to the first, and a trade goe
   }
 });
 
+test('a teammate dies and nobody called the killer: the teammates near turn to the place of death, and none goes for a trade', () => {
+  for (const seed of [4, 5, 6]) {
+    const play = (weapon) => {
+      const brain = walled(seed, [1, 2, 3, 4, 5]);
+      const goals = { 2: [], 3: [], 4: [], 5: [] };
+      const commands = runAll(brain, [2, 3, 4, 5], 250, (tick) => [
+        player(1, 'T', DIED_AT, { own: true, yaw: 90, alive: tick < 50 }),
+        ...Object.entries(MATES).map(([id, at]) => player(Number(id), 'T', at, { own: true, yaw: 180 })),
+        player(9, 'CT', KILLER),
+      ], (tick) => (tick === 50 ? { events: [{ type: 'kill', killer: 9, victim: 1, weapon }] } : {}), (tick) => {
+        for (const id of [2, 3, 4, 5]) goals[id][tick] = brain.debug(id).goal;
+      });
+      return { brain, goals, commands };
+    };
+    const { brain, goals, commands } = play('m4a1');
+    assert.equal(brain.teams.T.fallen[0].point, null, 'nobody saw the killer');
+    for (const id of [2, 3, 4]) {
+      const from = goals[id].indexOf('ambush');
+      assert.ok(from >= 50 + 22 && from <= 50 + 36, `seed ${seed}: T ${id} watches after its reaction (tick ${from})`);
+      const off = Math.abs(turn(commands[id].at(-1).yaw - yawTo(MATES[id], DIED_AT)));
+      assert.ok(off < 60, `seed ${seed}: the view of T ${id} is at the way to the place of death (${off.toFixed(0)} degrees off)`);
+    }
+    assert.ok(!Object.values(goals).flat().includes('trade') && !goals[5].includes('ambush'), 'no trade, and the T out of reach goes on');
+    assert.ok(!Object.values(play('hegrenade').goals).flat().includes('ambush'), 'a grenade leaves nobody to look for');
+  }
+});
+
 test('a trader with no way to the place where the killer stood watches for it', () => {
   // The wall cuts the graph in two: T 2 is chosen for the trade, and the graph has no way to the killer's side.
   const brain = createBrain({ map: flatMap({ sites: SITES, size: 56, spawns: [-700, 700], wall: 5000 }), ports: flatPorts(), seed: 4 });
