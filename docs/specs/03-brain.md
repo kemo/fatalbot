@@ -214,6 +214,10 @@ round a teammate, the jump of a stuck bot, the island of the graph.
   enemy may be near (`0922a72`); that put the rifle in the hand in a quarter of the runs, under the players
   (docs/measures/2026-12-03-rulings.md). After a shot a sniper steps to a side for the bolt and stands again for
   the next shot. On the route of a recorded player a bot holds what that player held.
+- **The scope at rest (2026-12-22).** A bot that stands at its place with a sniper rifle and a free line of 600 units or
+  more looks through the first level of the scope and holds the view on that line (`brain.js holdsAngle`). It takes the
+  scope off when it moves or hears an enemy. The recorded players have the scope up in 84% to 91% of a stand and in 14% of
+  a run (docs/measures/2026-12-22-awp.md).
 - **New:** the bot counts its own jumps of the round, and the hop comes more often while the count is under the
   profile's `jumpRate` and less often over it.
 - **New:** where a bot comes no nearer to its point for 0.5 s, within 64 units of it, it stands. The point can lie
@@ -462,6 +466,13 @@ them to the brain as `map.plans` (spec 02). With them:
   the steps of 2 s (90% before, the players 33%) and a T in 17% (63%, 16%); after it in 36% and 20% (50% and 29%
   before, the players 18% and 10%). Open: the floors are found inside a tick.
 
+### 6.1c The long post of the AWP player (`sites.js longPosts`, `tactics.js postOf`)
+
+- A CT with a sniper rifle takes a post of its site with a line of 800 to 1,600 units to the way of the attackers: at the
+  start of the round, when it is in time, and at a rotation. A setup of the plan that comes from recorded rounds stays.
+- The recorded CTs kill with the AWP at 1,145 units (the middle), and with a rifle at 625.
+- Site A of de_nuke has two long posts only, and a defender is late at both. There the bot takes the post of the plan.
+
 ### 6.2 The buy of a team (`buy.js`)
 
 - The first bot of a team that buys makes the call of the round from what the bots of the team have, as players
@@ -475,6 +486,10 @@ them to the brain as `map.plans` (spec 02). With them:
   a submachine gun (each with its ammo and a vest), or a vest and a better pistol. A bot with a lesser primary
   changes it for the rifle.
 - In a save a bot spends only when it holds a gun to keep, or has the money of two buys.
+- **One bot of each team buys the AWP in a full buy** (the ruling of the owner of 2026-12-22; `buysAwp`). In a force, in a
+  save, in a pistol round and beside a teammate who has an AWP, no bot buys one. The bot needs the money for the AWP, its
+  ammo and a vest. The same bot stays the AWP player while it can pay (`team.awper`), as the recorded holder has the AWP
+  again in 91% of the next full rounds. Else the bot with the most money takes over.
 - A bot buys a grenade only of a kind that its side has a lineup for on the map (section 7): it throws no other.
 - Measured (docs/measures/2026-11-11-economy.md): the buys of a team by the result of the round before lie 11
   points from the recorded teams' (28 points before, for the CTs). Not built: the hand-over of a gun to a
@@ -518,6 +533,6 @@ For a replay: a bot that plays on for a recorded player can get that player's ro
 ## 8. What the brain does not do yet
 
 - It does not shoot a vent or a window open on its way.
-- It buys no AWP, drops no gun for a teammate and throws no grenade in a default match (audit of 2026-12-22, E2, E3).
+- It drops no gun for a teammate and throws no grenade in a default match (audit of 2026-12-22, E2, E3).
 - The Ts choose their site at the start and do not change it for what they learn (T16).
 - Maps with no bomb: the bots hold and look about.
