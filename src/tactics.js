@@ -30,8 +30,9 @@ const GUARD_VIEWS = 300;
 // What a clear line to the watched place is worth in the choice of the floor (cover is 0 to 2).
 const GUARD_SEES = 1;
 // The defuse's seconds with a margin to walk in and start; the way is longer than the straight line by this much.
-const DEFUSE_KIT = 5.5;
-const DEFUSE_BARE = 10.5;
+const DEFUSE_MARGIN = 0.5;
+const DEFUSE_KIT = 5 + DEFUSE_MARGIN;
+const DEFUSE_BARE = 10 + DEFUSE_MARGIN;
 // The defuse alone (s).
 const DEFUSE_TIME = { kit: 5, bare: 10 };
 const DEFUSER_GAIN = 1;
@@ -566,6 +567,12 @@ function objective(c) {
   return { kind: 'hold', point: null };
 }
 
+/** The seconds that a run to the bomb has to spare. A run that comes too late for the defuse in any case has no hurry. */
+const spareOf = (seconds) => (seconds > -DEFUSE_MARGIN ? seconds : Infinity);
+
+/** The seconds that a run out of the blast has to spare. */
+const fleeSpare = (o, bomb, left) => left - (Math.max(0, FLEE_DISTANCE - flat(o, bomb)) * PATH_STRETCH) / RUN_SPEED;
+
 /** A CT after the plant: to the bomb and defuse it, guard the defuser, look for the bomb, or run when it is too late. */
 function retake(c, bomb) {
   const { me, own, s, time, brain } = c;
@@ -584,7 +591,7 @@ function retake(c, bomb) {
     const pick = bomb.site === null ? nearestSite(brain, o, open) : open(bomb.site) ? bomb.site : -1;
     // To a floor inside the site: its middle can lie in a crate.
     const at = pick >= 0 ? siteSpot(c, pick) ?? siteMid(brain.map.bombSites[pick]) : null;
-    return at ? { kind: 'goto', task: 'search', point: at } : { kind: 'hold', point: null };
+    return at ? { kind: 'goto', task: 'search', point: at, spare: spareOf(left - useTime - (flat(o, at) * PATH_STRETCH) / RUN_SPEED) } : { kind: 'hold', point: null };
   }
   const toBomb = flat(o, bomb.point);
   const mine = bomb.defuser === me.id;
@@ -593,7 +600,7 @@ function retake(c, bomb) {
   // A guard stays while the defuse beside it can end in time: that defuse counts, not its own.
   const ends = defuseEnd(c, bomb);
   const guards = ends !== null && !mine && toBomb < GUARD * 2;
-  if (!mine && !(guards && ends <= bomb.explodeAt) && left < need && !brain.retake) return { kind: 'goto', task: 'escape', point: fleeSpot(c, bomb) };
+  if (!mine && !(guards && ends <= bomb.explodeAt) && left < need && !brain.retake) return { kind: 'goto', task: 'escape', point: fleeSpot(c, bomb), spare: fleeSpare(o, bomb.point, left) };
   // One CT gets the defuse. The others near the bomb guard its way, but with no T left all of them run for it.
   const waits = bomb.defuser === null && !alone && toBomb < GUARD * 2 && ![null, me.id].includes(defuserOf(c, bomb.point, left));
   if (guards || waits) {
@@ -607,7 +614,7 @@ function retake(c, bomb) {
   const seconds = own.kit ? DEFUSE_TIME.kit : DEFUSE_TIME.bare;
   const last = near && left < seconds + DEFUSE_FIGHT && (mine ? ends <= bomb.explodeAt : left > seconds + Math.max(0, DEFUSE_START - (time - (s.useAt ?? time))));
   s.useAt = last && !mine ? s.useAt ?? time : null;
-  return { kind: 'defuse', point: near ? null : over(bomb.point), near, last, ends: mine ? ends : Infinity, look: near ? toward(eyeOf(me), bomb.point) : null };
+  return { kind: 'defuse', point: near ? null : over(bomb.point), near, last, spare: spareOf(left - need), ends: mine ? ends : Infinity, look: near ? toward(eyeOf(me), bomb.point) : null };
 }
 
 /**
@@ -666,7 +673,7 @@ function saves(c) {
 function saveGoal(c, bomb) {
   const { me, s, brain } = c;
   const from = bomb.point ?? (bomb.site !== null ? siteMid(brain.map.bombSites[bomb.site]) : null);
-  if (from && flat(me.origin, from) < FLEE_DISTANCE) return { kind: 'goto', task: 'save', point: fleeSpot(c, { point: from }) };
+  if (from && flat(me.origin, from) < FLEE_DISTANCE) return { kind: 'goto', task: 'save', point: fleeSpot(c, { point: from }), spare: fleeSpare(me.origin, from, (bomb.explodeAt ?? Infinity) - c.time) };
   s.saveAt ??= { at: [...me.origin], spots: spotsAbout(brain, me.origin) };
   return steppingHold(c, 'save', s.saveAt.at, s.saveAt.spots, from ? toward(eyeOf(me), eyeAt(from)) : null);
 }
@@ -699,9 +706,9 @@ function afterPlant(c, bomb) {
   const left = (bomb.explodeAt ?? Infinity) - time;
   const toBomb = flat(o, bomb.point);
   // Check a defuse that this bot heard, even if the CT could have stopped it. The Ts further away hold their posts.
-  if (bomb.defuseHeard && stopsDefuse(c, bomb.point)) return { kind: 'goto', task: 'stop-defuse', point: over(bomb.point) };
+  if (bomb.defuseHeard && stopsDefuse(c, bomb.point)) return { kind: 'goto', task: 'stop-defuse', point: over(bomb.point), spare: 0 };
   // Once on the run from this bomb, a T stays on it: out of the range it took a post again and walked back in.
-  if (left < T_LEAVES && (toBomb < T_LEAVES_RANGE || s.flee?.key === pointKey(bomb.point))) return { kind: 'goto', task: 'escape', point: fleeSpot(c, bomb) };
+  if (left < T_LEAVES && (toBomb < T_LEAVES_RANGE || s.flee?.key === pointKey(bomb.point))) return { kind: 'goto', task: 'escape', point: fleeSpot(c, bomb), spare: fleeSpare(o, bomb.point, left) };
   // No CT is left to defuse it: the round is the Ts'.
   if (c.team.enemiesLived && !c.enemyCount) return freeGoal(c);
   const post = postPlant(c, bomb);

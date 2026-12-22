@@ -1240,3 +1240,31 @@ test('a shot further away does not make a site quiet: the plant waits for the en
     assert.ok(!out.slice(100, 200).some(Boolean), `seed ${seed}: it plants at tick ${out.findIndex((x, i) => i >= 100 && x)}`);
   }
 });
+
+test('a CT on its way to the bomb fires at an enemy far away while the clock has time for it', () => {
+  // The CT stands 1,500 units from the bomb and the T 1,900 units from the CT, as in a round of retakes.
+  const fires = (seed, left) => {
+    const brain = createBrain({ map: flatMap({ size: 90, sites: [{ mins: [-100, -100, 0], maxs: [100, 100, 72] }], spawns: [1500, -1500] }), ports: open(), seed, retake: true });
+    brain.join(1);
+    let yaw = 0;
+    let shots = 0;
+    const goals = new Set();
+    for (let tick = 1; tick <= 250; tick++) {
+      const bomb = { state: 'planted', origin: [0, 0, 0], explodeAt: left, defuser: null };
+      const me = player(1, 'CT', [-1500, 0, 36], { own: true, yaw });
+      me.own.kit = true;
+      brain.frame(frameAt(tick, [me, player(9, 'T', [400, 0, 36])], { bomb, events: tick === 1 ? [{ type: 'planted', at: bomb.origin }] : [] }));
+      const cmd = brain.think(1);
+      yaw = cmd.yaw;
+      goals.add(brain.debug(1).goal);
+      if (cmd.attack) shots++;
+    }
+    assert.deepEqual([...goals], ['search'], `seed ${seed}`);
+    return shots > 0;
+  };
+  for (let seed = 1; seed <= 8; seed++) {
+    assert.ok(fires(seed, 40), `seed ${seed}: 40 s left, a fight`);
+    assert.ok(!fires(seed, 15.9), `seed ${seed}: no second to lose, no fight`);
+    assert.ok(fires(seed, 11), `seed ${seed}: too late for the defuse in any case, a fight`);
+  }
+});

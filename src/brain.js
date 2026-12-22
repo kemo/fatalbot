@@ -92,8 +92,9 @@ const ALERT_SECONDS = 8;
 // The tasks that the round waits for, and the seconds of the round clock under which every run is one.
 const HURRY = new Set(['fetch', 'search', 'escape', 'stop-defuse', 'guard', 'lineup', 'pickup', 'loot']);
 const HURRY_CLOCK = 30;
-// The runs that an enemy far away (senses.js FAR_FIGHT) does not stop.
-const URGENT = new Set(['escape', 'save', 'defuse', 'search', 'fetch', 'stop-defuse']);
+// An enemy far away (senses.js FAR_FIGHT) does not stop a run with less time to spare (`goal.spare`, s) than a fight takes:
+// 9 of 10 fights of recorded players past that distance end within 3.4 s (docs/measures/2026-12-22-audit.md).
+const FAR_FIGHT_SECONDS = 3.4;
 // The tasks that go for the place of an enemy.
 const ANGLED = new Set(['hunt', 'trade']);
 // A bot buys this long after the round's start, as a hand goes through the menu.
@@ -272,7 +273,7 @@ function command(c) {
   const goal = decide(c);
   s.lastGoal = goal.task ?? goal.kind;
   s.lastPoint = goal.point ?? null;
-  s.urgent = Boolean(goal.point) && goal.kind !== 'hold' && (URGENT.has(s.lastGoal) || (s.lastGoal === 'carry' && frame.round.timeLeft < HURRY_CLOCK)) && !atPoint(me.origin, goal.point);
+  s.urgent = Boolean(goal.point) && goal.kind !== 'hold' && (goal.spare < FAR_FIGHT_SECONDS || ((s.lastGoal === 'carry' || s.lastGoal === 'fetch') && frame.round.timeLeft < HURRY_CLOCK)) && !atPoint(me.origin, goal.point);
   // Where the bot goes when no grenade asks for a step aside (grenades.js lineupGoal).
   if (goal.task !== 'lineup' && goal.point) s.goingTo = goal.point;
   const rush = me.team === 'CT' && c.team.enemiesLived && !c.enemyCount && (goal.kind === 'defuse' || goal.task === 'search');
