@@ -19,6 +19,9 @@ const fresh = (ids) => {
   return brain;
 };
 
+// A place over the picture of every player on the floor: an enemy that nobody sees.
+const ABOVE = [0, 0, 6000];
+
 test('a site has a way in from the attackers and posts that watch it', () => {
   const brain = fresh([]);
   const info = siteInfo(brain, 0);
@@ -578,7 +581,7 @@ test('a moment of sight does not end a defuse: the key stays down through the re
       me.own.kit = kit;
       const bomb = { state: 'planted', origin: [460, 400, 0], explodeAt: 35, defuser: since === null ? null : 1 };
       const seen = tick >= from && tick < from + ticks;
-      brain.frame(frameAt(tick, [me, player(9, 'T', seen ? [390, 400, 36] : [-3000, -3000, 36])], { bomb, events: tick === 1 ? [{ type: 'planted', at: bomb.origin }] : [] }));
+      brain.frame(frameAt(tick, [me, player(9, 'T', seen ? [390, 400, 36] : ABOVE)], { bomb, events: tick === 1 ? [{ type: 'planted', at: bomb.origin }] : [] }));
       const cmd = brain.think(1);
       use[tick] = cmd.use;
       const { s } = brain.bots.get(1);
@@ -682,7 +685,7 @@ test('a rotation that starts on old calls ends 20 s after those calls', () => {
   for (let tick = 1; tick <= 2600; tick++) {
     const cts = [1, 2, 3].map((id) => player(id, 'CT', at[id], { own: true, yaw: 180 }));
     // Of four Ts two die at second 5: then the two calls of the first second are enough.
-    brain.frame(frameAt(tick, [...cts, ...[6, 7, 8, 9].map((id) => player(id, 'T', [-1400, id * 40, 36], { alive: id > 7 || tick < 500 }))]));
+    brain.frame(frameAt(tick, [...cts, ...[6, 7, 8, 9].map((id) => player(id, 'T', ABOVE, { alive: id > 7 || tick < 500 }))]));
     const mid = siteInfo(brain, 0).mid;
     if (tick === 100) for (const id of [8, 9]) brain.teams.CT.call(id, [mid[0] - 200, mid[1] + id * 10, 36], 0, 1);
     for (const id of [1, 2, 3]) brain.think(id);
@@ -789,7 +792,7 @@ test('the defuse goes to a CT that can start it: not to one in a fight, and not 
       const cts = [player(1, 'CT', [500, 340, 36], { own: true }), player(2, 'CT', [500, -300, 36], { own: true, yaw: 180 })];
       cts[1].own.kit = true;
       const bomb = { state: 'planted', origin: [500, 400, 0], explodeAt: left, defuser: null };
-      const ts = [player(9, 'T', fights ? [200, -300, 36] : [-1200, -1200, 36])];
+      const ts = [player(9, 'T', fights ? [200, -300, 36] : ABOVE)];
       brain.frame(frameAt(tick, [...cts, ...ts], { bomb, events: tick === 1 ? [{ type: 'planted', at: bomb.origin }] : [] }));
       for (const id of [1, 2]) brain.think(id);
       goals[tick] = brain.debug(1).goal;

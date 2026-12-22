@@ -145,7 +145,7 @@ function hands(brain, at, ticks, frame = () => ({}), weapon = 'ak47', guns = nul
   const out = [];
   let yaw = 0;
   for (let tick = 1; tick <= ticks; tick++) {
-    const { enemy = player(2, 'CT', [1100, 900, 36]), events = [] } = frame(tick);
+    const { enemy = player(2, 'CT', [1100, 900, 6000]), events = [] } = frame(tick);
     const me = player(1, 'T', at, { own: true, yaw, weapon });
     if (guns) me.own.weapons = { knife: { clip: 0, reserve: 0 }, ...structuredClone(guns) };
     me.own.weapons.c4 = { clip: 0, reserve: 0 };
@@ -164,8 +164,8 @@ test('on a long calm run a bot takes the knife as its profile has it, and a shot
     assert.equal(calm[10], 'knife', `seed ${seed}: the knife is out on the run`);
     assert.ok(calm.slice(10).every((w) => w === 'knife'), `seed ${seed}: the knife stays out`);
     assert.ok(hands(brainOf(seed, { knifeRun: 0 }, LONG), [-1100, 0, 36], 300).every((w) => w === 'ak47'), `seed ${seed}: a player of no knife runs with the gun`);
-    // A fight 1800 units away: the bot hears the shots, and they are somebody else's.
-    const far = hands(brainOf(seed, {}, LONG), [-1100, 0, 36], 300, (tick) => ({ enemy: player(2, 'CT', [700, 0, 36]), events: tick >= 100 && tick % 10 === 0 ? [{ type: 'shot', player: 2 }] : [] }));
+    // A fight 1900 units away, on a floor over the picture: the bot hears the shots, and they are somebody else's.
+    const far = hands(brainOf(seed, {}, LONG), [-1100, 0, 36], 300, (tick) => ({ enemy: player(2, 'CT', [400, 0, 1250]), events: tick >= 100 && tick % 10 === 0 ? [{ type: 'shot', player: 2 }] : [] }));
     assert.ok(far.slice(10).every((w) => w === 'knife'), `seed ${seed}: the knife stays out under shots far away`);
   }
 });

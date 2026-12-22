@@ -33,15 +33,11 @@ export const isGrenade = (name) => kindOf(name) === 'grenade';
 export const isGun = (name) => isPrimary(name) || isPistol(name);
 
 /**
- * The furthest a player of the time opened a fight with each gun: the distance within which 97 of 100 kills of that
- * gun fell, over 220 demos of csbih-player (2026-11-07). The rarer guns take the figure of their kind.
+ * The furthest that a bot opens a fight with a weapon that does no harm far away (units). With each other gun it answers
+ * an enemy at any distance: recorded players with a rifle fire at 79% of the enemies that they see for a second at 1600
+ * to 1900 units (docs/measures/2026-12-22-audit.md).
  */
-export const ENGAGE = {
-  ak47: 1630, m4a1: 1550, famas: 1590, galil: 1490, aug: 1600, sg552: 1600, awp: 2650, scout: 2400, g3sg1: 2400,
-  sg550: 2400, m249: 1500, usp: 1390, glock18: 1190, deagle: 1240, p228: 1200, fiveseven: 1200, elite: 1200,
-  mp5: 1480, ump45: 1300, p90: 1300, mac10: 1100, tmp: 1100, m3: 700, xm1014: 700, knife: 1190,
-};
-export const ENGAGE_DEFAULT = 1500;
+export const ENGAGE = { m3: 700, xm1014: 700, knife: 1190 };
 
 /** The speed over which a sniper rifle spreads wide (the game's weapon code): a sniper waits under it to fire. */
 export const SNIPER_STILL = { awp: 10, scout: 170, g3sg1: 1, sg550: 1 };

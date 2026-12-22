@@ -453,3 +453,29 @@ test('two enemies that run side by side make one alarm: the bot answers after on
     assert.ok(drawn !== null && drawn - heardAt <= 45, `seed ${seed}: heard at ${heardAt}, the gun at ${drawn}`);
   }
 });
+
+test('a bot answers an enemy far away in its picture; with a shotgun it calls the enemy and opens no fight', () => {
+  for (const [weapon, fires] of [['m4a1', true], ['usp', true], ['m3', false]]) {
+    for (let seed = 1; seed <= 4; seed++) {
+      const brain = openFloor(seed);
+      let shots = 0;
+      let targets = 0;
+      let view = { yaw: 0, pitch: 0 };
+      for (let tick = 1; tick <= 250; tick++) {
+        const me = player(1, 'CT', [0, 0, 36], { own: true, weapon, ...view });
+        me.own.weapons = { knife: { clip: 0, reserve: 0 }, [weapon]: { clip: 8, reserve: 30 } };
+        brain.frame(frameAt(tick, [me, player(9, 'T', [2100, 0, 36])]));
+        const cmd = brain.think(1);
+        // The view holds still until the bot has its target.
+        if (brain.bots.get(1).s.target) {
+          view = { yaw: cmd.yaw, pitch: cmd.pitch };
+          targets++;
+        }
+        if (cmd.attack) shots++;
+      }
+      assert.ok(brain.teams.CT.enemies.has(9), `${weapon}, seed ${seed}: the team has a call`);
+      assert.equal(targets > 100, fires, `${weapon}, seed ${seed}: ${targets} ticks with a target`);
+      assert.equal(shots > 0, fires, `${weapon}, seed ${seed}: ${shots} shots`);
+    }
+  }
+});

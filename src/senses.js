@@ -4,7 +4,7 @@
 // field, the line to the head or the chest, the smoke, the time to notice, the earshot of each sound.
 
 import { RAD, abs, atan2, cos, distance, eyeOf, flat, hypot, max, min, sin, toward, turn, yawTo } from './geometry.js';
-import { ENGAGE, ENGAGE_DEFAULT, bestGun, isGrenade } from './weapons.js';
+import { ENGAGE, bestGun, isGrenade } from './weapons.js';
 import { placeAt } from './places.js';
 import { distancesTo, nearestNode, nodePoint } from './nav.js';
 import { nearestSite, touches } from './sites.js';
@@ -332,7 +332,7 @@ export function look(c) {
   const blind = own.blindUntil > time;
   const eye = eyeOf(me);
   const clear = (a, b) => ports.traceLine(a, b) >= 1;
-  const reach = ENGAGE[bestGun(own)] ?? ENGAGE_DEFAULT;
+  const reach = ENGAGE[bestGun(own)] ?? Infinity;
   const exposed = (s.exposed ??= new Map());
   const visible = (s.visible ??= new Set());
   visible.clear();
@@ -353,9 +353,7 @@ export function look(c) {
     const half = other.ducked ? DUCKED_HALF : BODY_HALF;
     const at = (z) => toward(eye, [other.origin[0], other.origin[1], other.origin[2] + z]).pitch;
     if (!inView(c, dir, at(half), at(-half))) continue;
-    // Beyond the reach of its gun a player opens no fight, unless that enemy hit it a moment ago.
     const hitBy = own.hurt?.by === other.id && time - own.hurt.at < 3;
-    if (dir.distance > reach && !hitBy) continue;
     if (!clear(eye, eyeOf(other)) && !clear(eye, chest)) continue;
     if (smoked(frame.smokes, eye, chest)) continue;
     visible.add(other.id);
@@ -373,6 +371,8 @@ export function look(c) {
     // The team gets a call, at most each CALL_EVERY seconds: the exact place stays with this bot (`s.target`).
     if (!team.calledLately(other.id, time)) callOut(brain, team, other, me.origin, time);
     (s.firstSeen ??= new Map()).has(other.id) || s.firstSeen.set(other.id, time);
+    // Beyond the reach of its weapon a bot calls the enemy and opens no fight, unless that enemy hit it a moment ago.
+    if (dir.distance > reach && !hitBy) continue;
     if (dir.distance < bestD) [best, bestD] = [other, dir.distance];
   }
   for (const id of exposed.keys()) if (!visible.has(id)) exposed.delete(id);
