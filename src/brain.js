@@ -88,7 +88,7 @@ const RUN_BEFORE = 15;
 // On the route of a player a bot holds the knife as that player did, but not this soon after a sign of an enemy near.
 const ALERT_SECONDS = 8;
 // The tasks that the round waits for, and the seconds of the round clock under which every run is one.
-const HURRY = new Set(['fetch', 'search', 'escape', 'stop-defuse', 'guard', 'lineup', 'pickup']);
+const HURRY = new Set(['fetch', 'search', 'escape', 'stop-defuse', 'guard', 'lineup', 'pickup', 'loot']);
 const HURRY_CLOCK = 30;
 // A bot buys this long after the round's start, as a hand goes through the menu.
 const BUY_AFTER = [0.4, 2.5];

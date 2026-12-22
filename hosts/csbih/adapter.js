@@ -160,7 +160,7 @@ export function csbihHost(core, world, level, { seed = 1, lineups = [], plans = 
       if (b?.state === 'defused') defusedAt ??= time;
       else defusedAt = null;
       const restartAt = defusedAt === null ? null : host.restartAt?.() ?? defusedAt + 5;
-      const drops = restartAt === null ? [] : (world.items ?? [])
+      const drops = (world.items ?? [])
         .filter((i) => i.gun && !i.taken && time >= (i.landAt ?? 0))
         .map((i) => ({ id: i.id, name: i.key, point: i.pos }));
       const smokes = [];

@@ -31,6 +31,12 @@ const DEFUSE_BARE = 10.5;
 // The defuse alone (s).
 const DEFUSE_TIME = { kit: 5, bare: 10 };
 const DEFUSER_GAIN = 1;
+// A gun on the floor: seen within this range (units), this long after the last enemy in sight, for at most this long,
+// and with this much of the bomb's time left (s).
+const LOOT_RANGE = 500;
+const LOOT_CALM = 0.7;
+const LOOT_SECONDS = 6;
+const LOOT_LEFT = 20;
 // So many Ts go to the bomb on the sound of a defuse.
 const STOPPERS = 2;
 const PATH_STRETCH = 1.3;
@@ -224,6 +230,39 @@ function upgrade(c) {
   return { kind: 'goto', task: 'pickup', point: near ? null : best.at, swap: best.swap, near };
 }
 
+/**
+ * A primary on the floor for a bot that has none: the nearest one that it sees, one bot for each gun. Recorded players
+ * with only a pistol take one in 14% of their lives. The bot goes to the place that it saw, also when the gun is gone.
+ */
+function loot(c, bomb) {
+  const { me, s, own, time, frame, brain, team } = c;
+  const claims = team.pickups;
+  const left = bomb?.state === 'planted' ? (bomb.explodeAt ?? Infinity) - time : Infinity;
+  const busy = s.target || time - s.seenAt < LOOT_CALM || left < LOOT_LEFT || bomb?.defuseHeard || bomb?.defuser === me.id;
+  if (s.loot && (flat(s.loot.at, me.origin) < 24 || time >= s.loot.until)) {
+    (s.looted ??= new Set()).add(s.loot.id);
+    s.loot = null;
+  }
+  if (busy || frame.round.knives || Object.keys(own.weapons).some(isPrimary)) s.loot = null;
+  else if (!s.loot) {
+    let best = LOOT_RANGE;
+    for (const { id, name, point } of seenDrops(c, LOOT_RANGE)) {
+      const at = over(point);
+      const d = distance(me.origin, at);
+      if (!isPrimary(name) || d >= best || s.looted?.has(id) || [...claims].some(([by, what]) => by !== me.id && what === id)) continue;
+      if (!reaches(brain.nav, me.origin, at)) continue;
+      best = d;
+      s.loot = { id, at, until: time + LOOT_SECONDS };
+    }
+  }
+  if (!s.loot) {
+    claims.delete(me.id);
+    return null;
+  }
+  claims.set(me.id, s.loot.id);
+  return { kind: 'goto', task: 'loot', point: s.loot.at };
+}
+
 /** True when the round is decided for the bot's team and the bomb asks for nothing: no enemy is left alive, or the clock ran out. */
 function roundDone(c, bomb) {
   if (bomb?.state === 'planted') return false;
@@ -247,6 +286,8 @@ function chooseGoal(c) {
   // A bot that plays on for a recorded player keeps that player's route while its own round is the recording's
   // (route.js). The bomb comes first, as for every bot.
   const route = routeGoal(c, bomb);
+  const gun = route ? null : loot(c, bomb);
+  if (gun) return gun;
   if (bomb?.state === 'planted') return route ?? (me.team === 'CT' ? retake(c, bomb) : afterPlant(c, bomb));
   // The Ts' plan may hold them at their places until its second: the carrier waits with the team.
   const stage = me.team === 'T' && !route ? stageGoal(c) : null;

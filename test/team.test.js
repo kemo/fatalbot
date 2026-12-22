@@ -642,6 +642,28 @@ test('after a plant one T keeps a line to the bomb, and the others watch the way
   assert.ok(hidden > 0, 'a T holds a way in from a place with no line to the bomb');
 });
 
+test('a bot with only a pistol takes a rifle that it sees on the floor, one bot for each gun', () => {
+  const play = ({ guns = {}, yaw = 0, ticks = 60, enemy = [-1400, -1400, 36], drops = [{ id: 7, name: 'ak47', point: [300, 0, 0] }], gone = Infinity }) => {
+    const brain = fresh([1, 2]);
+    const pistol = { knife: { clip: 0, reserve: 0 }, usp: { clip: 12, reserve: 24 } };
+    const at = { 1: [0, 0, 36], 2: [0, 150, 36] };
+    for (let tick = 1; tick <= ticks; tick++) {
+      const cts = [1, 2].map((id) => player(id, 'CT', at[id], { own: true, yaw, weapon: 'usp' }));
+      cts.forEach((p) => (p.own.weapons = guns[p.id] ?? pistol));
+      brain.frame({ ...frameAt(tick, [...cts, player(9, 'T', enemy)]), drops: tick < gone ? drops : [] });
+      for (const id of [1, 2]) brain.think(id);
+    }
+    return [1, 2].map((id) => brain.debug(id).goal === 'loot');
+  };
+  const rifle = { knife: { clip: 0, reserve: 0 }, m4a1: { clip: 30, reserve: 90 } };
+  assert.deepEqual(play({}), [true, false], 'the first one claims it');
+  assert.deepEqual(play({ guns: { 1: rifle } }), [false, true], 'a rifle in the hand: the other one takes it');
+  assert.deepEqual(play({ yaw: 180 }), [false, false], 'behind the back nobody knows it');
+  assert.deepEqual(play({ drops: [{ id: 7, name: 'glock18', point: [300, 0, 0] }] }), [false, false], 'a pistol is no gain');
+  assert.deepEqual(play({ enemy: [500, 0, 36] }), [false, false], 'an enemy in sight comes first');
+  assert.deepEqual(play({ gone: 40 }), [true, false], 'it does not know that the gun is gone');
+});
+
 test('the sound of a defuse sends the two nearest Ts to the bomb, and the others hold their posts', () => {
   const brain = createBrain({ map: flatMap({ sites: [{ mins: [-80, -80, 0], maxs: [80, 80, 72] }], size: 48, spawns: [-700, 700] }), ports: open() });
   const at = { 1: [420, 0, 36], 2: [0, 300, 36], 3: [-200, 0, 36], 4: [0, -520, 36] };
