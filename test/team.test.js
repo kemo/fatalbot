@@ -93,6 +93,29 @@ test('the CTs rotate to the site where the team sees the attack', () => {
   assert.ok(flat(d.point, siteInfo(brain, 1).mid) > 400, 'away from its own site');
 });
 
+test('a rotation of the whole team ends: the CTs go to the other site when the attack shows there, and home when all is quiet', () => {
+  const brain = fresh([1, 2, 3]);
+  const at = { 1: [500, 400, 36], 2: [500, -400, 36], 3: [560, 330, 36] };
+  const plan = () => brain.teams.CT.plan;
+  const go = (from, to, ts) => {
+    for (let tick = from; tick <= to; tick++) {
+      brain.frame(frameAt(tick, [...[1, 2, 3].map((id) => player(id, 'CT', at[id], { own: true, yaw: 180 })), ...ts.map((p, i) => player(7 + i, 'T', p))]));
+      for (const id of [1, 2, 3]) brain.think(id);
+    }
+  };
+  const before = (k, i) => [siteInfo(brain, k).mid[0] - 300, siteInfo(brain, k).mid[1] + i * 60, 36];
+  go(1, 300, [before(0, 0), before(0, 1), [1400, 0, 36]]);
+  assert.equal(plan().rotate?.site, 0, 'the attack at site 0');
+  go(301, 1300, [before(1, 0), before(1, 1), before(1, 2)]);
+  assert.equal(plan().rotate?.site, 1, 'it was a fake: the attack is at site 1');
+  go(1301, 1300 + 3000, [[1400, 0, 36], [1400, 60, 36], [1400, 120, 36]]);
+  assert.equal(plan().rotate, null, 'nobody at site 1 for 20 s');
+  for (const id of [1, 2, 3]) {
+    assert.equal(brain.debug(id).goal, 'site');
+    assert.ok(flat(brain.debug(id).point, siteInfo(brain, plan().posts.get(id).site).mid) <= 800, `CT ${id} is at its own site`);
+  }
+});
+
 test('one T seen at a site brings a defender of the other site over, one stays, and it goes back when the site is quiet', () => {
   const brain = fresh([1, 2, 3]);
   const at = { 1: [500, 400, 36], 2: [500, -400, 36], 3: [560, 330, 36] };

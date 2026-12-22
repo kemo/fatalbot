@@ -22,7 +22,8 @@ const SITE_NEAR = 1300;
 const ROTATE_SHARE = 0.6;
 const ROTATE_MIN = 2;
 // A part of an attack: from LEAN_MIN Ts seen at a site, the defenders of the other sites come over, the nearest
-// first and one a second, and one of them stays. They go back LEAN_SECONDS after the last T was seen there.
+// first and one a second, and one of them stays. They go back LEAN_SECONDS after the last T was seen there, and so
+// does the whole team after a rotation.
 const LEAN_MIN = 1;
 const LEAN_SECONDS = 20;
 // A plan is drawn by its share of the rounds times this much plus its share of wins.
@@ -239,7 +240,7 @@ export function updatePlan(brain, time) {
   followCarrier(brain);
   const team = brain.teams.CT;
   const plan = team.plan;
-  if (!plan?.posts || plan.rotate || team.bomb?.state === 'planted') return;
+  if (!plan?.posts || team.bomb?.state === 'planted') return;
   const sites = brain.map.bombSites;
   const counts = sites.map(() => 0);
   for (const sight of team.enemies.values()) {
@@ -249,8 +250,12 @@ export function updatePlan(brain, time) {
     if (best >= 0) counts[best]++;
   }
   const need = Math.max(ROTATE_MIN, Math.ceil(brain.census.T.alive * ROTATE_SHARE));
+  // The rotation ends when its site is quiet, or when the attack shows at another site.
+  const to = plan.rotate;
+  if (to && counts[to.site]) to.seen = time;
+  else if (to && time - to.seen > LEAN_SECONDS) plan.rotate = null;
   counts.forEach((n, k) => {
-    if (!plan.rotate && n >= need) plan.rotate = { site: k, at: time };
+    if (n >= need && (!plan.rotate || (k !== plan.rotate.site && n > counts[plan.rotate.site]))) plan.rotate = { site: k, at: time, seen: time };
   });
   if (!plan.rotate) lean(brain, plan, counts, time);
 }

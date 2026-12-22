@@ -306,7 +306,8 @@ New. The reference bots have no team plan.
   forward posts of other sites away and gives the Ts more rounds (docs/measures/2026-11-11-night.md, section 4).
 - A CT with a post holds it on a contact, and watches where the enemy comes into sight. The one CT that trades
   the death of a teammate leaves its post for the time of the trade.
-- The CTs rotate to a site when the team saw 60% of the living Ts near it within 6 s.
+- The CTs rotate to a site when the team saw 60% of the living Ts near it within 6 s. They go to another site when
+  the team sees more of the attack there, and home when it saw no T at the site for 20 s.
 - Before that, a part of the team goes: the first T that the team sees at a site
   brings the defenders of the other site over, the nearest first and one a second, and one of them stays.
   A rotator can take the place of an anchor if its way is less than 240 units longer.
