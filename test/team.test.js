@@ -1001,6 +1001,65 @@ test('a sight stops a plant after the reaction, and no sight stops a plant or a 
   }
 });
 
+test('a plant with a teammate stops after the reaction, and a plant that the clock ends first starts no plant in a fight', () => {
+  const site = [{ mins: [-80, -80, 0], maxs: [80, 80, 72] }];
+  const play = (seed, { mate = false, clock = 60, from = 60, hand = 'c4' }) => {
+    const brain = createBrain({ map: flatMap({ sites: site, size: 56, spawns: [-800, 600] }), ports: open(), seed });
+    brain.join(1);
+    if (mate) brain.join(2);
+    const out = [];
+    let reacts = null;
+    let weapon = hand;
+    for (let tick = 1; tick <= 200; tick++) {
+      const me = player(1, 'T', [0, 0, 36], { own: true, yaw: 0, weapon });
+      me.own.weapons.c4 = { clip: 0, reserve: 0 };
+      const list = [me, player(9, 'CT', tick < from ? ABOVE : [600, 0, 36])];
+      if (mate) list.push(player(2, 'T', [-700, -700, 36], { own: true, yaw: 180 }));
+      const frame = frameAt(tick, list, { bomb: { state: 'carried', carrier: 1 } });
+      frame.round.timeLeft = clock - tick / 100;
+      brain.frame(frame);
+      const cmd = brain.think(1);
+      if (mate) brain.think(2);
+      weapon = cmd.weapon ?? weapon;
+      const { s } = brain.bots.get(1);
+      if (s.target) reacts ??= Math.ceil(s.reactAt * 100);
+      out[tick] = { arms: Boolean(cmd.attack) && weapon === 'c4', weapon };
+    }
+    return { out, reacts };
+  };
+  for (let seed = 1; seed <= 6; seed++) {
+    const { out, reacts } = play(seed, { mate: true, clock: 60 });
+    assert.ok(reacts > 65, `seed ${seed}: it sees the CT`);
+    assert.ok(out.slice(20, reacts).every((o) => o.arms), `seed ${seed}: with a teammate it plants until it reacts`);
+    assert.ok(!out[reacts + 1].arms, `seed ${seed}: then it fights`);
+    // The fight runs, and under 3 s of the round are left.
+    const late = play(seed, { clock: 2.5, from: 1, hand: 'ak47' });
+    assert.ok(late.out.slice(late.reacts + 5).every((o) => o.weapon !== 'c4'), `seed ${seed}: no plant that cannot end`);
+  }
+});
+
+test('a CT at the bomb that fights starts the last defuse that can end in time', () => {
+  for (let seed = 1; seed <= 6; seed++) {
+    const brain = createBrain({ map: map(), ports: open(), seed });
+    brain.join(1);
+    let since = null;
+    let first = null;
+    let yaw = 180;
+    for (let tick = 1; tick <= 200; tick++) {
+      const me = player(1, 'CT', [500, 400, 36], { own: true, yaw });
+      me.own.kit = true;
+      // 7 s to the blast at the start, and a T in the sight of the CT all the time.
+      const bomb = { state: 'planted', origin: [460, 400, 24], explodeAt: 7, defuser: since === null ? null : 1 };
+      brain.frame(frameAt(tick, [me, player(9, 'T', [100, 400, 36])], { bomb, events: tick === 1 ? [{ type: 'planted', at: bomb.origin }] : [] }));
+      const cmd = brain.think(1);
+      yaw = cmd.yaw;
+      if (cmd.use && tick > 60) first ??= tick;
+      since = cmd.use ? since ?? tick : null;
+    }
+    assert.ok(first !== null && first <= 200 && since !== null && since < 200, `seed ${seed}: the key at tick ${first}, held since ${since}`);
+  }
+});
+
 test('a bot that runs from the blast keeps its run when it sees an enemy far away, and stops to fight one near', () => {
   // A T with 5 s to the blast. Its way out leads to the east, and a CT stands there.
   const runs = (seed, far) => {

@@ -397,7 +397,8 @@ New. The reference bots have no team plan.
   near it. After 8 s of tries within 100 units and out of a fight the team leaves that bomb for the round: it lies
   where no player comes (`tactics.js` beyondReach). Another place of the bomb starts a new count.
 - The carrier that plants stops for an enemy in its sight after its reaction. With under 5 s of the round left it
-  plants to the end, and a defuser with no time for a fight and a new start holds its key too (2026-12-22).
+  plants to the end when the plant can end in time. A CT at the bomb with no time for a fight and a new start starts
+  the defuse and holds its key too, when the defuse can end in time (2026-12-22).
 - The carrier in the site plants once no enemy was seen or heard within 1000 units of it for 3 s, by itself or by
   its team. Alone, or with under 40 s of the round left, it plants at once. Until then it fights for the site
   (`tactics.js quietToPlant`). The players plant with most of the CTs dead, and win many rounds with no plant.

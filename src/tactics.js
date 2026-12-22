@@ -168,6 +168,8 @@ export function will(skill) {
 function quietToPlant(c) {
   const { me, s, team, time, frame } = c;
   if (c.mateCount <= 1 || frame.round.timeLeft < PLANT_CLOCK) return true;
+  // It arms the bomb and has not reacted to the sight yet.
+  if (s.armAt != null && s.target && time < s.reactAt) return true;
   if (time - s.seenAt < PLANT_QUIET || (s.noise && time >= s.noise.reactAt && time - s.noise.at < PLANT_QUIET && flat(s.noise.point, me.origin) < PLANT_RANGE)) return false;
   return !team.enemiesSeen(time, PLANT_QUIET).some((g) => flat(g.point, me.origin) < PLANT_RANGE);
 }
@@ -599,8 +601,9 @@ function retake(c, bomb) {
     return { kind: 'hold', task: 'guard', point: at, look: there ? { yaw: me.yaw, pitch: 0 } : null, rest: true };
   }
   const near = mine || distance(o, bomb.point) <= DEFUSE_NEAR;
-  // With no time for a fight and a new start, this defuse is the last one.
-  const last = mine && left < (own.kit ? DEFUSE_TIME.kit : DEFUSE_TIME.bare) + DEFUSE_FIGHT;
+  // With no time for a fight and a new start, this defuse is the last one, when it can end in time.
+  const seconds = own.kit ? DEFUSE_TIME.kit : DEFUSE_TIME.bare;
+  const last = near && left < seconds + DEFUSE_FIGHT && (mine ? ends <= bomb.explodeAt + 0.05 : left > seconds);
   return { kind: 'defuse', point: near ? null : over(bomb.point), near, last, ends: mine ? ends : Infinity, look: near ? toward(eyeOf(me), bomb.point) : null };
 }
 

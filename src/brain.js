@@ -71,8 +71,11 @@ const MEMORY = 2.5;
 // defuse. With less than DEFUSE_LAST seconds of the defuse left, it does not let go of the key for a fight.
 const DEFUSE_MEMORY = 0.3;
 const DEFUSE_LAST = 1;
-// With less of the round's clock left (s) a plant that stops cannot start again: 3 s for the plant, and the fight.
+// With less of the round's clock left (s) a plant that stops cannot start again: the plant, and the fight. A plant that
+// the clock ends first is no reason to leave a fight.
 const PLANT_LAST = 5;
+const PLANT_SECONDS = 3;
+const C4_DRAW = 0.75;
 // Seconds without an enemy after which a pistol drawn in a fight goes back for the rifle.
 const RIFLE_BACK = 2;
 // A sniper holds its scope this long (s) after the last sight of an enemy, and with the feet not in a fight.
@@ -278,7 +281,10 @@ function command(c) {
   // A bot at the bomb holds the key until it has reacted to a sight, and a defuser comes back to it when that enemy is out
   // of sight. With the defuse about to end, or with no time to start again, it holds the key to the end.
   const defuses = goal.kind === 'defuse' && goal.near;
-  const last = defuses ? goal.last || goal.ends - time < DEFUSE_LAST : frame.round.timeLeft < PLANT_LAST;
+  const { timeLeft } = frame.round;
+  if (goal.kind !== 'plant') s.armAt = null;
+  const last = defuses ? goal.last || goal.ends - time < DEFUSE_LAST
+    : timeLeft < PLANT_LAST && timeLeft > (s.armAt == null ? PLANT_SECONDS + (me.weapon === 'c4' ? 0 : C4_DRAW) : PLANT_SECONDS - (time - s.armAt) - 0.05);
   const holds = (defuses || goal.kind === 'plant') && Boolean(s.target) && (time < s.reactAt || last);
   const fighting = !rush && !pickup && !holds && Boolean(s.target) && time - s.seenAt < (defuses ? DEFUSE_MEMORY : MEMORY);
   if (giveUp(c, fighting)) {
@@ -372,9 +378,12 @@ function command(c) {
     } else if (!goal.near && own.weapons.knife && me.weapon !== 'knife') cmd.weapon = 'knife';
   }
   // The bomb: armed with the C4 out and the attack held, defused with use held, both standing still.
+  if (fighting) s.armAt = null;
   if (goal.kind === 'plant' && !fighting) {
     cmd.weapon = 'c4';
-    if (me.weapon === 'c4') {
+    if (me.weapon !== 'c4') s.armAt = null;
+    else {
+      s.armAt ??= time;
       cmd.weapon = undefined;
       cmd.attack = true;
       cmd.forward = 0;
