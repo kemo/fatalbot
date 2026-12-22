@@ -49,7 +49,7 @@ function buysOf(side, bots, { seed = 1, people = 0, held = null, lineups = [], w
 
 test('a bot with the money of a full buy takes the rifle of its side, armor and a kit', () => {
   const [ct] = buysOf('CT', [{ money: 5000 }]);
-  assert.deepEqual(ct, ['m4a1', 'primammo', 'vesthelm', 'defuser', 'secammo']);
+  assert.deepEqual(ct, ['m4a1', 'primammo', 'vesthelm', 'defuser', 'flashbang', 'flashbang', 'secammo']);
   const [t] = buysOf('T', [{ money: 5000 }]);
   assert.deepEqual(t.slice(0, 3), ['ak47', 'primammo', 'vesthelm']);
   assert.ok(!t.includes('defuser'));
@@ -67,17 +67,17 @@ test('a bot that holds a lesser primary changes it for the rifle once it has the
   }
 });
 
-test('a bot buys a grenade only for a throw that its side has on the map', () => {
-  const GRENADES = ['flashbang', 'hegrenade', 'smokegrenade'];
-  for (const seed of [1, 2, 3, 4, 5, 6]) {
-    // No lineup: no grenade, with the money of a full buy and in a pistol round.
-    for (const money of [800, 6000]) assert.ok(!buysOf('CT', [{ money }], { seed })[0].some((key) => GRENADES.includes(key)), `seed ${seed}, ${money}`);
-  }
-  // A flashbang of the CTs and a smoke of the Ts: each side takes its own kind only.
-  const lineups = [{ team: 'CT', kind: 'flash', from: [300, 0, 100], velocity: [-600, 0, 100], at: 10 }, { team: 'T', kind: 'smoke', from: [-300, 0, 100], velocity: [600, 0, 100], at: 10 }];
-  const ct = buysOf('CT', [{ money: 5500 }], { lineups })[0];
-  assert.deepEqual(ct.filter((key) => GRENADES.includes(key)), ['flashbang', 'flashbang']);
-  assert.deepEqual(buysOf('T', [{ money: 5500 }], { lineups })[0].filter((key) => GRENADES.includes(key)), ['smokegrenade']);
+test('a bot buys the grenades that it throws on its run, and a smoke only for a lineup of its side', () => {
+  const nades = (list) => list.filter((key) => ['flashbang', 'hegrenade', 'smokegrenade'].includes(key)).sort();
+  assert.deepEqual(nades(buysOf('CT', [{ money: 5600 }])[0]), ['flashbang', 'flashbang', 'hegrenade']);
+  assert.deepEqual(nades(buysOf('T', [{ money: 5600 }])[0]), ['flashbang', 'flashbang', 'hegrenade']);
+  // The rifle and the armor come first: with little money left there is no grenade.
+  assert.deepEqual(nades(buysOf('CT', [{ money: 4300 }])[0]), []);
+  // One kind in the pocket is not bought twice.
+  assert.deepEqual(nades(buysOf('T', [{ money: 5600, weapons: ['ak47', 'hegrenade'] }])[0]), ['flashbang', 'flashbang']);
+  const lineups = [{ team: 'T', kind: 'smoke', from: [-300, 0, 100], velocity: [600, 0, 100], at: 10 }];
+  assert.ok(nades(buysOf('T', [{ money: 5600 }], { lineups })[0]).includes('smokegrenade'));
+  assert.ok(!nades(buysOf('CT', [{ money: 5600 }], { lineups })[0]).includes('smokegrenade'));
 });
 
 const GUNS = ['m4a1', 'famas', 'ak47', 'galil', 'awp', 'mp5'];
@@ -193,11 +193,11 @@ test('players with rifles from the last round count for the call of a buy', () =
   assert.deepEqual(lists.map(gunOf), [null, null, null, 'ak47', null]);
 });
 
-test('a pistol round: armor or a better pistol, and no gun', () => {
+test('a pistol round: armor, a better pistol or an HE, and no gun', () => {
   for (const seed of [1, 2, 3, 4]) {
     for (const list of buysOf('T', [{ money: 800 }, { money: 800 }, { money: 800 }, { money: 800 }, { money: 800 }], { seed })) {
       assert.equal(gunOf(list), null);
-      assert.ok(list.includes('vest') || list.includes('deagle'), `seed ${seed}: ${list}`);
+      assert.ok(list.includes('vest') || list.includes('deagle') || list.includes('hegrenade'), `seed ${seed}: ${list}`);
     }
   }
 });

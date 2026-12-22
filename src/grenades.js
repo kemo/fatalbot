@@ -16,7 +16,7 @@ const GRAVITY = 800;
 // The part of the gravity that each kind falls at, and what a bounce keeps (2 - friction along the normal).
 const KINDS = { he: { gravity: 0.55, friction: 0.7 }, flash: { gravity: 0.5, friction: 0.8 }, smoke: { gravity: 0.5, friction: 0.8 } };
 // An HE and a flashbang go off 1.6 s or 1.7 s after the throw; a smoke grenade once it lies, at the earliest then.
-const FUSE = 1.65;
+export const FUSE = 1.65;
 const SMOKE_FUSE = 1.5;
 const THINK = 0.1;
 const STEP = 0.01;
@@ -36,8 +36,7 @@ const LINEUP_REACH = 700;
 const DETOUR = 250;
 const LINEUPS_A_ROUND = 1;
 // No throw where teammates stand: an HE this near one of them, a flashbang this near (the others turn away).
-const HE_NEAR_MATE = 380;
-const FLASH_NEAR_MATE = 450;
+export const NEAR_MATE = { he: 380, flash: 450 };
 // A flashbang of the team: who sees its place within this range turns away until it went off.
 const FLASH_REACH = 1500;
 const LINEUP_EARLY = 8;
@@ -83,9 +82,9 @@ function clip(v, n, overbounce) {
 
 /**
  * Where a grenade of `kind` thrown from `from` with `velocity` goes off: {point, time}. The level stops it; players
- * do not (nobody knows where they will stand).
+ * do not (nobody knows where they will stand). `step`: the seconds of one step; the engine's own is STEP.
  */
-export function flight(ports, kind, from, velocity) {
+export function flight(ports, kind, from, velocity, step = STEP) {
   const k = KINDS[kind];
   const pos = [...from];
   const vel = [...velocity];
@@ -113,7 +112,7 @@ export function flight(ports, kind, from, velocity) {
     }
     return fraction;
   };
-  for (let t = STEP; t <= LONGEST; t += STEP) {
+  for (let t = step; t <= LONGEST; t += step) {
     if (t >= nextThink) {
       nextThink += THINK;
       if (kind === 'smoke') {
@@ -128,8 +127,8 @@ export function flight(ports, kind, from, velocity) {
       rest = true;
       continue;
     }
-    vel[2] -= k.gravity * GRAVITY * STEP;
-    const fraction = move(vel[0] * STEP, vel[1] * STEP, vel[2] * STEP);
+    vel[2] -= k.gravity * GRAVITY * step;
+    const fraction = move(vel[0] * step, vel[1] * step, vel[2] * step);
     if (fraction === null) continue;
     if (hit.startSolid) {
       vel[0] = vel[1] = vel[2] = 0;
@@ -140,7 +139,7 @@ export function flight(ports, kind, from, velocity) {
     if (n[2] <= 0.7) continue;
     // A floor: the engine takes the speed before it zeroes the upward part.
     const speed2 = vel[0] ** 2 + vel[1] ** 2 + vel[2] ** 2;
-    if (vel[2] < GRAVITY * STEP) {
+    if (vel[2] < GRAVITY * step) {
       ground = true;
       vel[2] = 0;
     }
@@ -150,7 +149,7 @@ export function flight(ports, kind, from, velocity) {
       vel[0] = vel[1] = vel[2] = 0;
       continue;
     }
-    const left = (1 - fraction) * STEP * 0.9;
+    const left = (1 - fraction) * step * 0.9;
     move(vel[0] * left, vel[1] * left, vel[2] * left);
   }
   return { point: pos, time: LONGEST };
@@ -299,7 +298,7 @@ export function lineupThrow(c, cmd) {
   cmd.pitch = me.pitch + dp * k;
   // No throw onto the own team: the lineup is given up (the players threw it for a team that stood elsewhere).
   if (on.pressAt === null && on.kind !== 'smoke') {
-    const near = on.kind === 'he' ? HE_NEAR_MATE : FLASH_NEAR_MATE;
+    const near = NEAR_MATE[on.kind];
     if (c.mates.some((p) => p.alive && p.id !== me.id && hypot(p.origin[0] - on.target[0], p.origin[1] - on.target[1], p.origin[2] - on.target[2]) < near)) {
       s.lineup = null;
       return false;

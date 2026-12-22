@@ -5,6 +5,7 @@
 
 import { EQUIPMENT, WEAPONS, isPrimary } from './weapons.js';
 import { grenadesOf } from './grenades.js';
+import { THROWN } from './throws.js';
 
 const RIFLE = { T: 'ak47', CT: 'm4a1' };
 const LESSER = { T: 'galil', CT: 'famas' };
@@ -74,8 +75,8 @@ export function buyList(c) {
   let helmet = own.helmet;
   const pocket = {};
   const list = [];
-  // A grenade is bought for a throw: a bot takes only the kinds that its side has a lineup for on this map.
-  const throws = grenadesOf(brain, side);
+  // A grenade is bought for a throw: the kinds that a bot throws on its run, and those of the lineups of its side.
+  const throws = new Set([...THROWN, ...grenadesOf(brain, side)]);
   const price = (key) => {
     if (key === 'vest') return armor >= 100 ? null : EQUIPMENT.vest;
     if (key === 'vesthelm') return armor >= 100 ? (helmet ? null : 350) : helmet ? EQUIPMENT.vest : EQUIPMENT.vesthelm;
