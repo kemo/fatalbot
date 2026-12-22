@@ -330,6 +330,9 @@ New. The reference bots have no team plan.
   `team.js deathsAt`): each of its floors costs a way 40 units more, so a way round it that is up to 480 units
   longer is taken. A teammate within reach finds its way again at once, and has its gun out. A run that the round
   waits for (the defuse, the escape, the fetch), the run of a trade and a route pay no such price.
+- A defuser looks at the bomb: the recorded defusers have it 6 degrees off the middle of the view, 18 at p90. It
+  holds the use key until it has reacted to an enemy in its sight, and goes back to the key 0.3 s after the last sight.
+  With under 1 s of the defuse left it does not let go. A guard stays while the defuse beside it can end in time.
 - After a plant the CTs give the retake up by the count of players, as a call of the team: with a chance of 8%
   with the Ts one ahead and 22% with two or more ahead, drawn once for each count of the round. A CT within 500
   units of the bomb plays on, and a teammate at the bomb ends the call. A CT that saves leaves the blast and

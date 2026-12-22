@@ -67,6 +67,10 @@ const PLAN_EVERY = 1;
 // How often a bot looks for enemies, in seconds; how long it remembers one it no longer sees.
 const LOOK_EVERY = 0.05;
 const MEMORY = 2.5;
+// The same for a player at the bomb with the use key: an enemy that went out of sight does not keep it from the
+// defuse. With less than DEFUSE_LAST seconds of the defuse left, it does not let go of the key for a fight.
+const DEFUSE_MEMORY = 0.3;
+const DEFUSE_LAST = 1;
 // Seconds without an enemy after which a pistol drawn in a fight goes back for the rifle.
 const RIFLE_BACK = 2;
 // A sniper holds its scope this long (s) after the last sight of an enemy, and with the feet not in a fight.
@@ -268,7 +272,11 @@ function command(c) {
   const rush = me.team === 'CT' && c.team.enemiesLived && !c.enemyCount && (goal.kind === 'defuse' || goal.task === 'search');
   const pickup = goal.task === 'pickup';
   if (pickup) s.hop = null;
-  const fighting = !rush && !pickup && Boolean(s.target) && time - s.seenAt < MEMORY;
+  // A defuser holds the key until it has reacted to a sight, and comes back to it when that enemy is out of sight. With
+  // the defuse about to end it holds the key to the end.
+  const defuses = goal.kind === 'defuse' && goal.near;
+  const holds = defuses && Boolean(s.target) && (time < s.reactAt || goal.ends - time < DEFUSE_LAST);
+  const fighting = !rush && !pickup && !holds && Boolean(s.target) && time - s.seenAt < (defuses ? DEFUSE_MEMORY : MEMORY);
   if (giveUp(c, fighting)) {
     forgetGoal(c, goal);
     s.lastPoint = null;
@@ -277,7 +285,7 @@ function command(c) {
   let heard = null;
   if (fighting) feet = fight(c, cmd);
   else {
-    s.target = null;
+    if (!holds) s.target = null;
     // An enemy heard and not seen: the eyes go where it will come from, whatever the goal wants of them.
     heard = rush || pickup || goal.kind === 'plant' || (goal.kind === 'defuse' && goal.near) ? null : noiseAim(c);
     if (heard) lookAt(c, cmd, heard.yaw, heard.pitch);

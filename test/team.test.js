@@ -480,6 +480,45 @@ test('the post of a dead CT is free: a CT that chooses a post later can take its
   assert.ok(flat(plan.posts.get(3).point, dead) < 180, `a post near the one of the dead CT (${plan.posts.get(3).point} and ${dead})`);
 });
 
+test('a moment of sight does not end a defuse: the key stays down through the reaction, and comes back after the enemy', () => {
+  // CT 1 defuses in the open. A T stands behind the bomb, in the picture of the CT, from tick `from` for `ticks` ticks.
+  const play = (seed, from, ticks, kit = false) => {
+    const brain = createBrain({ map: map(), ports: open(), seed });
+    brain.join(1);
+    let since = null;
+    let yaw = 180;
+    let pitch = 0;
+    const use = [];
+    let reacts = null;
+    for (let tick = 1; tick <= 700; tick++) {
+      const me = player(1, 'CT', [500, 400, 36], { own: true, yaw, pitch });
+      me.own.kit = kit;
+      const bomb = { state: 'planted', origin: [460, 400, 0], explodeAt: 35, defuser: since === null ? null : 1 };
+      const seen = tick >= from && tick < from + ticks;
+      brain.frame(frameAt(tick, [me, player(9, 'T', seen ? [390, 400, 36] : [-3000, -3000, 36])], { bomb, events: tick === 1 ? [{ type: 'planted', at: bomb.origin }] : [] }));
+      const cmd = brain.think(1);
+      use[tick] = cmd.use;
+      const { s } = brain.bots.get(1);
+      if (seen && s.target) reacts ??= Math.ceil(s.reactAt * 100);
+      yaw = cmd.yaw;
+      pitch = cmd.pitch;
+      since = cmd.use ? since ?? tick : null;
+    }
+    return { use, reacts };
+  };
+  for (let seed = 1; seed <= 6; seed++) {
+    const { use } = play(seed, 200, 8);
+    assert.ok(use.slice(150).every(Boolean), `seed ${seed}: 0.08 s of sight are under the reaction`);
+    const long = play(seed, 200, 250);
+    assert.ok(long.reacts > 220 && long.reacts < 420, `seed ${seed}: it sees the T`);
+    assert.ok(long.use.slice(150, long.reacts).every(Boolean), `seed ${seed}: the key stays down until it reacts`);
+    assert.ok(long.use.slice(long.reacts, 450).some((u) => !u), `seed ${seed}: then it fights`);
+    assert.ok(long.use.slice(450 + 45).every(Boolean), `seed ${seed}: and goes back to the bomb`);
+    const last = play(seed, 415, 90, true);
+    assert.ok(last.use.slice(150, 500).every(Boolean), `seed ${seed}: with under a second left it ends the defuse`);
+  }
+});
+
 test('a guard stays with a defuser that can end in time, and leaves one that cannot', () => {
   const play = (left, kit) => {
     const brain = fresh([1, 2]);

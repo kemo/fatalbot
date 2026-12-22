@@ -484,7 +484,7 @@ function retake(c, bomb) {
     return { kind: 'hold', task: 'guard', point: at, look: flat(at, o) < 32 ? { yaw: me.yaw, pitch: 0 } : null, rest: true };
   }
   const near = mine || distance(o, bomb.point) <= DEFUSE_NEAR;
-  return { kind: 'defuse', point: near ? null : over(bomb.point), near, look: near ? toward(eyeOf(me), bomb.point) : null };
+  return { kind: 'defuse', point: near ? null : over(bomb.point), near, ends: mine ? ends : Infinity, look: near ? toward(eyeOf(me), bomb.point) : null };
 }
 
 /**
