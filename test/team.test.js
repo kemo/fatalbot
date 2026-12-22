@@ -664,6 +664,35 @@ test('a bot with only a pistol takes a rifle that it sees on the floor, one bot 
   assert.deepEqual(play({ gone: 40 }), [true, false], 'it does not know that the gun is gone');
 });
 
+test('the bomb comes before a gun on the floor, and the nearest bot gets the gun in each order of the commands', () => {
+  const pistol = { knife: { clip: 0, reserve: 0 }, usp: { clip: 12, reserve: 24 } };
+  const armed = (p) => {
+    p.own.weapons = { ...pistol };
+    return p;
+  };
+  const drops = [{ id: 7, name: 'ak47', point: [300, 0, 0] }];
+  // The carrier in the site with a short clock.
+  const site = [{ mins: [-80, -80, 0], maxs: [80, 80, 72] }];
+  const solo = createBrain({ map: flatMap({ sites: site, size: 56, spawns: [-800, 600] }), ports: open(), seed: 2 });
+  solo.join(1);
+  for (let tick = 1; tick <= 60; tick++) {
+    const me = armed(player(1, 'T', [0, 0, 36], { own: true }));
+    const frame = { ...frameAt(tick, [me, player(9, 'CT', [-800, 800, 36])], { bomb: { state: 'carried', carrier: 1 } }), drops };
+    frame.round.timeLeft = 4;
+    solo.frame(frame);
+    solo.think(1);
+    assert.equal(solo.debug(1).goal, 'plant');
+  }
+  for (const order of [[1, 2], [2, 1]]) {
+    const brain = fresh([1, 2]);
+    for (let tick = 1; tick <= 40; tick++) {
+      brain.frame({ ...frameAt(tick, [armed(player(1, 'CT', [0, 0, 36], { own: true })), armed(player(2, 'CT', [180, 0, 36], { own: true })), player(9, 'T', [-1400, -1400, 36])]), drops });
+      for (const id of order) brain.think(id);
+    }
+    assert.deepEqual([1, 2].map((id) => brain.debug(id).goal === 'loot'), [false, true], `order ${order}`);
+  }
+});
+
 test('the sound of a defuse sends the two nearest Ts to the bomb, and the others hold their posts', () => {
   const brain = createBrain({ map: flatMap({ sites: [{ mins: [-80, -80, 0], maxs: [80, 80, 72] }], size: 48, spawns: [-700, 700] }), ports: open() });
   const at = { 1: [420, 0, 36], 2: [0, 300, 36], 3: [-200, 0, 36], 4: [0, -520, 36] };
