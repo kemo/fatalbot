@@ -149,12 +149,12 @@ export function walkTo(c, cmd, point, facing, share = false) {
     return false;
   }
   s.walked = c.tick;
-  // The player's habit on the way: the walk near the end of it.
+  // The player's habit on the way: the walk near the end of it. An urgent run (brain.js) has no time for it.
   if (s.walkFor !== key) {
     s.walkFor = key;
     s.walkNear = random() < skill.walkShare * 2;
   }
-  if (s.walkNear && left < 500) cmd.walk = true;
+  if (s.walkNear && left < 500 && !s.urgent) cmd.walk = true;
   // With no enemy left (free time) every run is a calm one.
   const calm = c.free || (time - s.seenAt > 5 && time - (s.alertAt ?? -Infinity) > 5);
   // At the island's floor with the way out: the way from there is found at once.

@@ -1123,7 +1123,7 @@ test('a CT at the place where it saves its gun fires at an enemy far away', () =
 test('a CT runs to the bomb past an enemy far away until it can use the key', () => {
   for (let seed = 1; seed <= 6; seed++) {
     const brain = createBrain({ map: map(), ports: open(), seed });
-    brain.join(1, { profile: { moveInFight: 0, walkShare: 0 } });
+    brain.join(1, { profile: { moveInFight: 0 } });
     const at = [-700, 0, 36];
     let yaw = 0;
     let velocity = [0, 0, 0];
