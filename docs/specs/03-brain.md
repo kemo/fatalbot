@@ -46,6 +46,9 @@ Ported from `bot.js look` and `hear`, with these rules made strict:
 - **New (2026-12-02):** the height of a heard place has an error of 15% of the distance, and the place takes the
   height of the floor of the graph nearest to it: a sound from the floor above can seem to come from the bot's own
   floor. After the last sound the place lies 30 units further off for each second (`senses.js ageNoise`). The view
+- **New (2026-12-22):** the nearest maker of a sound holds the attention (`senses.js hear`). Sounds from one side (30
+  degrees) are one alarm with one reaction. An enemy on another side takes the attention only when it is nearer than 75% of
+  the distance of the first. Before, two enemies that ran side by side started the reaction again on nearly each tick.
   goes to where the maker of the sound comes into sight (`watch.js noiseAim`). Follow the path from the
   estimated place to the listener. A drop from the listener can have no return path. Check the last 60 nodes
   in the direction of approach. With no such place the bot keeps
