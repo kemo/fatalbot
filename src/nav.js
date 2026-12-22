@@ -24,6 +24,10 @@ const DUCK_RISE = 40;
 const DUCK_ROUND = 600;
 const DUCK_SEARCH = 6000;
 const STEP_UP = 18;
+// A player stands on a floor with a normal of 0.7 at least (pm_shared): a rise of 1.02 for one unit of run. The graphs hold
+// some walks up a steeper slope, at the side of a slanted wall, and a bot slides back down there: they are closed.
+const STAND_NORMAL = 0.7;
+const STEEP = 1.02;
 
 /**
  * The graph of the brain from the arrays of the map (spec 02): {count, xyz, offsets, to, kinds}. The arrays are
@@ -35,8 +39,12 @@ export function navOf(raw, ports = null) {
   const known = graphs.get(raw.xyz);
   if (known) return known;
   let nav = index(raw);
-  const links = ports ? duckLinks(nav, ports) : [];
-  if (links.length) nav = index(withLinks(raw, links));
+  if (ports) {
+    const steep = steepFloors(nav, ports);
+    nav.steep = steep;
+    const links = duckLinks(nav, ports);
+    if (links.length) nav = Object.assign(index(withLinks(raw, links)), { steep });
+  }
   graphs.set(raw.xyz, nav);
   return nav;
 }
@@ -52,7 +60,18 @@ function index(raw) {
     if (list) list.push(i);
     else cells.set(key, [i]);
   }
-  return { count, xyz, offsets, to, kinds, cells, search: null, steps: null, floods: null, floodStack: null, parts: null, main: null, pits: null, dists: null, distsTo: null, runs: undefined, places: null, sites: null };
+  return { count, xyz, offsets, to, kinds, cells, steep: null, search: null, steps: null, floods: null, floodStack: null, parts: null, main: null, pits: null, dists: null, distsTo: null, runs: undefined, places: null, sites: null };
+}
+
+/** 1 for each floor of the graph on a slope that is too steep to stand on: a walk up to it slides back. */
+function steepFloors(nav, ports) {
+  const steep = new Uint8Array(nav.count);
+  const out = { fraction: 1, startSolid: false, end: [0, 0, 0], normal: [0, 0, 1] };
+  for (let i = 0; i < nav.count; i++) {
+    const p = nodePoint(nav, i);
+    if (ports.traceLine(p, [p[0], p[1], p[2] - 64], out) < 1 && out.normal[2] > 0 && out.normal[2] < STAND_NORMAL) steep[i] = 1;
+  }
+  return steep;
 }
 
 /**
@@ -328,7 +347,9 @@ function stepsOf(nav) {
     for (let e = offsets[a]; e < offsets[a + 1]; e++) {
       const b = to[e];
       const narrow = 8 - (offsets[b + 1] - offsets[b]);
-      steps[e] = hypot(xyz[a * 3] - xyz[b * 3], xyz[a * 3 + 1] - xyz[b * 3 + 1], xyz[a * 3 + 2] - xyz[b * 3 + 2]) * (1 + Math.max(0, narrow) * 0.08);
+      const run = hypot(xyz[a * 3] - xyz[b * 3], xyz[a * 3 + 1] - xyz[b * 3 + 1]);
+      const rise = xyz[b * 3 + 2] - xyz[a * 3 + 2];
+      steps[e] = nav.kinds[e] === WALK && (rise > run * STEEP || (rise > 1 && nav.steep?.[b])) ? Infinity : hypot(run, rise) * (1 + Math.max(0, narrow) * 0.08);
     }
   }
   return (nav.steps = steps);

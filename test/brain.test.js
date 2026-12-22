@@ -2,10 +2,15 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createBrain } from '../src/brain.js';
 import { refills } from '../src/fight.js';
-import { canReach, distancesFrom, distancesTo, navOf, nearestNode, noWayBack, reaches, wayBack, waysTo } from '../src/nav.js';
+import { JUMP, WALK, canReach, distancesFrom, distancesTo, navOf, nearestNode, noWayBack, reaches, wayBack, waysTo } from '../src/nav.js';
 import { checkCommand, checkFrame, checkMap } from '../src/contract.js';
 import { turn } from '../src/geometry.js';
 import { WALL_X, flatMap, flatPorts, frameAt, player, run, twoFloors } from './support/flat-host.js';
+
+/** The walks up onto a raised part of a flat map become jumps: the graph closes a walk that no player can go. */
+function jumpUp({ count, xyz, offsets, to, kinds }) {
+  for (let i = 0; i < count; i++) for (let e = offsets[i]; e < offsets[i + 1]; e++) if (kinds[e] === WALK && xyz[to[e] * 3 + 2] - xyz[i * 3 + 2] > 45) kinds[e] = JUMP;
+}
 
 const fresh = (seed = 7, wall = {}) => {
   const brain = createBrain({ map: flatMap(), ports: flatPorts(wall), seed });
@@ -238,6 +243,7 @@ test('a bot that gives up at a ladder that it cannot take finds a way without th
   const cross = (a, b) => a[0] < 0 !== b[0] < 0;
   const map = rewired((a, b) => (!cross(a, b) ? 0 : a[1] === 0 && b[1] === 0 ? LADDER : Math.min(a[1], b[1]) >= 288 ? 0 : null), { sites: [{ mins: [200, -50, 100], maxs: [300, 50, 172] }] });
   for (let n = 0; n < map.nav.count; n++) if (map.nav.xyz[n * 3] >= 0) map.nav.xyz[n * 3 + 2] = 136;
+  jumpUp(map.nav);
   map.ladders = [{ mins: [-20, -16, -400], maxs: [-16, 16, 150], normal: [-1, 0, 0] }];
   const brain = createBrain({ map, ports: flatPorts({ half: 5000 }), seed: 7 });
   brain.join(1);
@@ -627,6 +633,7 @@ test('a stuck bot off the graph starts its way at a floor that a straight walk r
   // floor at its height. The nearest floor of the ground lies east, behind the wall (x = 320); the next one west.
   const map = flatMap({ size: 32, sites: [{ mins: [-250, -330, 0], maxs: [-150, -270, 72] }] });
   for (let n = 0; n < map.nav.count; n++) if (map.nav.xyz[n * 3] >= 200 && map.nav.xyz[n * 3] <= 400) map.nav.xyz[n * 3 + 2] = 136;
+  jumpUp(map.nav);
   const brain = createBrain({ map, ports: flatPorts(), seed: 7 });
   brain.join(1);
   const commands = run(brain, 1, 118, () => [player(1, 'T', [316, 0, 36], { own: true }), player(2, 'CT', [600, 300, 36])], () => ({ bomb: CARRIED }));

@@ -159,6 +159,9 @@ round a teammate, the jump of a stuck bot, the island of the graph.
   up to 160 units that only a ducked box fits, where the way round is longer than 600 units: the window of site B on
   de_dust2 and the room under a wagon of de_train. The host's arrays stay as they are. The search prices such a link at
   300 units more; the feet duck from 40 units before it to the far side (`walk.js`).
+- **New (2026-12-23): the walks that no player can go.** The graphs hold some walks up a slope that is too steep to stand
+  on (a normal under 0.7). In the movement of the game 2 of 147 such walks went up. The brain closes them (`nav.js
+  steepFloors`, `STEEP`). A bot slid back there again and again, at the crates before the window of B too.
 - **New:** a jump is dear. The game slows the run for 1.3 s after it. The search prices a jump edge at 180 units,
   and on a walk edge the bot jumps at a ledge only once the ledge holds it up. The reference bot jumps on stairs.
 - **New (2026-12-22):** the view on a run with no enemy known (`watch.js runView`). For 75% of the spells of 1 to 2.5 s

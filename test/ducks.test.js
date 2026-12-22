@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { csbihMissing, loadCore, loadLevel } from '../hosts/csbih/load.js';
 import { csbihHost } from '../hosts/csbih/adapter.js';
-import { DUCK, nodePoint } from '../src/nav.js';
+import { DUCK, JUMP, WALK, findPath, nearestNode, nodePoint } from '../src/nav.js';
 
 const skipOf = (map) => csbihMissing(map) ?? false;
 const core = skipOf('de_dust2') ? null : await loadCore();
@@ -57,3 +57,16 @@ for (const [map, bomb, from, other, passes] of [
     assert.ok(up !== null, 'the bot stands up behind the gap');
   });
 }
+
+test('a walk up a slope that is too steep to stand on is closed: the way to the ledge of the window goes over the jump', { skip: skipOf('de_dust2') }, () => {
+  const { nav, host } = session('de_dust2');
+  const out = { fraction: 1, startSolid: false, end: [0, 0, 0], normal: [0, 0, 0] };
+  const path = findPath(nav, nearestNode(nav, [-1000, 2300, 0], 8, 200), nearestNode(nav, [-1248, 2656, 180], 2, 30), nav.count);
+  assert.ok(path, 'a way up');
+  for (const [i, { point: [x, y, z], kind }] of path.entries()) {
+    host.ports.traceLine([x, y, z], [x, y, z - 64], out);
+    const up = i > 0 && kind === WALK && z > path[i - 1].point[2] + 1;
+    assert.ok(!up || out.normal[2] <= 0 || out.normal[2] >= 0.7, `a walk up onto a steep floor at ${x},${y},${z}`);
+  }
+  assert.ok(path.some((n) => n.kind === JUMP));
+});
