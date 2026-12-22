@@ -53,7 +53,7 @@ test('a match of two fatalbot teams is one timeline: the freeze, the clock, the 
   assert.ok(t.fov.every((r) => r[2] <= 90 && r[2] >= 10));
   for (const { entity } of t.players) assert.equal(t.kits.filter((k) => k[1] === entity && k[0] <= half).at(-1)[2], 0, 'a half starts with no kit');
 
-  // The player's own server reads it.
+  // The player's own server reads it, with both teams by name. So short a match gives it no order of the teams.
   const { indexEntry } = await import(`${csbihRoot()}/src/server.js`);
-  assert.deepEqual(indexEntry('fatalbot-test', t).summary.teams.map((team) => team.tag), TEAMS);
+  assert.deepEqual(indexEntry('fatalbot-test', t).summary.teams.map((team) => team.tag).sort(), TEAMS);
 });
