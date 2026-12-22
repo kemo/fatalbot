@@ -57,17 +57,27 @@ The recorded measures are in [docs/measures/](docs/measures/). The strategies of
 ## Watch
 
 ```sh
+npm run spectate                                          # two teams of fatalbot on the top maps, then open an address that it prints
+npm run spectate -- --maps de_nuke,de_cbble --half 6      # other maps, a shorter match
+npm run spectate -- --no-play                             # the matches that you have, with no new one
 node tools/watch.js --map de_dust2 --side T --rounds 8    # then open the address that it prints
 node tools/watch.js --demo <id> --side CT --first 16      # another demo, the other side, from round 16
 ```
+
+`tools/spectate.js` plays a match of two fatalbot teams, "Alfa" and "Bravo", on de_dust2, de_inferno, de_nuke and
+de_train side by side (about a minute), and shows them in the TV page of csbih-player at the speed of the game: the
+level in 3D, the radar, the first person with the scope, the kill feed, the buys and the scoreboard. A match has two
+halves of 15 rounds with a change of sides, the money of the game from the pistol round on, and ends at 16 rounds won.
+The page has a free camera, a menu for the player to follow, a jump from round to round and a speed; `?` lists its
+keys. Each run adds one match on each map, and the first page of the server lists them all.
 
 `tools/watch.js` plays the rounds of test 1 and shows them in the TV page of csbih-player, at the speed of the game:
 the level in 3D, the radar, the first person, the kill feed and the scoreboard. The bots of fatalbot are named
 "FatalBot | 1" to "FatalBot | 5", and the page shows "FatalBot" as the tag of that team. The other team keeps its
 names: the players of the demo, who stay on their recording until the round leaves it.
 
-The tool writes one timeline into `out/watch/` (git-ignored) and starts the player's own server on it, on port
-3038. csbih-player itself is not changed.
+The tools write their timelines into `out/spectate/` and `out/watch/` (git-ignored) and start the player's own server
+on that folder, on port 3038. csbih-player itself is not changed.
 
 ## Layout
 
@@ -77,8 +87,8 @@ hosts/csbih/    the adapter for the game core of csbih-player, the Node loader o
                 the recorder that writes played rounds as a timeline of the player, the analysis of the
                 strategies of the recorded matches (docs/strategies.md), and the measure of the players' aim
 hosts/goldsrc/  the plan of the adapter for a real server
-tools/          the command lines: arena.js, sum.js, compare.js, demo-arena.js, watch.js, strategies.js, players.js,
-                rounds.js
+tools/          the command lines: arena.js, sum.js, compare.js, demo-arena.js, spectate.js, watch.js, strategies.js,
+                players.js, rounds.js
 test/           node --test
 docs/specs/     what the code does and why
 docs/measures/  the recorded measures, each with its command line

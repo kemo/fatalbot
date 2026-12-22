@@ -1,8 +1,8 @@
 // A recorder that turns rounds played in a World into a timeline of csbih-player (its spec 02, version 8), so that
 // the TV page of the player shows them as it shows a demo: the radar, the level in 3D, the first person, the kill
-// feed and the scoreboard. tools/watch.js uses it for the owner's wish of 2026-11-10: to watch fatalbot play a
-// recorded match, with the fatalbot team named. No Node API: the caller gives the player's animation helpers and a
-// parsed player model (load.js loadAnim), which name the sequences of a body.
+// feed and the scoreboard. tools/watch.js uses it for a recorded match with a fatalbot team, and tools/spectate.js
+// for a match of two fatalbot teams. No Node API: the caller gives the player's animation helpers and a parsed player
+// model (load.js loadAnim), which name the sequences of a body.
 
 // A row of samples this often: 20 a second, as a good HLTV demo.
 const SAMPLE_TICKS = 5;
@@ -12,6 +12,12 @@ const EVENT_NAME = { mp5: 'mp5n' };
 const STEPS = ['player/pl_step1.wav', 'player/pl_step2.wav', 'player/pl_step3.wav', 'player/pl_step4.wav'];
 const STEP_SECONDS = 0.3;
 const STEP_SPEED = 150;
+// What a player buys that a recording shows on no list of purchases.
+const GEAR = new Set(['vest', 'vesthelm', 'defuser', 'nvg']);
+// The field of view of each zoom level (SetFOV): the first level, and the second by the gun.
+const ZOOM_FIRST = { aug: 55, sg552: 55 };
+const ZOOM_SECOND = { awp: 10 };
+const fovOf = (p) => (!p.zoom ? 90 : p.zoom === 1 ? ZOOM_FIRST[p.weapon] ?? 40 : ZOOM_SECOND[p.weapon] ?? 15);
 const round2 = (v) => Math.round(v * 100) / 100;
 
 export class Recorder {
@@ -24,6 +30,8 @@ export class Recorder {
     this.mdl = mdl;
     this.clock = 0;
     this.offset = 0;
+    this.round = null;
+    this.names = new Map();
     this.score = { T: 0, CT: 0 };
     this.frags = new Map();
     this.name = new Map();
@@ -34,18 +42,18 @@ export class Recorder {
       map, server: title, duration: 0, recorder: null, players: [],
       samples: [], kills: [], rounds: [], bombs: [], scores: [], cues: [], views: [], sprays: [], corpses: [], chat: [], board: [], pings: [],
       sides: [], names: [], attribs: [], loadouts: [], kits: [], decals: [], purchases: [], grenades: [], bombSpots: [], ground: [], skins: [],
-      anims: [], soundNames: [...STEPS], sounds: [], shots: [], radio: [], effects: [],
+      anims: [], soundNames: [...STEPS], sounds: [], shots: [], radio: [], effects: [], hp: [], fov: [],
     };
   }
 
   /**
-   * A round starts in `world` (its time is the round's own, from 0). `seconds` is the round's clock; `names` gives
-   * the name of each player on the screen; `note` is a chat line that says who plays what.
+   * A round starts in `world`. `seconds` is the round's clock; `names` gives the name of each player on the screen;
+   * `note` is a chat line that says who plays what.
    */
   begin(world, { seconds, names, note = null }) {
     const t = round2(this.clock);
-    this.offset = this.clock;
-    this.round = { body: new Map(), weapon: new Map(), attrib: new Map(), anim: new Map(), stepAt: new Map(), grenades: new Set(), spots: [], ticks: 0 };
+    this.offset = this.clock - world.time;
+    this.round = { body: new Map(), weapon: new Map(), attrib: new Map(), anim: new Map(), hp: new Map(), fov: new Map(), stepAt: new Map(), grenades: new Set(), spots: [], ticks: 0 };
     this.t.rounds.push({ t, kind: 'start', seconds });
     for (const team of ['T', 'CT']) this.t.scores.push({ t, team, score: this.score[team] });
     let speaker = null;
@@ -60,11 +68,44 @@ export class Recorder {
         this.side.set(p.id, p.team);
         this.t.sides.push([t, p.id, p.team]);
       }
-      if (p.team === 'CT') this.t.kits.push([t, p.id, p.kit ? 1 : 0]);
+      // Of the Ts too: a CT with a kit can come back as a T.
+      this.t.kits.push([t, p.id, p.kit ? 1 : 0]);
       speaker ??= p;
     }
     if (note && speaker) this.t.chat.push({ t, entity: speaker.id, team: speaker.team, name: 'fatalbot', text: note, dead: false, spectator: true, teamOnly: false });
     this.sample(world);
+  }
+
+  /**
+   * A half of a match starts: the score starts at 0:0, as the restart of a server at the change of sides sets it.
+   * `names` gives the name of each player by its id.
+   */
+  half(names) {
+    this.names = names;
+    this.score = { T: 0, CT: 0 };
+  }
+
+  /**
+   * After each tick of a match (match.js Match) in `world`, with the events of that tick: the rounds begin and end
+   * by its `round` events. As a server sends it, a round has two starts: the freeze time, then its own clock of
+   * `roundTime` seconds.
+   */
+  tick(world, events, roundTime) {
+    const at = events.findIndex((e) => e.type === 'round' && e.phase === 'start');
+    if (at >= 0) {
+      if (this.round) {
+        this.step(world, events.slice(0, at));
+        this.close(world);
+      }
+      this.begin(world, { seconds: events[at].freeze, names: this.names });
+      events = events.slice(at + 1);
+    }
+    for (const e of events) {
+      if (e.type !== 'round') continue;
+      if (e.phase === 'live') this.t.rounds.push({ t: round2(this.offset + world.time), kind: 'start', seconds: roundTime });
+      else if (e.phase === 'end') this.end(world, e);
+    }
+    this.step(world, events);
   }
 
   /** After each step of the world, with the events of that step. */
@@ -81,6 +122,7 @@ export class Recorder {
       } else if (e.type === 'reload' && p) anim.startAction(bodyOf(e.player), p, 'reload', world.time, e.weapon);
       else if (e.type === 'throw' && p) anim.startAction(bodyOf(e.player), p, 'shoot', world.time, 'hegrenade');
       else if (e.type === 'kill') this.kill(world, e, t);
+      else if (e.type === 'buy' && p) this.buy(p, e, t);
       else if (e.type === 'planted') {
         this.t.bombs.push({ t, kind: 'planted' });
         this.spot('planted', t, e.at);
@@ -117,6 +159,7 @@ export class Recorder {
       });
     }
     this.clock = this.offset + world.time + gap;
+    this.round = null;
   }
 
   /** The timeline of every round so far. */
@@ -125,6 +168,12 @@ export class Recorder {
     this.t.players = [...this.name].map(([entity, name]) => ({ entity, name }));
     this.t.grenades.sort((a, b) => a.t0 - b.t0);
     return this.t;
+  }
+
+  buy(p, e, t) {
+    if (e.item === 'defuser') this.t.kits.push([t, p.id, 1]);
+    // A recording names no armor and no kit among the purchases.
+    if (!GEAR.has(e.item)) this.t.purchases.push({ t, entity: p.id, item: e.item, kind: 'buy', price: e.price, x: Math.round(p.body.origin[0]), y: Math.round(p.body.origin[1]) });
   }
 
   kill(world, e, t) {
@@ -181,6 +230,12 @@ export class Recorder {
         round.attrib.set(p.id, attrib);
         this.t.attribs.push([t, p.id, attrib]);
       }
+      const told = (rows, map, value) => {
+        if (map.get(p.id) !== value) rows.push([t, p.id, value]);
+        map.set(p.id, value);
+      };
+      told(this.t.hp, round.hp, p.alive ? Math.max(1, Math.round(p.health)) : 0);
+      told(this.t.fov, round.fov, p.alive ? fovOf(p) : 90);
       if (!p.alive) continue;
       if (round.weapon.get(p.id) !== p.weapon) {
         round.weapon.set(p.id, p.weapon);

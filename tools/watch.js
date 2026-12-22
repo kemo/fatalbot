@@ -10,15 +10,11 @@
 // `--plans` gives fatalbot the plans that tools/strategies.js mined for the map.
 // The timeline goes to out/watch/ of this repository (git-ignored): it holds the play of real people.
 
-import { spawn } from 'node:child_process';
-import { existsSync, mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { brotliCompressSync } from 'node:zlib';
 import { csbihMissing, csbihRoot, levelFor, loadAnim, loadBody, loadCore, loadMapData, loadPlans, loadProfiles, loadTimeline, timelineIds } from '../hosts/csbih/load.js';
 import { playDemoRound } from '../hosts/csbih/demo.js';
 import { useBody } from '../hosts/csbih/arena.js';
 import { Recorder } from '../hosts/csbih/record.js';
+import { saveTimeline, serve, serverArgs, showFolder } from './show.js';
 
 const args = { demo: null, map: 'de_dust2', side: 'T', rounds: '6', first: '1', seed: '1', hands: 'demo', port: '3038', 'no-serve': false, plans: false };
 const argv = process.argv.slice(2);
@@ -85,26 +81,16 @@ for (const round of rounds) {
 }
 console.log(`FatalBot won ${won} of ${rounds.length} rounds; the players in its place won ${theirs}.`);
 
-// The timeline, where the player's server reads timelines from: a folder of this repository.
-const HERE = dirname(fileURLToPath(import.meta.url));
-const dir = join(HERE, '..', 'out', 'watch');
-mkdirSync(dir, { recursive: true });
+const folder = showFolder('watch', 'FatalBot against recorded matches');
 const name = `fatalbot-${plans ? 'plans-' : ''}${side.toLowerCase()}-${id}`.replace(/[^\w-]/g, '-');
-writeFileSync(join(dir, `${name}.json.br`), brotliCompressSync(JSON.stringify(record.timeline())));
-// Beside the folder, not in it: the server takes every JSON file of the folder for a timeline.
-const channels = join(dir, '..', 'watch-channels.json');
-writeFileSync(channels, JSON.stringify({ channels: [{ id: 'fatalbot', title: 'FatalBot against recorded matches', epoch: '2026-11-10T00:00:00Z', items: '*' }] }, null, 1));
-// The radar's floor of each map lies beside the player's own timelines.
-const maps = join(csbihRoot(), 'out', 'maps');
-if (existsSync(maps) && !existsSync(join(dir, 'maps'))) symlinkSync(maps, join(dir, 'maps'));
+saveTimeline(folder, name, record.timeline());
 console.log(`\nWrote out/watch/${name}.json.br`);
 
 const base = `http://localhost:${args.port}/tv?demo=${name}`;
 const pages = `  3D, the camera follows the action:  ${base}&pogled=3d\n  The radar and the 3D view together:  ${base}&pogled=all\n  First person:                        ${base}&pogled=fps\n  Add &t=<seconds> to start at a round (the t of the list above). Space pauses.`;
 if (args['no-serve']) {
-  console.log(`Start the player on this folder, then open:\n  node ${join(csbihRoot(), 'src', 'server.js')} --port ${args.port} --timelines ${dir} --channels ${channels}\n${pages}`);
+  console.log(`Start the player on this folder, then open:\n  node ${serverArgs(folder, args.port).join(' ')}\n${pages}`);
 } else {
   console.log(`\nThe player runs on port ${args.port}. Open one of these, and stop it with Ctrl+C:\n${pages}\n`);
-  const server = spawn(process.execPath, [join(csbihRoot(), 'src', 'server.js'), '--port', args.port, '--timelines', dir, '--channels', channels], { stdio: 'inherit' });
-  server.on('exit', (code) => process.exit(code ?? 0));
+  serve(folder, args.port);
 }
