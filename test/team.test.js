@@ -946,3 +946,57 @@ test('a CT with no time to finish stops searching and keeps an active defuse', (
   brain.frame(frameAt(11, players, { bomb: { ...bomb, defuser: 1 } }));
   assert.ok(brain.think(1).use);
 });
+
+test('a sight stops a plant after the reaction, and no sight stops a plant or a defuse that cannot start again', () => {
+  const site = [{ mins: [-80, -80, 0], maxs: [80, 80, 72] }];
+  const plants = (seed, timeLeft) => {
+    const brain = createBrain({ map: flatMap({ sites: site, size: 56, spawns: [-800, 600] }), ports: open(), seed });
+    brain.join(1);
+    const arms = [];
+    let reacts = null;
+    let yaw = 0;
+    for (let tick = 1; tick <= 150; tick++) {
+      const me = player(1, 'T', [0, 0, 36], { own: true, yaw, weapon: 'c4' });
+      me.own.weapons.c4 = { clip: 0, reserve: 0 };
+      const frame = frameAt(tick, [me, player(9, 'CT', tick < 60 ? ABOVE : [600, 0, 36])], { bomb: { state: 'carried', carrier: 1 } });
+      frame.round.timeLeft = timeLeft;
+      brain.frame(frame);
+      const cmd = brain.think(1);
+      const { s } = brain.bots.get(1);
+      if (s.target) reacts ??= Math.ceil(s.reactAt * 100);
+      else if (tick < 60) yaw = 0;
+      arms[tick] = Boolean(cmd.attack) && cmd.weapon === undefined;
+    }
+    return { arms, reacts };
+  };
+  for (let seed = 1; seed <= 6; seed++) {
+    const { arms, reacts } = plants(seed, 60);
+    assert.ok(reacts > 65, `seed ${seed}: it sees the CT`);
+    assert.ok(arms.slice(20, reacts).every(Boolean), `seed ${seed}: it plants until it reacts`);
+    assert.ok(!arms[reacts + 1], `seed ${seed}: then it fights`);
+    assert.ok(plants(seed, 4).arms.slice(20).every(Boolean), `seed ${seed}: with 4 s left it plants to the end`);
+  }
+  // CT 1 defuses with a kit, and a T comes into its sight. `left`: the seconds to the blast at that time.
+  const defuses = (seed, left) => {
+    const brain = createBrain({ map: map(), ports: open(), seed });
+    brain.join(1);
+    let since = null;
+    let yaw = 180;
+    const use = [];
+    for (let tick = 1; tick <= 380; tick++) {
+      const me = player(1, 'CT', [500, 400, 36], { own: true, yaw });
+      me.own.kit = true;
+      const bomb = { state: 'planted', origin: [460, 400, 24], explodeAt: 2 + left, defuser: since === null ? null : 1 };
+      brain.frame(frameAt(tick, [me, player(9, 'T', tick < 200 ? ABOVE : [100, 400, 36])], { bomb, events: tick === 1 ? [{ type: 'planted', at: bomb.origin }] : [] }));
+      const cmd = brain.think(1);
+      use[tick] = cmd.use;
+      yaw = cmd.yaw;
+      since = cmd.use ? since ?? tick : null;
+    }
+    return use;
+  };
+  for (let seed = 1; seed <= 6; seed++) {
+    assert.ok(defuses(seed, 12).slice(200).some((u) => !u), `seed ${seed}: with 12 s left it fights`);
+    assert.ok(defuses(seed, 5).slice(150).every(Boolean), `seed ${seed}: with 5 s left it holds the key`);
+  }
+});

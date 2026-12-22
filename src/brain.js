@@ -71,6 +71,8 @@ const MEMORY = 2.5;
 // defuse. With less than DEFUSE_LAST seconds of the defuse left, it does not let go of the key for a fight.
 const DEFUSE_MEMORY = 0.3;
 const DEFUSE_LAST = 1;
+// With less of the round's clock left (s) a plant that stops cannot start again: 3 s for the plant, and the fight.
+const PLANT_LAST = 5;
 // Seconds without an enemy after which a pistol drawn in a fight goes back for the rifle.
 const RIFLE_BACK = 2;
 // A sniper holds its scope this long (s) after the last sight of an enemy, and with the feet not in a fight.
@@ -270,10 +272,11 @@ function command(c) {
   const rush = me.team === 'CT' && c.team.enemiesLived && !c.enemyCount && (goal.kind === 'defuse' || goal.task === 'search');
   const pickup = goal.task === 'pickup';
   if (pickup) s.hop = null;
-  // A defuser holds the key until it has reacted to a sight, and comes back to it when that enemy is out of sight. With
-  // the defuse about to end it holds the key to the end.
+  // A bot at the bomb holds the key until it has reacted to a sight, and a defuser comes back to it when that enemy is out
+  // of sight. With the defuse about to end, or with no time to start again, it holds the key to the end.
   const defuses = goal.kind === 'defuse' && goal.near;
-  const holds = defuses && Boolean(s.target) && (time < s.reactAt || goal.ends - time < DEFUSE_LAST);
+  const last = defuses ? goal.last || goal.ends - time < DEFUSE_LAST : frame.round.timeLeft < PLANT_LAST;
+  const holds = (defuses || goal.kind === 'plant') && Boolean(s.target) && (time < s.reactAt || last);
   const fighting = !rush && !pickup && !holds && Boolean(s.target) && time - s.seenAt < (defuses ? DEFUSE_MEMORY : MEMORY);
   if (giveUp(c, fighting)) {
     forgetGoal(c, goal);
