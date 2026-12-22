@@ -750,25 +750,28 @@ export function tradersOf(brain, side, death) {
 /**
  * The death of a teammate that this bot answers now, or null. A bot learns of a death at once, and answers it
  * after its reaction time: once for each death, within DEATH_REACH of it, while the killer lives. From the moment
- * that it learns of the death the bot is on its guard, and it finds its way again (walk.js dangerOf).
+ * that it learns of the death the bot is on its guard, and it finds its way again (walk.js dangerOf). Each death
+ * has its own reaction (`s.deaths`), so a second death does not take away the answer to the first. `task` is the
+ * task that runs.
  */
-function deathToAnswer(c) {
+function deathToAnswer(c, task) {
   const { me, s, skill, team, time, random } = c;
-  const last = team.fallen[team.fallen.length - 1];
-  if (last && last.id !== s.death?.id) {
-    const near = time - last.time <= DEATH_FRESH && flat(me.origin, last.at) <= DEATH_REACH;
-    s.death = { id: last.id, reactAt: near && last.point ? time + skill.reaction * random(0.8, 1.25) : Infinity };
-    if (near) {
-      s.alertAt = time;
-      s.pathAt = -Infinity;
-    }
+  for (; s.deathsSeen < team.fallen.length; s.deathsSeen++) {
+    const death = team.fallen[s.deathsSeen];
+    if (time - death.time > DEATH_FRESH || flat(me.origin, death.at) > DEATH_REACH) continue;
+    s.alertAt = time;
+    s.pathAt = -Infinity;
+    if (death.point) s.deaths.push({ death, reactAt: time + skill.reaction * random(0.8, 1.25) });
   }
-  if (!s.death || time < s.death.reactAt) return null;
-  s.death.reactAt = Infinity;
-  const death = team.fallen[s.death.id - 1];
-  // Avenged in the meantime, or the bot fights an enemy that it sees: nothing to answer.
-  if (death.avenged || time - s.seenAt < IN_SIGHT) return null;
-  return death;
+  const due = s.deaths.filter((d) => time >= d.reactAt);
+  if (!due.length) return null;
+  s.deaths = s.deaths.filter((d) => time < d.reactAt);
+  // The bot fights an enemy that it sees: nothing to answer.
+  if (time - s.seenAt < IN_SIGHT) return null;
+  const open = due.map((d) => d.death).filter((d) => !d.avenged);
+  const mine = open.find((d) => d.traders?.includes(me.id));
+  // A trade that runs goes on: the bot does not leave it to watch the place of another death.
+  return mine ?? (task?.kind === 'trade' ? null : open.pop() ?? null);
 }
 
 /**
@@ -851,11 +854,11 @@ function contactTask(c) {
   // The killer died: its death asks for nothing more.
   if (task?.death && team.fallen[task.death - 1]?.avenged) task = null;
   // The death of a teammate stands over the task that runs: a bot does not finish its wait first.
-  const death = deathToAnswer(c);
+  const death = deathToAnswer(c, task);
   if (death) task = { ...deathTask(c, death), death: death.id };
   if (!task) {
     // Until the bot has taken the death in (its reaction time), the call of the killer starts no task either.
-    const contact = contactOf(c, !Number.isFinite(s.death?.reactAt ?? Infinity));
+    const contact = contactOf(c, !s.deaths.length);
     if (contact) task = chooseTask(c, contact);
   }
   s.task = task ?? null;

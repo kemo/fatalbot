@@ -233,6 +233,34 @@ test('the trade and the watch of a death end when the killer dies', () => {
   }
 });
 
+test('a second death does not take away the answer to the first, and a trade goes on over the watch of another death', () => {
+  // T 5 dies `after` ticks later: far from the others, or near them by an enemy that T 5 called.
+  const play = (seed, at, after, killer) => {
+    const brain = walled(seed, [1, 2, 3, 4, 5]);
+    const goals = { 2: [], 3: [], 4: [] };
+    runAll(brain, [2, 3, 4], 160, (tick) => [
+      player(1, 'T', DIED_AT, { own: true, yaw: -90, alive: tick < 50 }),
+      ...[2, 3, 4].map((id) => player(id, 'T', MATES[id], { own: true, yaw: 180 })),
+      player(5, 'T', at, { own: true, yaw: yawTo(at, killer), alive: tick < 50 + after }),
+      player(9, 'CT', KILLER),
+      player(8, 'CT', killer),
+    ], (tick) => ({ events: tick === 50 ? [{ type: 'kill', killer: 9, victim: 1, weapon: 'm4a1' }] : tick === 50 + after ? [{ type: 'kill', killer: 8, victim: 5, weapon: 'm4a1' }] : [] }), (tick) => {
+      if (tick === 45) brain.think(1);
+      if (tick < 50 + after) brain.think(5);
+      for (const id of [2, 3, 4]) goals[id][tick] = brain.debug(id).goal;
+    });
+    return { goals, second: brain.teams.T.fallen[1] };
+  };
+  for (const seed of [4, 5, 6]) {
+    const far = play(seed, [-1100, 1100, 36], 10, [-1100, 1400, 36]);
+    assert.ok(far.goals[2].includes('trade') && far.goals[3].includes('trade') && far.goals[4].includes('ambush'), `seed ${seed}: each answers the first death`);
+    const near = play(seed, [WALL_X + 200, -450, 36], 60, [WALL_X + 450, -100, 36]);
+    assert.deepEqual(near.second.traders, [2, 4], 'T 3 is no trader of the second death');
+    assert.ok(near.goals[3].slice(90).every((g) => g === 'trade'), `seed ${seed}: T 3 goes on with its trade`);
+    assert.equal(near.goals[4].at(-1), 'trade', `seed ${seed}: T 4 leaves its watch for the trade`);
+  }
+});
+
 test('a trader with no way to the place where the killer stood watches for it', () => {
   // The wall cuts the graph in two: T 2 is chosen for the trade, and the graph has no way to the killer's side.
   const brain = createBrain({ map: flatMap({ sites: SITES, size: 56, spawns: [-700, 700], wall: 5000 }), ports: flatPorts(), seed: 4 });

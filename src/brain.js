@@ -218,7 +218,7 @@ export function createBrain({ map, ports, seed = 1, retake = false }) {
 }
 
 function newState() {
-  return { target: null, seenAt: -Infinity, lastSeen: null, reactAt: Infinity, burst: 0, burstShots: 0, restUntil: 0, path: null, pathKey: null, pathAt: -Infinity, pathIndex: 0, stuckSince: null, stuckFor: 0, bought: false };
+  return { target: null, seenAt: -Infinity, lastSeen: null, reactAt: Infinity, burst: 0, burstShots: 0, restUntil: 0, path: null, pathKey: null, pathAt: -Infinity, pathIndex: 0, stuckSince: null, stuckFor: 0, bought: false, deaths: [], deathsSeen: 0 };
 }
 
 /** One tick of one bot. */
