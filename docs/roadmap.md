@@ -225,15 +225,15 @@ nearby kills". The record is `docs/measures/2026-12-03-rulings.md`.
 |----|-------|------|-------|
 | 1 | Two players that move toward each other pass through each other. | run | csbih-player `hull.js:270`, `world.js:91-94` |
 | 2 | In a demo match every recorded teammate is a ghost, and a recorded player goes through walls and bodies. The owner (2026-11-14): a recorded player stays so; a player is solid once it acts on its own (stage A). | read | csbih-player `hull.js:223`, `world.js:102` |
-| 3 | No trade. A bot with a post only watches when a teammate dies; half of the others ignore the call. **Done in part** 2026-12-02: the nearest free teammates go for the trade, the others turn and watch (section 1e). No pairs yet. | read | `tactics.js deathToAnswer` |
-| 4 | The CTs rotate late and never go back. A teammate's death at a site is not an input. | read | `plan.js:16-23`, `plan.js:190-212` |
+| 3 | No trade. A bot with a post only watches when a teammate dies; half of the others ignore the call. **Done** 2026-12-22 (pairs 2026-12-15, the trade T3 to T5 of the audit). Before, 2026-12-02: the nearest free teammates go for the trade, the others turn and watch (section 1e). No pairs yet. | read | `tactics.js deathToAnswer` |
+| 4 | The CTs rotate late and never go back. A teammate's death at a site is not an input. **Done in part** 2026-12-22: a rotation ends. A death is still no input. | read | `plan.js:16-23`, `plan.js:190-212` |
 | 5 | The CTs stand too near the enemy and do not move: under 500 units from an enemy 57% against 19%. | docs | night of 2026-11-12, section 1 |
-| 6 | The view on a way looks 480 units along the path, level. No corner is checked. | read | `walk.js:162-164` |
-| 7 | No peek. A bot runs round a corner on the shortest path. | read | spec 03, section 4 |
+| 6 | The view on a way looks 480 units along the path, level. No corner is checked. **Done in part** 2026-12-22: a runner looks at the way of the enemy (`watch.js runView`). | read | `walk.js:162-164` |
+| 7 | No peek. A bot runs round a corner on the shortest path. **Done in part** 2026-12-22: a side step opens 73% of the angles, the players' 90%. | read | spec 03, section 4 |
 | 8 | Ten bots are one player: one profile, no role, no AWP, no radio, no drop of a gun. | read | `hosts/csbih/kind.js:22`, `buy.js` |
 | 9 | No grenade in a default match, and none at all on the page. | read | csbih-player `fatal.js:25-28` |
 | 10 | Time ducked: 1.0% and 1.7% against 9.3% and 12.7%. The duck tap on the run: **Done** 2026-11-13 (1.35 a minute; the middle player 1.3). | docs | night of 2026-11-12, section 8; feet record |
-| 11 | A blind bot walks on, and it is deaf too. An enemy flashbang is not in the frame. | read | `senses.js:188` |
+| 11 | A blind bot walks on, and it is deaf too. An enemy flashbang is not in the frame. **The ear: done** 2026-12-22. | read | `senses.js:188` |
 | 12 | A recorded enemy near the human does not see the human, and its shots do no damage. | read | csbih-player `rails.js:333-349`, `rails.js:466-471` |
 
 ## 3. The order
