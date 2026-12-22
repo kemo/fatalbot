@@ -674,6 +674,23 @@ test('a bot with only a pistol takes a rifle that it sees on the floor, one bot 
   assert.deepEqual(play({ gone: 40 }), [true, false], 'it does not know that the gun is gone');
 });
 
+test('a T that looks at the bomb goes on with its check while smoke can hide the defuser', () => {
+  const play = (smokes, ct) => {
+    const brain = createBrain({ map: flatMap({ sites: [{ mins: [-80, -80, 0], maxs: [80, 80, 72] }], size: 48, spawns: [-700, 700] }), ports: open(), seed: 2 });
+    brain.join(1);
+    const bomb = { state: 'planted', origin: [0, 0, 0], explodeAt: 35, defuser: null };
+    for (let tick = 1; tick <= 150; tick++) {
+      const events = tick === 1 ? [{ type: 'planted', at: bomb.origin }] : tick === 2 ? [{ type: 'defusing', player: 9 }] : [];
+      const me = player(1, 'T', [0, 400, 36], { own: true, yaw: -90, pitch: 5 });
+      brain.frame({ ...frameAt(tick, [me, player(9, 'CT', ct)], { bomb, events }), smokes });
+      brain.think(1);
+    }
+    return Boolean(brain.bots.get(1).s.defuse);
+  };
+  assert.equal(play([{ origin: [60, 0, 40], radius: 50 }], [44, 0, 36]), true, 'the smoke is over the side of the CT');
+  assert.equal(play([], [-700, -700, 36]), false, 'a clear look at a place with nobody');
+});
+
 test('two bots that go for a gun do not take the places of a hunt', () => {
   const brain = fresh([1, 2, 3]);
   const hunts = [];

@@ -384,7 +384,9 @@ export function look(c) {
   // End a check when the bot sees an empty place at the bomb. The release of the use key makes no sound.
   if (check && !occupied) {
     const at = [check[0], check[1], check[2] + 18];
-    if (inView(c, toward(eye, at)) && clear(eye, at) && !smoked(frame.smokes, eye, at)) s.defuse = null;
+    // A CT defuses from any side: smoke over one of them can hide it.
+    const hides = [[0, 0], [48, 0], [-48, 0], [0, 48], [0, -48]].some(([x, y]) => smoked(frame.smokes, eye, [at[0] + x, at[1] + y, at[2]]));
+    if (inView(c, toward(eye, at)) && clear(eye, at) && !hides) s.defuse = null;
   }
   if (me.team === 'CT') bombLook(c, eye, clear);
   if (!best) {
