@@ -473,6 +473,27 @@ test('the post of a dead CT is free: a CT that chooses a post later can take its
   assert.ok(flat(plan.posts.get(3).point, dead) < 180, `a post near the one of the dead CT (${plan.posts.get(3).point} and ${dead})`);
 });
 
+test('a guard stays with a defuser that can end in time, and leaves one that cannot', () => {
+  const play = (left, kit) => {
+    const brain = fresh([1, 2]);
+    // CT 2 defuses. CT 1 has no kit, and its own defuse would be too late.
+    const defuser = player(2, 'CT', [500, 400, 36], { own: true });
+    defuser.own.kit = kit;
+    const goals = [];
+    for (let tick = 1; tick <= 200; tick++) {
+      const bomb = { state: 'planted', origin: [500, 400, 0], explodeAt: left, defuser: tick > 10 ? 2 : null };
+      brain.frame(frameAt(tick, [player(1, 'CT', [500, 100, 36], { own: true }), defuser, player(9, 'T', [-1200, -1200, 36])], { bomb, events: tick === 1 ? [{ type: 'planted', at: bomb.origin }] : [] }));
+      brain.think(2);
+      brain.think(1);
+      goals.push(brain.debug(1).goal);
+    }
+    return goals;
+  };
+  assert.ok(play(8, true).slice(20).every((g) => g === 'guard'), 'the kit ends the defuse at second 5.1 of 8');
+  assert.ok(play(8, false).slice(20).every((g) => g === 'escape'), 'without a kit it needs 10 s of the 8');
+  assert.ok(play(10.5, false).slice(20).every((g) => g === 'guard'), 'and has them here');
+});
+
 test('a T takes the vacant plant view before the next refresh when the watcher leaves', () => {
   const sites = [{ mins: [700, -80, 0], maxs: [900, 80, 72] }];
   const brain = createBrain({ map: flatMap({ sites, size: 96, spawns: [1400, -1200] }), ports: open() });

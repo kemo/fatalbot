@@ -21,6 +21,8 @@ const GUARD = 320;
 // The defuse's seconds with a margin to walk in and start; the way is longer than the straight line by this much.
 const DEFUSE_KIT = 5.5;
 const DEFUSE_BARE = 10.5;
+// The defuse alone (s).
+const DEFUSE_TIME = { kit: 5, bare: 10 };
 const PATH_STRETCH = 1.3;
 const RUN_SPEED = 240;
 // A place of a formation that a teammate stands on: this near it is there.
@@ -460,13 +462,26 @@ function retake(c, bomb) {
   const mine = bomb.defuser === me.id;
   // The last kill changes the pace of the run. Only a defuse already in progress skips the time check.
   const need = useTime + (toBomb * PATH_STRETCH) / RUN_SPEED;
-  if (!mine && left < need && !brain.retake) return { kind: 'goto', task: 'escape', point: fleeSpot(c, bomb) };
-  if (bomb.defuser !== null && !mine && toBomb < GUARD * 2) {
+  // A guard stays while the defuse beside it can end in time: that defuse counts, not its own.
+  const ends = defuseEnd(c, bomb);
+  const guards = ends !== null && !mine && toBomb < GUARD * 2;
+  if (!mine && !(guards && ends <= bomb.explodeAt) && left < need && !brain.retake) return { kind: 'goto', task: 'escape', point: fleeSpot(c, bomb) };
+  if (guards) {
     const at = guardSpot(c, bomb.point);
     return { kind: 'hold', task: 'guard', point: at, look: flat(at, o) < 32 ? { yaw: me.yaw, pitch: 0 } : null, rest: true };
   }
   const near = mine || distance(o, bomb.point) <= DEFUSE_NEAR;
   return { kind: 'defuse', point: near ? null : over(bomb.point), near, look: near ? toward(eyeOf(me), bomb.point) : null };
+}
+
+/**
+ * The time at which the defuse that runs now ends, or null with none. The team counts from its start. A person's kit
+ * is not known: the count then takes the short defuse.
+ */
+function defuseEnd({ team, time, mates }, { defuser }) {
+  if (defuser === null) return (team.defuse = null);
+  if (team.defuse?.by !== defuser) team.defuse = { by: defuser, since: time };
+  return team.defuse.since + (mates.find((m) => m.id === defuser)?.own?.kit === false ? DEFUSE_TIME.bare : DEFUSE_TIME.kit);
 }
 
 /**

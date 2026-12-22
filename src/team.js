@@ -65,6 +65,8 @@ export class Team {
     this.pickups = new Map();
     // The time of the first kill of the round that the feed showed, or null.
     this.firstKill = null;
+    // The defuse that runs: {by, since} (tactics.js defuseEnd).
+    this.defuse = null;
   }
 
   /**
