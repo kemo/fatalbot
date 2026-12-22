@@ -1147,3 +1147,36 @@ test('a CT runs to the bomb past an enemy far away until it can use the key', ()
     assert.ok(used <= 475, `seed ${seed}: in time for a kit, at tick ${used}`);
   }
 });
+
+test('the clocks of the bomb: a plant with 3.5 s left starts in a fight, and a defuse with 5.1 s left does not', () => {
+  const site = [{ mins: [-80, -80, 0], maxs: [80, 80, 72] }];
+  for (let seed = 1; seed <= 6; seed++) {
+    const brain = createBrain({ map: flatMap({ sites: site, size: 56, spawns: [-800, 600] }), ports: open(), seed });
+    brain.join(1);
+    let draws = false;
+    for (let tick = 1; tick <= 5; tick++) {
+      const me = player(1, 'T', [0, 0, 36], { own: true, yaw: 0 });
+      me.own.weapons.c4 = { clip: 0, reserve: 0 };
+      const frame = frameAt(tick, [me, player(9, 'CT', [600, 0, 36])], { bomb: { state: 'carried', carrier: 1 } });
+      frame.round.timeLeft = 3.5 - tick / 100;
+      brain.frame(frame);
+      draws ||= brain.think(1).weapon === 'c4';
+    }
+    assert.ok(draws, `seed ${seed}: the C4 for a plant that can end`);
+    // In retakes a CT never runs from the blast: with no time for the defuse it fights.
+    const retake = createBrain({ map: map(), ports: open(), seed, retake: true });
+    retake.join(1);
+    let uses = 0;
+    let yaw = 180;
+    for (let tick = 1; tick <= 200; tick++) {
+      const me = player(1, 'CT', [500, 400, 36], { own: true, yaw });
+      me.own.kit = true;
+      const bomb = { state: 'planted', origin: [460, 400, 24], explodeAt: 5.7, defuser: null };
+      retake.frame(frameAt(tick, [me, player(9, 'T', [100, 400, 36])], { bomb, events: tick === 1 ? [{ type: 'planted', at: bomb.origin }] : [] }));
+      const cmd = retake.think(1);
+      yaw = cmd.yaw;
+      if (retake.bots.get(1).s.target && tick > 55 && cmd.use) uses++;
+    }
+    assert.equal(uses, 0, `seed ${seed}: no key for a defuse that the blast ends`);
+  }
+});

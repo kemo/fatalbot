@@ -37,6 +37,8 @@ const DEFUSE_TIME = { kit: 5, bare: 10 };
 const DEFUSER_GAIN = 1;
 // The shortest fight between two starts of a defuse (s).
 const DEFUSE_FIGHT = 1;
+// The time that a defuse needs over its seconds (s): the turn to the bomb, and the check of the host each 0.12 s.
+const DEFUSE_START = 0.25;
 // So many bots of a team hunt one enemy: places within SAME_CONTACT units are one.
 const HUNTERS = 2;
 const SAME_CONTACT = 400;
@@ -603,7 +605,7 @@ function retake(c, bomb) {
   const near = mine || distance(o, bomb.point) <= DEFUSE_NEAR;
   // With no time for a fight and a new start, this defuse is the last one, when it can end in time.
   const seconds = own.kit ? DEFUSE_TIME.kit : DEFUSE_TIME.bare;
-  const last = near && left < seconds + DEFUSE_FIGHT && (mine ? ends <= bomb.explodeAt + 0.05 : left > seconds);
+  const last = near && left < seconds + DEFUSE_FIGHT && (mine ? ends <= bomb.explodeAt : left > seconds + DEFUSE_START);
   return { kind: 'defuse', point: near ? null : over(bomb.point), near, last, ends: mine ? ends : Infinity, look: near ? toward(eyeOf(me), bomb.point) : null };
 }
 

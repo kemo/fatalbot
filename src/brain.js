@@ -75,7 +75,7 @@ const DEFUSE_LAST = 1;
 // the clock ends first is no reason to leave a fight.
 const PLANT_LAST = 5;
 const PLANT_SECONDS = 3;
-const C4_DRAW = 0.75;
+const PLANT_START = 0.05;
 // Seconds without an enemy after which a pistol drawn in a fight goes back for the rifle.
 const RIFLE_BACK = 2;
 // A sniper holds its scope this long (s) after the last sight of an enemy, and with the feet not in a fight.
@@ -284,7 +284,7 @@ function command(c) {
   const { timeLeft } = frame.round;
   if (goal.kind !== 'plant') s.armAt = null;
   const last = defuses ? goal.last || goal.ends - time < DEFUSE_LAST
-    : timeLeft < PLANT_LAST && timeLeft > (s.armAt == null ? PLANT_SECONDS + (me.weapon === 'c4' ? 0 : C4_DRAW) : PLANT_SECONDS - (time - s.armAt) - 0.05);
+    : timeLeft < PLANT_LAST && timeLeft > PLANT_SECONDS + PLANT_START - (time - (s.armAt ?? time));
   const holds = (defuses || goal.kind === 'plant') && Boolean(s.target) && (time < s.reactAt || last);
   const fighting = !rush && !pickup && !holds && Boolean(s.target) && time - s.seenAt < (defuses ? DEFUSE_MEMORY : MEMORY);
   if (giveUp(c, fighting)) {
