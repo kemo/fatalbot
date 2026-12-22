@@ -417,7 +417,8 @@ them to the brain as `map.plans` (spec 02). With them:
 - A bot that waits for a known enemy (at its post, where the contact found it, or in cover) and a T at its post
   after the plant step in the same way, with the view where the enemy comes into sight. A bot that waits plants
   its feet when a sign of that enemy is under 2 s old and within 700 units, on its own floor or in its sight. The floors about a cover are out of the
-  enemy's sight; the floors about a post after the plant see what the post watches.
+  enemy's sight; the floors about a post after the plant see what the post watches and have
+  cover: nearly that of the post, or 0.8 of 2 (`tactics.js STEP_COVER`).
 - After a plant, keep one T on the plant view at each refresh. The other Ts share routes from CT
   spawn and the most recent CT call. They need no line to the bomb: the recorded Ts have one in 16% to 19% of
   their time after a plant (docs/measures/2026-12-22-audit.md). Rate a position within 300 units of any approach lower for

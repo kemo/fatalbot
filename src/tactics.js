@@ -631,6 +631,9 @@ function stopsDefuse({ me, mates, brain }, point) {
   return false;
 }
 
+// Cover (0 to 2) that is enough for a step from a post after the plant, also when the post itself has more.
+const STEP_COVER = 0.8;
+
 /** A T after the plant: to a CT that defuses, away from the blast at the end, else a post that sees the bomb. */
 function afterPlant(c, bomb) {
   const { me, s, time } = c;
@@ -652,7 +655,7 @@ function afterPlant(c, bomb) {
     post.spots = post.hurt ? [] : spotsAbout(c.brain, spot, (p) =>
       flat(p, bomb.point) >= POST_NEAR && post.entries.every((e) => flat(p, e) >= ENTRY_ROOM) &&
       (!guards || ports.traceLine(eyeAt(p), at) >= 1) &&
-      ports.traceLine(eyeAt(p), eyeAt(watch)) >= 1 && shelter(ports, p, watch) >= post.cover - 0.15);
+      ports.traceLine(eyeAt(p), eyeAt(watch)) >= 1 && shelter(ports, p, watch) >= Math.min(post.cover - 0.15, STEP_COVER));
   }
   let point = spot;
   if (flat(spot, o) < 200 && post.spots.length) {
