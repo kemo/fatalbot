@@ -25,6 +25,8 @@ const GUARD_NEAR = 150;
 const GUARD_FAR = 450;
 const GUARD_TRIES = 40;
 const GUARD_CALL = 10;
+// Two guards watch places this far apart (units).
+const GUARD_VIEWS = 300;
 // The defuse's seconds with a margin to walk in and start; the way is longer than the straight line by this much.
 const DEFUSE_KIT = 5.5;
 const DEFUSE_BARE = 10.5;
@@ -285,6 +287,7 @@ export function decide(c) {
   if (c.s.guard && goal.task !== 'guard') {
     c.s.guard = null;
     c.team.take('guard', c.bot.id, null);
+    c.team.take('guarded', c.bot.id, null);
   }
   return goal;
 }
@@ -694,8 +697,8 @@ function fleeSpot(c, bomb) {
 
 /**
  * The post of a CT that guards a defuse: {at, watch}. A floor GUARD_NEAR to GUARD_FAR units from the bomb with a line
- * to it, with cover from where the Ts are (`watch`: the freshest call, or null), away from the other guards. Chosen
- * again every POST_EVERY seconds.
+ * to it, with cover from where the Ts come from (`watch`: a fresh call or a way in, another one for each guard), away
+ * from the other guards. Chosen again every POST_EVERY seconds.
  */
 function guardPost(c, bomb) {
   const { me, bot, s, time, team, brain } = c;
@@ -703,7 +706,11 @@ function guardPost(c, bomb) {
   const o = me.origin;
   const key = pointKey(bomb);
   if (s.guard?.key === key && time < s.guard.until) return s.guard;
-  const watch = team.enemiesSeen(time, GUARD_CALL)[0]?.point ?? null;
+  // A guard watches a call or a way in that no other guard watches.
+  const site = nearestSite(brain, bomb);
+  const views = [...team.enemiesSeen(time, GUARD_CALL).map((g) => g.point), ...(site >= 0 ? siteInfo(brain, site).entries : [])];
+  const watched = team.takenBy('guarded', bot.id);
+  const watch = views.find((p) => watched.every((q) => flat(p, q) > GUARD_VIEWS)) ?? views[0] ?? null;
   const taken = team.takenBy('guard', bot.id);
   const plant = [bomb[0], bomb[1], bomb[2] + 8];
   const near = [];
@@ -723,6 +730,7 @@ function guardPost(c, bomb) {
   }
   at ??= guardSpot(c, bomb);
   team.take('guard', bot.id, at);
+  team.take('guarded', bot.id, watch);
   s.guard = { key, at, watch, until: time + POST_EVERY };
   return s.guard;
 }

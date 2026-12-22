@@ -549,6 +549,8 @@ test('two guards of a defuse take floors apart from each other, near the bomb, w
     const [a, b] = [2, 3].map((id) => brain.debug(id));
     assert.deepEqual([a.goal, b.goal], ['guard', 'guard']);
     assert.ok(flat(a.point, b.point) >= 180, `seed ${seed}: apart (${flat(a.point, b.point).toFixed(0)})`);
+    const [one, two] = [2, 3].map((id) => brain.bots.get(id).s.guard.watch);
+    assert.ok(flat(one, two) > 300, `seed ${seed}: each watches another place`);
     for (const g of [a, b]) {
       assert.ok(flat(g.point, bomb.origin) >= 150 && flat(g.point, bomb.origin) <= 450);
       assert.ok(ports.traceLine([g.point[0], g.point[1], 64], [500, 0, 8]) >= 1, 'a line to the defuser');
