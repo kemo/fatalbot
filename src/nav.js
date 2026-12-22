@@ -40,7 +40,7 @@ function index(raw) {
     if (list) list.push(i);
     else cells.set(key, [i]);
   }
-  return { count, xyz, offsets, to, kinds, cells, search: null, steps: null, floods: null, floodStack: null, parts: null, main: null, pits: null, dists: null, runs: undefined, places: null, sites: null };
+  return { count, xyz, offsets, to, kinds, cells, search: null, steps: null, floods: null, floodStack: null, parts: null, main: null, pits: null, dists: null, distsTo: null, runs: undefined, places: null, sites: null };
 }
 
 const cellKey = (x, y) => Math.floor(x / CELL + 0.5) * 65536 + Math.floor(y / CELL + 0.5);
@@ -201,16 +201,23 @@ export function waysTo(nav, to) {
   return bits;
 }
 
-/** The ways of the graph turned round, as {offsets, ends} (cached). */
+/** The ways of the graph turned round, as {offsets, ends, edges} (cached). `edges` gives the edge of each way. */
 function backOf(nav) {
   if (nav.back) return nav.back;
   const offsets = new Int32Array(nav.count + 1);
   for (let e = 0; e < nav.to.length; e++) offsets[nav.to[e] + 1]++;
   for (let n = 0; n < nav.count; n++) offsets[n + 1] += offsets[n];
   const ends = new Int32Array(nav.to.length);
+  const edges = new Int32Array(nav.to.length);
   const fill = offsets.slice(0, nav.count);
-  for (let a = 0; a < nav.count; a++) for (let e = nav.offsets[a]; e < nav.offsets[a + 1]; e++) ends[fill[nav.to[e]]++] = a;
-  return (nav.back = { offsets, ends });
+  for (let a = 0; a < nav.count; a++) {
+    for (let e = nav.offsets[a]; e < nav.offsets[a + 1]; e++) {
+      const at = fill[nav.to[e]]++;
+      ends[at] = a;
+      edges[at] = e;
+    }
+  }
+  return (nav.back = { offsets, ends, edges });
 }
 
 /** The floors that the ways {offsets, ends} lead to from `start`, as a bit set (bit n of byte n >> 3). */
@@ -311,22 +318,31 @@ export function findPath(nav, from, to, limit = 20000, avoid = null, cost = null
  * flood with the prices of findPath, kept for the last few starts.
  */
 export function distancesFrom(nav, from) {
-  const kept = (nav.dists ??= new Map());
-  let out = kept.get(from);
-  if (out) return out;
-  const { offsets } = nav;
   const steps = stepsOf(nav);
+  return distances(nav, (nav.dists ??= new Map()), from, nav.offsets, nav.to, (e) => steps[e] + KIND_COST[nav.kinds[e]]);
+}
+
+/** The length of the shortest way from every node to `to`, Infinity with none: distancesFrom against the ways. */
+export function distancesTo(nav, to) {
+  const steps = stepsOf(nav);
+  const back = backOf(nav);
+  return distances(nav, (nav.distsTo ??= new Map()), to, back.offsets, back.ends, (e) => steps[back.edges[e]] + KIND_COST[nav.kinds[back.edges[e]]]);
+}
+
+function distances(nav, kept, start, offsets, ends, price) {
+  let out = kept.get(start);
+  if (out) return out;
   out = new Float64Array(nav.count).fill(Infinity);
   const heap = { prio: new Float64Array(1024), node: new Int32Array(1024), size: 0 };
-  out[from] = 0;
-  heapPush(heap, from, 0);
+  out[start] = 0;
+  heapPush(heap, start, 0);
   while (heap.size) {
     const d = heap.prio[0];
     const at = heapPop(heap);
     if (d > out[at]) continue;
     for (let e = offsets[at]; e < offsets[at + 1]; e++) {
-      const next = nav.to[e];
-      const step = d + steps[e] + KIND_COST[nav.kinds[e]];
+      const next = ends[e];
+      const step = d + price(e);
       if (step < out[next]) {
         out[next] = step;
         heapPush(heap, next, step);
@@ -334,7 +350,7 @@ export function distancesFrom(nav, from) {
     }
   }
   if (kept.size >= 8) kept.clear();
-  kept.set(from, out);
+  kept.set(start, out);
   return out;
 }
 

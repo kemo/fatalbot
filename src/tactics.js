@@ -33,8 +33,9 @@ const CLOCK_MARGIN = 30;
 // The Ts go in with a person who carries the bomb while that person's way to the site is at most this much longer than
 // their own.
 const AHEAD = 400;
-// A dropped bomb is out of reach after this many seconds of tries from this near.
+// A dropped bomb is out of reach after this many seconds of tries from this near, on the same floor.
 const GRAB_NEAR = 100;
+const GRAB_RISE = 72;
 const GRAB_SECONDS = 8;
 // The players of a team leave their places within this many seconds of each other.
 const GO_LAG = 2;
@@ -257,7 +258,7 @@ function chooseGoal(c) {
     const near = nearestSite(brain, me.origin);
     return { kind: 'goto', task: 'carry', point: near >= 0 ? siteMid(map.bombSites[near]) : [...me.origin] };
   }
-  if (bomb?.state === 'dropped' && me.team === 'T' && nearestMate(c.mates, bomb.point) === me && !beyondReach(c, bomb.point)) return { kind: 'goto', task: 'fetch', point: over(bomb.point) };
+  if (bomb?.state === 'dropped' && me.team === 'T' && fetcher(c, bomb.point) === me.id && !beyondReach(c, bomb.point)) return { kind: 'goto', task: 'fetch', point: over(bomb.point) };
   if (route) return route;
   c.post = postOf(c);
   // A grenade of the map that is due about now and near: there, and the throw.
@@ -268,15 +269,26 @@ function chooseGoal(c) {
   return contactTask(c) ?? stage ?? seek(c) ?? objective(c);
 }
 
+/** The id of the bot that gets the dropped bomb: one answer a tick for the team. */
+function fetcher(c, point) {
+  const { team, brain, tick } = c;
+  const key = pointKey(point);
+  if (team.fetch?.key !== key) team.fetch = { key, tried: 0, by: null, tick: -1 };
+  const f = team.fetch;
+  if (f.tick !== tick) {
+    f.tick = tick;
+    f.by = nearestMate(brain.nav, c.mates, point, f.by)?.id ?? null;
+  }
+  return f.by;
+}
+
 /**
  * True once the bots of the team tried for GRAB_SECONDS, near the dropped bomb and out of a fight, and did not get it:
  * it lies where no player comes. In the demos of de_train 44 of 3864 bombs rest so (under a wagon), and 39 stay there.
  */
 function beyondReach(c, point) {
   const { me, s, team, time, dt } = c;
-  const key = pointKey(point);
-  if (team.fetch?.key !== key) team.fetch = { key, tried: 0 };
-  if (flat(me.origin, point) < GRAB_NEAR && time - s.seenAt > 2) team.fetch.tried += dt;
+  if (flat(me.origin, point) < GRAB_NEAR && abs(me.origin[2] - 36 - point[2]) < GRAB_RISE && time - s.seenAt > 2) team.fetch.tried += dt;
   return team.fetch.tried > GRAB_SECONDS;
 }
 

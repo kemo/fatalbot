@@ -6,7 +6,7 @@
 import { RAD, abs, atan2, cos, distance, eyeOf, flat, hypot, max, min, sin, toward, turn } from './geometry.js';
 import { ENGAGE, ENGAGE_DEFAULT, bestGun, isGrenade } from './weapons.js';
 import { placeAt } from './places.js';
-import { nearestNode, nodePoint } from './nav.js';
+import { distancesTo, nearestNode, nodePoint } from './nav.js';
 import { nearestSite, touches } from './sites.js';
 
 // What each sound carries (units). A step at a full run fades out at about 1250 (YaPB hears 1280); a shot carries
@@ -25,6 +25,10 @@ const BOMB_EARSHOT = 900;
 const BEEP_EARSHOT = 1000;
 // A CT sees a bomb on the floor this far away.
 const BOMB_SIGHT = 1500;
+// The bot that gets a dropped bomb changes when another one is this much nearer by its way (units). A bot with no way
+// comes after every bot with one.
+const CLOSER = 64;
+const NO_WAY = 1e6;
 // A T hears a defuse this far off (the official CS bot).
 export const DEFUSE_HEARD = 2000;
 // A defuse without a kit takes 10 s (csbih-player bomb.js). A T hears the start only.
@@ -483,15 +487,20 @@ export function personWithBomb(brain) {
 }
 
 /**
- * The bot of this brain that is nearest a point (the Ts see each other and their bomb on the radar). A teammate
- * that the brain does not drive (a person) may never go there, so it does not count.
+ * The bot of this brain with the shortest way to a point (the Ts see each other and their bomb on the radar), or
+ * null. A teammate that the brain does not drive (a person) may never go there, so it does not count. `before` is
+ * the last answer: it stays until another bot is CLOSER units nearer.
  */
-export function nearestMate(mates, point) {
+export function nearestMate(nav, mates, point, before = null) {
+  const to = nearestNode(nav, [point[0], point[1], point[2] + 36], 4, 96);
+  const ways = to >= 0 ? distancesTo(nav, to) : null;
   let best = null;
   let bestD = Infinity;
   for (const p of mates) {
     if (!p.alive || !p.own) continue;
-    const d = hypot(p.origin[0] - point[0], p.origin[1] - point[1]);
+    const n = ways ? nearestNode(nav, p.origin, 3, 48) : -1;
+    // With no floor or no way the straight line counts, after every bot with a way.
+    const d = (n >= 0 && ways[n] < Infinity ? ways[n] : NO_WAY + distance(p.origin, point)) - (p.id === before ? CLOSER : 0);
     if (d < bestD) [best, bestD] = [p, d];
   }
   return best;

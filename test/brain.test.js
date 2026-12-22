@@ -1,10 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createBrain } from '../src/brain.js';
-import { canReach, navOf, nearestNode, noWayBack, reaches, waysTo } from '../src/nav.js';
+import { canReach, distancesFrom, distancesTo, navOf, nearestNode, noWayBack, reaches, waysTo } from '../src/nav.js';
 import { checkCommand, checkFrame, checkMap } from '../src/contract.js';
 import { turn } from '../src/geometry.js';
-import { WALL_X, flatMap, flatPorts, frameAt, player, run } from './support/flat-host.js';
+import { WALL_X, flatMap, flatPorts, frameAt, player, run, twoFloors } from './support/flat-host.js';
 
 const fresh = (seed = 7, wall = {}) => {
   const brain = createBrain({ map: flatMap(), ports: flatPorts(wall), seed });
@@ -730,6 +730,29 @@ test('a jam near the point of a bot does not let its goal go: after three jams t
   const first = still.indexOf(true);
   assert.ok(first > 400 && still.slice(first, first + 390).every(Boolean), `it stands 4 s after the third jam (from tick ${first})`);
   assert.ok(still.slice(first + 410).some((v) => !v), 'then it walks again');
+});
+
+test('the bot with the shortest way gets the dropped bomb, not the one on the floor over it', () => {
+  const map = twoFloors(flatMap({ size: 60, sites: [{ mins: [500, -50, 0], maxs: [600, 50, 72] }] }), 200);
+  const brain = createBrain({ map, ports: flatPorts({ half: 0 }), seed: 3 });
+  for (const id of [1, 2, 3]) brain.join(id);
+  const bomb = { state: 'dropped', carrier: null, origin: [0, 0, 0], explodeAt: null, defuser: null, arming: null };
+  for (let tick = 1; tick <= 1200; tick++) {
+    brain.frame(frameAt(tick, [player(1, 'T', [0, 0, 236], { own: true }), player(2, 'T', [-400, 0, 36], { own: true }), player(3, 'T', [-600, 0, 36], { own: true }), player(9, 'CT', [800, 800, 36])],
+      { bomb, events: tick === 1 ? [{ type: 'dropped', at: [0, 0, 0] }] : [] }));
+    for (const id of [1, 2, 3]) brain.think(id);
+    // 12 s of T 1 over the bomb are no try to take it.
+    assert.deepEqual([1, 2, 3].filter((id) => brain.debug(id).goal === 'fetch'), [2], `tick ${tick}`);
+  }
+});
+
+test('distancesTo gives the length of the way from each floor, also where a way goes in one direction', () => {
+  // 0 > 1 > 2, and back only from 1 to 0.
+  const nav = navOf({ count: 3, xyz: new Float32Array([0, 0, 0, 24, 0, 0, 48, 0, 0]), offsets: new Int32Array([0, 1, 3, 3]), to: new Int32Array([1, 0, 2]), kinds: new Uint8Array(3) });
+  const to = distancesTo(nav, 2);
+  assert.ok(to[2] === 0 && to[1] > 0 && to[0] > to[1]);
+  assert.equal(to[0], distancesFrom(nav, 0)[2]);
+  assert.deepEqual([...distancesTo(nav, 0)].map(Number.isFinite), [true, true, false]);
 });
 
 test('a bot goes on to a dropped bomb that something holds it from, and leaves one that it does not get', () => {
