@@ -181,7 +181,12 @@ export function listen(brain, frame) {
   // A plant that no event told: a retake server puts the bomb down itself, and the bomb of the last round can lie there
   // until this one starts, or for some frames more.
   const { bomb } = frame;
-  if (bomb?.state === 'planted' && frame.round.phase === 'live' && (teams.T.bomb?.state !== 'planted' || distance(bomb.origin, teams.T.bomb.point) > NEW_PLANT)) plantTold(brain, bomb.origin, time);
+  if (bomb?.state === 'planted' && frame.round.phase === 'live') {
+    // Another place, or a later end: another bomb.
+    const known = teams.T.bomb?.state === 'planted';
+    if (!known || distance(bomb.origin, teams.T.bomb.point) > NEW_PLANT || bomb.explodeAt > (brain.bombEnds ?? Infinity) + 1) plantTold(brain, bomb.origin, time);
+    brain.bombEnds = bomb.explodeAt;
+  } else brain.bombEnds = null;
   // The HUD gives a direction at the hit, even between looks. Keep that direction once.
   for (const { id, s } of brain.bots.values()) {
     const me = brain.census.byId.get(id);

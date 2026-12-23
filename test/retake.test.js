@@ -109,6 +109,17 @@ test('a flashbang of a teammate does not turn a defuser away from the bomb', { s
   assert.ok(thrown >= 8, `${thrown} of 16 throw`);
 });
 
+test('a new bomb near the old one is a new one too: it goes off later', { skip }, () => {
+  const { world, brain } = session(1, [[448, 2112, -92]], { retake: true });
+  const plant = (origin, explodeAt) => { world.bomb = { state: 'planted', origin, explodeAt, plantedAt: 0, busy: null }; };
+  plant(BOMB, 20);
+  const told = play(world, 38, (i) => {
+    if (i === 10) plant([BOMB[0], BOMB[1] + 90, BOMB[2]], 37);
+    if (i === 12) assert.deepEqual(brain.teams.T.bomb.point, [BOMB[0], BOMB[1] + 90, BOMB[2]]);
+  });
+  assert.equal(told.at(-1), 'defused');
+});
+
 test('a new bomb takes the place of an old one that no event took away', { skip }, () => {
   const { world, brain } = session(1, [[448, 2112, -92]], { retake: true });
   const plant = (origin, explodeAt) => { world.bomb = { state: 'planted', origin, explodeAt, plantedAt: 0, busy: null }; };
