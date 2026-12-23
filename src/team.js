@@ -76,6 +76,10 @@ export class Team {
     this.defuse = null;
     // The CT that gets the defuse: {key (the bomb's place), by, tick} (tactics.js defuserOf).
     this.retake = null;
+    // The ways of the CTs to a planted bomb: bot id -> {point, order, at, apart, floors} (walk.js splitWay).
+    // `apart`: the CT comes by another way than the one before it.
+    this.ways = new Map();
+    this.waysMade = 0;
   }
 
   /**

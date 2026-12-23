@@ -140,6 +140,8 @@ function withLinks({ count, xyz, offsets, to, kinds }, links) {
 }
 
 const cellKey = (x, y) => Math.floor(x / CELL + 0.5) * 65536 + Math.floor(y / CELL + 0.5);
+/** The floors of the graph in the cell that holds a level point. */
+export const floorsAt = (nav, x, y) => nav.cells.get(cellKey(x, y)) ?? [];
 export const nodePoint = (nav, i) => [nav.xyz[i * 3], nav.xyz[i * 3 + 1], nav.xyz[i * 3 + 2]];
 
 /**

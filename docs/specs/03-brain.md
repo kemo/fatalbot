@@ -384,6 +384,11 @@ New. The reference bots have no team plan.
   its kit (`tactics.js defuserOf`), but not a CT in a fight and not one with too little time; the other CTs within 640 units of the bomb guard. With no T alive all run for it. A guard takes a floor 150 to 450
   units from the bomb with a line to it, with cover from a fresh call or a way in, 180 units from the other guards.
   Each guard watches another one. A guard stays while the defuse beside it can end in time.
+- **New (2026-12-23): two ways to a planted bomb** (`walk.js splitWay`). The CTs form two groups: a CT leaves the short way only
+  while more of the CTs before it are on that way than off it. For the second group the last 1,000 units beside that way
+  cost more, and a way that is over 900 units longer is not taken. On de_dust2 one CT comes to B through the doors and the
+  next one through the window. A CT with its own way ends it before it guards. For a plant that nobody saw, the CTs
+  go to the site where the team last knew the attack (`tactics.js attackedSite`), not to the nearest one.
 - After a plant the CTs give the retake up by the count of players, as a call of the team: with a chance of 8%
   with the Ts one ahead and 22% with two or more ahead, drawn once for each count of the round. A CT within 500
   units of the bomb plays on, and a teammate at the bomb ends the call. A CT that saves hides

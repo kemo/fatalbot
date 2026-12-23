@@ -3,7 +3,7 @@
 // which holds the fixes of many stuck bots; the traces go through the ports.
 
 import { PI, RAD, abs, atan2, cos, hypot, max, min, sign, sin } from './geometry.js';
-import { DUCK, JUMP, LADDER, WALK, findPath, navParts, nearestNode, nodePoint, searchFree, waysTo } from './nav.js';
+import { DUCK, JUMP, LADDER, WALK, findPath, floorsAt, navParts, nearestNode, nodePoint, pathLength, searchFree, waysTo } from './nav.js';
 import { lookAt } from './aim.js';
 import { restLook, runView } from './watch.js';
 import { WEAPONS, bestGun, drawOf, maxSpeedOf } from './weapons.js';
@@ -117,6 +117,21 @@ const DANGER_STEP = 40;
 
 // The duck starts this far before a ducked link of the way: the box is down 0.4 s later, at the speed of a ducked walk.
 const DUCK_LEAD = 40;
+
+// The ways of the CTs to a planted bomb part: over the last SPLIT_LAST units of the way (but for the SPLIT_FREE at its
+// end), each floor within SPLIT_WIDE units of the way of the first group costs SPLIT_STEP more for the second one. A way that
+// is SPLIT_MOST units longer than the shortest one is too late: the recorded second CT comes 2.8 s after the first.
+const SPLIT_LAST = 1000;
+const SPLIT_FREE = 200;
+const SPLIT_WIDE = 128;
+const SPLIT_STEP = 40;
+const SPLIT_MOST = 900;
+const SPLIT_GOALS = new Set(['defuse', 'search', 'guard']);
+// A CT nearer than this makes no choice any more, and a choice that is SPLIT_OLD seconds old counts no more.
+const SPLIT_NEAR = 500;
+const SPLIT_OLD = 6;
+// Two points this near are one: the bomb, and the floors of its site that the CTs search first.
+const SPLIT_SAME = 600;
 
 const fits = (ports, origin, ducked) => ports.traceHull(origin, origin, ducked) >= 1;
 const tr = { fraction: 1, startSolid: false, end: [0, 0, 0] };
@@ -420,6 +435,7 @@ function findWay(c, point, key) {
   if (lost) out = exitFrom(c, o, to, ESCAPE_TRIES * 2, me.ducked, me.ducked ? DUCK_DROP : 0).clear;
   const danger = dangerOf(c);
   s.path = from < 0 || out >= 0 ? null : findPath(nav, from, to, 20000, avoid, danger);
+  if (s.path && !stuck) s.path = splitWay(c, point, s.path, (cost) => findPath(nav, from, to, 20000, avoid, (n) => cost(n) + (danger?.(n) ?? 0)));
   // No way from the nearest floor (a box top with no way down in the graph): from the nearest one no higher than a step.
   if (!s.path && out < 0) {
     const low = nearestNode(nav, o, 8, STEP);
@@ -444,8 +460,57 @@ function findWay(c, point, key) {
   s.pathKey = key;
   s.pathAt = time;
   s.pathIndex = 0;
+  // A new way from inside a window: on to its far side, not back to the floor before it.
+  const [first, next] = s.path ?? [];
+  if (me.ducked && next?.kind === DUCK && hypot(next.point[0] - o[0], next.point[1] - o[1]) < hypot(next.point[0] - first.point[0], next.point[1] - first.point[1])) s.pathIndex = 1;
   s.pullTo = undefined;
   s.stuckSince = null;
+}
+
+/**
+ * The way of a CT to a planted bomb with Ts alive: `path`, or another one where teammates come by the same last part.
+ * The CTs that chose before keep their ways (`team.ways`). `find` gives the way for a price of the floors.
+ */
+function splitWay(c, point, path, find) {
+  const { me, team, bot, time, mates, brain } = c;
+  if (me.team !== 'CT' || team.bomb?.state !== 'planted' || !c.enemyCount || !SPLIT_GOALS.has(c.s.lastGoal)) return path;
+  const mine = team.ways.get(bot.id);
+  if (!mine?.apart && hypot(point[0] - me.origin[0], point[1] - me.origin[1]) < SPLIT_NEAR) {
+    // At the end of its way: the way stays taken while the CT lives.
+    if (mine) mine.at = time;
+    return path;
+  }
+  const same = (way) => way && time - way.at < SPLIT_OLD && hypot(way.point[0] - point[0], way.point[1] - point[1]) < SPLIT_SAME;
+  const order = same(mine) ? mine.order : (team.waysMade += 1);
+  // Two groups: a CT leaves the short way only while more of the CTs before it are on that way than off it.
+  const taken = new Set();
+  let more = 0;
+  for (const [id, way] of team.ways) {
+    if (id === bot.id || !same(way) || way.order >= order || !mates.some((p) => p.id === id && p.alive)) continue;
+    more += way.apart ? -1 : 1;
+    if (!way.apart) for (const n of way.floors) taken.add(n);
+  }
+  let best = path;
+  if (more > 0 && taken.size) {
+    const other = find((n) => (taken.has(n) ? SPLIT_STEP : 0));
+    if (other && pathLength(other) <= pathLength(path) + SPLIT_MOST) best = other;
+  }
+  team.ways.set(bot.id, { point, order, at: time, apart: best !== path, floors: floorsBeside(brain.nav, best, point) });
+  return best;
+}
+
+/** The floors within SPLIT_WIDE units of the last part of a way to `point`. */
+function floorsBeside(nav, path, point) {
+  const floors = new Set();
+  const r = SPLIT_WIDE / 32;
+  // The floors of a way lie 32 units apart: each second one is enough.
+  for (let k = 0; k < path.length; k += 2) {
+    const p = path[k].point;
+    const d = hypot(p[0] - point[0], p[1] - point[1]);
+    if (d > SPLIT_LAST || d < SPLIT_FREE) continue;
+    for (let i = -r; i <= r; i++) for (let j = -r; j <= r; j++) for (const n of floorsAt(nav, p[0] + i * 32, p[1] + j * 32)) if (abs(nav.xyz[n * 3 + 2] - p[2]) < 60) floors.add(n);
+  }
+  return floors;
 }
 
 /** True when a straight walk takes the box of the bot to the floor `node`. */

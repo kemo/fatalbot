@@ -608,9 +608,10 @@ function retake(c, bomb) {
   if (!brain.retake && !bomb.point && bomb.defuser === null && left < seconds + SEARCH_LEAST) return saveGoal(c, bomb);
   if (!brain.retake && bomb.defuser === null && (!bomb.point || flat(o, bomb.point) > SAVE_COMMITTED) && saves(c)) return saveGoal(c, bomb);
   if (!bomb.point) {
-    // Not seen yet: to the site that the team knows, else the nearest one that nobody found empty.
+    // Not seen yet: to the site that the team knows, else to the one that the attack was at, else the nearest one that
+    // nobody found empty.
     const open = (k) => !c.team.noBomb.has(k);
-    const pick = bomb.site === null ? nearestSite(brain, o, open) : open(bomb.site) ? bomb.site : -1;
+    const pick = bomb.site === null ? attackedSite(c, open) ?? nearestSite(brain, o, open) : open(bomb.site) ? bomb.site : -1;
     // To a floor inside the site: its middle can lie in a crate.
     const at = pick >= 0 ? siteSpot(c, pick) ?? siteMid(brain.map.bombSites[pick]) : null;
     return at ? { kind: 'goto', task: 'search', point: at } : { kind: 'hold', point: null };
@@ -623,8 +624,10 @@ function retake(c, bomb) {
   const guards = ends !== null && !mine && toBomb < GUARD * 2;
   if (!mine && !(guards && ends <= bomb.explodeAt) && left < defuseNeeds(near ? 0 : toBomb * PATH_STRETCH, own.kit) && !brain.retake) return { kind: 'goto', task: 'escape', point: fleeSpot(c, bomb) };
   // One CT gets the defuse. The others near the bomb guard its way, but with no T left all of them run for it.
-  const waits = bomb.defuser === null && !alone && toBomb < GUARD * 2 && ![null, me.id].includes(defuserOf(c, bomb.point, left));
-  if (guards || waits) {
+  // One that comes by a way of its own (walk.js splitWay) ends that way first.
+  const nearBy = GUARD * (c.team.ways.get(c.bot.id)?.apart ? 1 : 2);
+  const waits = bomb.defuser === null && !alone && toBomb < nearBy && ![null, me.id].includes(defuserOf(c, bomb.point, left));
+  if ((guards && toBomb < nearBy) || waits) {
     const { at, watch } = guardPost(c, bomb.point);
     const there = flat(at, o) < 32;
     if (there && watch) return { kind: 'hold', task: 'guard', point: at, look: toward(eyeOf(me), eyeAt(watch)) };
@@ -634,6 +637,13 @@ function retake(c, bomb) {
   const last = near && left < seconds + DEFUSE_FIGHT && (mine ? ends <= bomb.explodeAt : left > seconds + Math.max(0, DEFUSE_START - (time - (s.useAt ?? time))));
   s.useAt = last && !mine ? s.useAt ?? time : null;
   return { kind: 'defuse', point: near ? null : over(bomb.point), near, last, ends: mine ? ends : Infinity, look: near ? toward(eyeOf(me), bomb.point) : null };
+}
+
+/** The site where the team last knew the attack (plan.js rotate, lean), for a plant that nobody saw; null for none. */
+function attackedSite(c, open) {
+  const { plan } = c.team;
+  const sites = [plan?.rotate?.site, ...[...(plan?.leans?.values() ?? [])].sort((a, b) => b.at - a.at).map((to) => to.site)];
+  return sites.find((k) => k !== undefined && open(k)) ?? null;
 }
 
 /**
