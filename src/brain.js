@@ -445,8 +445,9 @@ function command(c) {
   // A grenade in the hand with no throw to make: back to the gun.
   if (!throwing && !fighting && goal.kind !== 'plant' && isGrenade(cmd.weapon ?? me.weapon)) cmd.weapon = bestGun(own);
   // A flashbang of the team is in the air and the eye sees where it goes off: the view turns away from it, as a
-  // player turns on the call. A fight goes on: there the enemy is the nearer danger.
-  if (!rush && !pickup && !throwing && !fighting) {
+  // player turns on the call. A fight goes on: there the enemy is the nearer danger. A defuse goes on too: the game ends it
+  // when the view leaves the bomb.
+  if (!rush && !pickup && !throwing && !fighting && !defuses) {
     const eye = eyeOf(me);
     const flash = flashToAvoid(c, eye);
     if (flash) lookAt(c, cmd, yawTo(flash, eye), 0);

@@ -9,11 +9,12 @@ const skip = csbihMissing('de_dust2') ?? false;
 const core = skip ? null : await loadCore();
 const BOMB = [-1600, 2600, 0];
 
-function session(seed, cts) {
+// `cts`: the place of each CT. `ids`: their numbers, in the order in which the host asks for the commands.
+function session(seed, cts, { ids = cts.map((_, i) => i + 1), retake = false, nades = [] } = {}) {
   const level = loadLevel(core, 'de_dust2', { v16: false });
   const world = new core.world.World(level.hulls, { rules: level.rules, nav: level.nav, seed });
-  const host = csbihHost(core, world, level, { seed });
-  const players = cts.map((origin, i) => world.addPlayer({ id: i + 1, team: 'CT', origin, yaw: 180, weapon: 'm4a1', weapons: ['knife', 'usp'], controller: host.controller(i + 1) }));
+  const host = csbihHost(core, world, level, { seed, retake });
+  const players = cts.map((origin, i) => world.addPlayer({ id: ids[i], team: 'CT', origin, yaw: 180, weapon: 'm4a1', weapons: ['knife', 'usp', ...(nades[i] ?? [])], controller: host.controller(ids[i]) }));
   // A T far away that stands: the round goes on.
   world.addPlayer({ id: 9, team: 'T', origin: [-600, -700, 200] });
   world.freezeUntil = 0;
@@ -35,6 +36,34 @@ test('two CTs that come from mid to a bomb at B part: one through the doors, the
     }
     assert.deepEqual([...by.values()].sort(), ['doors', 'window'], `seed ${seed}`);
   }
+});
+
+/** Steps the world for `seconds` or to the end of the bomb. Returns the names of the bomb's events; `each(i)` runs after each step. */
+function play(world, seconds, each = () => {}) {
+  const told = [];
+  for (let i = 0; i < seconds * 100 && !['defused', 'exploded'].includes(told.at(-1)); i++) {
+    world.step();
+    for (const e of world.events) if (['defusing', 'defuse-stop', 'defused', 'exploded', 'throw'].includes(e.type)) told.push(e.type);
+    world.events.length = 0;
+    each(i);
+  }
+  return told;
+}
+
+test('a flashbang of a teammate does not turn a defuser away from the bomb', { skip }, () => {
+  const at = [1152, 2600, 96];
+  let thrown = 0;
+  for (let seed = 1; seed <= 16; seed++) {
+    const { world, brain, players } = session(seed, [[1152, 2600, 132], [1216, 2304, 164]], { retake: true, nades: [[], ['flashbang']] });
+    players[0].kit = true;
+    // The time for one defuse with the kit, and for no second one.
+    world.bomb = { state: 'planted', origin: at, explodeAt: 5.5, plantedAt: 0, busy: null };
+    const told = play(world, 6, (i) => { if (i % 50 === 0) brain.teams.CT.call(9, [1536, 1280, 36], 0, world.time); });
+    if (told.includes('throw')) thrown++;
+    assert.equal(told.at(-1), 'defused', `seed ${seed}: ${told}`);
+    assert.ok(!told.includes('defuse-stop'), `seed ${seed}: ${told}`);
+  }
+  assert.ok(thrown >= 8, `${thrown} of 16 throw`);
 });
 
 test('one CT alone takes the short way', { skip }, () => {
