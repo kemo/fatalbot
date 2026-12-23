@@ -193,6 +193,21 @@ test('no bot buys an AWP after a person took one', () => {
   assert.ok(between >= 3, `${between} seeds with the richest bot last`);
 });
 
+test('a chosen bot that gets a rifle before its buy leaves the AWP to the next one', () => {
+  let between = 0;
+  for (const seed of SEEDS) {
+    const { awps, buys } = awpsOf([1, 2, 3].map((id) => ({ id, money: 8000 })), {
+      seed,
+      // The first bot to buy left the AWP to bot 1.
+      each: (tick, players, done) => { if (done.length === 1 && done[0].id !== 1) players[0].own.weapons.m4a1 = { clip: 30, reserve: 90 }; },
+    });
+    if (buys[1].id !== 1) continue;
+    between++;
+    assert.deepEqual(awps, [buys[2].id], `seed ${seed}`);
+  }
+  assert.ok(between >= 2, `${between} seeds with bot 1 in the middle`);
+});
+
 test('with the same money one bot buys the AWP, whatever the order of the players and of the commands', () => {
   const people = [1, 2, 3].map((id) => ({ id, money: 8000 }));
   for (const seed of SEEDS) for (const list of [people, [...people].reverse()]) for (const ask of [[1, 2, 3], [3, 2, 1]]) assert.deepEqual(awpsOf(list, { seed, ask }).awps, [1], `seed ${seed}, ${ask}`);

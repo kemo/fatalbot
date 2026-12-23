@@ -65,6 +65,8 @@ export class Team {
     this.buyCall = null;
     // The bot that buys the AWP of this round, null for none (buy.js awpBuyer).
     this.awp = null;
+    // The bot that bought it, null before the buy.
+    this.awpBought = null;
     // True once an enemy was alive in this round: with none alive after that, the round is the team's.
     this.enemiesLived = false;
     // The team's calls after a plant, by the players alive ("2v4" -> true: it gives the retake up; tactics.js).
