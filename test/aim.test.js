@@ -6,13 +6,14 @@ import { hand, startHand } from '../src/aim.js';
 import { seeded } from '../src/random.js';
 
 /** The error of the view to the side (degrees) in each tick of a fight of `seconds` with an enemy that stands. */
-function fightWith({ distance = 750, drift = 1, zoom = 0, seconds = 60, seed = 1 } = {}) {
+function fightWith({ distance = 750, drift = 1, zoom = 0, fires = false, seconds = 60, seed = 1 } = {}) {
   const me = { yaw: 20, pitch: 5, velocity: [0, 0, 0], onGround: true };
   const c = { me, own: { zoom }, s: {}, skill: { ...DEFAULT_PROFILE, drift }, time: 0, dt: 0.01, random: seeded(seed) };
   startHand(c);
   const errors = [];
   for (let i = 0; i < seconds * 100; i++) {
     c.time = i / 100;
+    if (fires) c.s.firedAt = c.time;
     const cmd = {};
     const off = hand(c, cmd, 0, 0, distance);
     assert.ok(off >= Math.abs(cmd.yaw) - 1e-9, 'the bot sees the whole error');
@@ -48,4 +49,8 @@ test('the drift is smaller on a far enemy and through a scope', () => {
   assert.ok(spread(fightWith({ distance: 300 })) > 1.3 * spread(fightWith({ distance: 750 })));
   assert.ok(spread(fightWith({ distance: 1500 })) < 0.85 * spread(fightWith({ distance: 750 })));
   assert.ok(spread(fightWith({ zoom: 1 })) < 0.75 * spread(fightWith()));
+});
+
+test('the hand holds on while the gun fires: the drift is about half', () => {
+  assert.ok(spread(fightWith({ fires: true })) < 0.65 * spread(fightWith()));
 });

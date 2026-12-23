@@ -37,6 +37,11 @@ const DRIFT_NEAR = 150;
 const DRIFT_TIME = 0.12;
 // Through a scope the picture is larger, and the drift smaller.
 const DRIFT_ZOOM = 0.5;
+// With the trigger down the hand holds on: within DRIFT_FIRES s of a shot the drift falls to DRIFT_FIRE of itself, in
+// DRIFT_HOLD s. The players' error to the side at 600 to 1,000 units is 1.1 degrees 0.5 s before the kill and 0.5 at the kill.
+const DRIFT_FIRES = 0.25;
+const DRIFT_FIRE = 0.4;
+const DRIFT_HOLD = 0.12;
 // Looking about, the hand holds an aim until the wanted one is this far away (degrees) or this old (s).
 const HOLD_ANGLE = 15;
 const HOLD_SECONDS = 0.5;
@@ -76,6 +81,7 @@ export function startHand(c) {
   s.moveAt = time + skill.reaction * ONSET * random(0.8, 1.25);
   s.move = null;
   s.drift = [0, 0];
+  s.driftPart = 1;
 }
 
 /**
@@ -88,7 +94,9 @@ export function hand(c, cmd, yaw, pitch, distance) {
   const drift = (s.drift ??= [0, 0]);
   drift[0] += -drift[0] * (dt / DRIFT_TIME) + 2 * sqrt(dt / DRIFT_TIME) * random.gauss();
   drift[1] += (drift[0] - drift[1]) * (dt / DRIFT_TIME);
-  yaw += drift[1] * skill.drift * DRIFT * pow(DRIFT_AT / max(DRIFT_NEAR, distance), DRIFT_FALL) * (own.zoom > 0 ? DRIFT_ZOOM : 1);
+  const part = time - (s.firedAt ?? -Infinity) < DRIFT_FIRES ? DRIFT_FIRE : 1;
+  s.driftPart = (s.driftPart ?? 1) + (part - (s.driftPart ?? 1)) * min(1, dt / DRIFT_HOLD);
+  yaw += drift[1] * s.driftPart * skill.drift * DRIFT * pow(DRIFT_AT / max(DRIFT_NEAR, distance), DRIFT_FALL) * (own.zoom > 0 ? DRIFT_ZOOM : 1);
   // The tremor: a slow random wander of the hand (Ornstein-Uhlenbeck), wider on the move.
   const still = me.onGround && hypot(me.velocity[0], me.velocity[1]) < 60;
   const sigma = skill.tremor * (still ? 1 : TREMOR_MOVING);
