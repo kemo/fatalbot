@@ -50,6 +50,19 @@ function play(world, seconds, each = () => {}) {
   return told;
 }
 
+test('with the time for one try the CT with the kit has the short way, whoever moves first', { skip }, () => {
+  const [a, b] = [[-620, 2150, -92], [-540, 2110, -92]];
+  for (const kit of [1, 2]) {
+    for (const ids of [[1, 2], [2, 1]]) {
+      const { world, host } = session(1, ids[0] === 1 ? [a, b] : [b, a], { ids });
+      world.players.get(kit).kit = true;
+      world.bomb = { state: 'planted', origin: BOMB, explodeAt: 12, plantedAt: 0, busy: null };
+      host.heard([{ type: 'planted', at: BOMB }]);
+      assert.equal(play(world, 13).at(-1), 'defused', `kit ${kit}, order ${ids}`);
+    }
+  }
+});
+
 test('the CT that guards a defuse keeps to it on the way to its post', { skip }, () => {
   const at = [-1664, 2752, 0];
   for (let seed = 1; seed <= 3; seed++) {

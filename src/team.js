@@ -74,10 +74,11 @@ export class Team {
     this.firstKill = null;
     // The defuse that runs: {by, since} (tactics.js defuseEnd).
     this.defuse = null;
-    // The CT that gets the defuse: {key (the bomb's place), by, tick} (tactics.js defuserOf).
+    // The CT that gets the defuse: {key (the bomb's place), by, last (the last `by` that was not null), tick} (tactics.js
+    // defuserOf).
     this.retake = null;
-    // The ways of the CTs to a planted bomb: bot id -> {point, order, at, apart, floors} (walk.js splitWay).
-    // `apart`: the CT comes by another way than the one before it.
+    // The ways of the CTs to a planted bomb: bot id -> {point, order, at, apart, first, floors} (walk.js splitWay).
+    // `apart`: the CT comes by another way than the one before it. `first`: the CT whose short way it made room for.
     this.ways = new Map();
     this.waysMade = 0;
   }

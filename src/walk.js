@@ -130,6 +130,8 @@ const SPLIT_GOALS = new Set(['defuse', 'search', 'guard']);
 // A CT nearer than this makes no choice any more, and a choice that is SPLIT_OLD seconds old counts no more.
 const SPLIT_NEAR = 500;
 const SPLIT_OLD = 6;
+// After another CT gets the defuse, the ways part again this soon after the last search (s).
+const SPLIT_AGAIN = 0.2;
 // Two points this near are one: the bomb, and the floors of its site that the CTs search first.
 const SPLIT_SAME = 600;
 
@@ -183,7 +185,7 @@ export function walkTo(c, cmd, point, facing, share = false) {
   // another search of this command the way waits a tick (nav.js searchFree).
   // In a window or under a wagon the way holds too: the floors near the bot lie before the gap and behind it.
   const inGap = s.path?.[s.pathIndex]?.kind === DUCK && s.pathKey === key && s.stuckSince === null;
-  if (nav && !me.onLadder && !inGap && (s.pathKey !== key || time - s.pathAt > 4 || (s.stuckSince !== null && time - s.stuckSince > 1)) && searchFree(c)) findWay(c, point, key);
+  if (nav && !me.onLadder && !inGap && (s.pathKey !== key || time - s.pathAt > 4 || (s.stuckSince !== null && time - s.stuckSince > 1) || (time - s.pathAt > SPLIT_AGAIN && splitsAgain(c))) && searchFree(c)) findWay(c, point, key);
   // Off the island: the way is found again at once.
   if (s.escape && hypot(s.escape[0] - o[0], s.escape[1] - o[1]) < 24) {
     s.escape = null;
@@ -467,9 +469,24 @@ function findWay(c, point, key) {
   s.stuckSince = null;
 }
 
+/** The CT that gets the defuse (tactics.js defuserOf) once it has a way to the bomb, else null. */
+function firstWay({ team, mates }) {
+  const id = team.retake?.last ?? null;
+  return id !== null && team.ways.has(id) && mates.some((p) => p.id === id && p.alive) ? id : null;
+}
+
+/** True when the way of this CT to the bomb was chosen before the team knew who gets the defuse. */
+function splitsAgain(c) {
+  const mine = c.team.ways.get(c.bot.id);
+  if (!mine || c.team.bomb?.state !== 'planted') return false;
+  const first = firstWay(c);
+  return first !== null && mine.first !== first && (first !== c.bot.id || mine.apart);
+}
+
 /**
- * The way of a CT to a planted bomb with Ts alive: `path`, or another one where teammates come by the same last part.
- * The CTs that chose before keep their ways (`team.ways`). `find` gives the way for a price of the floors.
+ * The way of a CT to a planted bomb with Ts alive: `path`, or another one where teammates come by the same last part. The CT
+ * that gets the defuse has the short way: a kit on the long one comes too late. The CTs that chose before the others keep their
+ * ways (`team.ways`). `find` gives the way for a price of the floors.
  */
 function splitWay(c, point, path, find) {
   const { me, team, bot, time, mates, brain } = c;
@@ -482,11 +499,12 @@ function splitWay(c, point, path, find) {
   }
   const same = (way) => way && time - way.at < SPLIT_OLD && hypot(way.point[0] - point[0], way.point[1] - point[1]) < SPLIT_SAME;
   const order = same(mine) ? mine.order : (team.waysMade += 1);
+  const first = team.retake?.last === bot.id ? bot.id : firstWay(c);
   // Two groups: a CT leaves the short way only while more of the CTs before it are on that way than off it.
   const taken = new Set();
   let more = 0;
   for (const [id, way] of team.ways) {
-    if (id === bot.id || !same(way) || way.order >= order || !mates.some((p) => p.id === id && p.alive)) continue;
+    if (id === bot.id || first === bot.id || !same(way) || (way.order >= order && id !== first) || !mates.some((p) => p.id === id && p.alive)) continue;
     more += way.apart ? -1 : 1;
     if (!way.apart) for (const n of way.floors) taken.add(n);
   }
@@ -495,7 +513,7 @@ function splitWay(c, point, path, find) {
     const other = find((n) => (taken.has(n) ? SPLIT_STEP : 0));
     if (other && pathLength(other) <= pathLength(path) + SPLIT_MOST) best = other;
   }
-  team.ways.set(bot.id, { point, order, at: time, apart: best !== path, floors: floorsBeside(brain.nav, best, point) });
+  team.ways.set(bot.id, { point, order, at: time, apart: best !== path, first, floors: floorsBeside(brain.nav, best, point) });
   return best;
 }
 

@@ -609,6 +609,9 @@ function retake(c, bomb) {
   // In retakes there is no next round to save a gun for: the CTs always play the retake (brain.retake).
   if (!brain.retake && !bomb.point && bomb.defuser === null && left < seconds + SEARCH_LEAST) return saveGoal(c, bomb);
   if (!brain.retake && bomb.defuser === null && (!bomb.point || flat(o, bomb.point) > SAVE_COMMITTED) && saves(c)) return saveGoal(c, bomb);
+  // The ways to the bomb part behind the CT that gets the defuse (walk.js splitWay): it is chosen from far away too.
+  const known = bomb.point ?? (bomb.site === null ? null : siteMid(brain.map.bombSites[bomb.site]));
+  const first = known && defuserOf(c, known, left);
   if (!bomb.point) {
     // Not seen yet: to the site that the team knows, else to the one that the attack was at, else the nearest one that
     // nobody found empty.
@@ -629,7 +632,7 @@ function retake(c, bomb) {
   // One that comes by a way of its own (walk.js splitWay) ends that way first. A guard keeps the wide limit: its post can lie
   // GUARD_FAR from the bomb.
   const nearBy = GUARD * (c.team.ways.get(c.bot.id)?.apart && !s.guard ? 1 : 2);
-  const waits = bomb.defuser === null && !alone && toBomb < nearBy && ![null, me.id].includes(defuserOf(c, bomb.point, left));
+  const waits = bomb.defuser === null && !alone && toBomb < nearBy && ![null, me.id].includes(first);
   if ((guards && toBomb < nearBy) || waits) {
     const { at, watch } = guardPost(c, bomb.point);
     const there = flat(at, o) < 32;
@@ -657,7 +660,7 @@ function defuserOf(c, point, left) {
   const { team, brain, tick, mates } = c;
   const { nav } = brain;
   const key = pointKey(point);
-  if (team.retake?.key !== key) team.retake = { key, by: null, tick: -1 };
+  if (team.retake?.key !== key) team.retake = { key, by: null, last: team.retake?.last ?? null, tick: -1 };
   const r = team.retake;
   if (r.tick === tick) return r.by;
   const to = nearestNode(nav, over(point), 4, 96);
@@ -675,6 +678,7 @@ function defuserOf(c, point, left) {
     if (at < bestAt) [best, bestAt] = [p.id, at];
   }
   r.tick = tick;
+  r.last = best ?? r.last;
   return (r.by = best);
 }
 
