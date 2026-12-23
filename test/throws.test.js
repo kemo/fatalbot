@@ -186,6 +186,24 @@ test('danger during the draw brings the gun back before the pin comes out', { sk
   }
 });
 
+test('a bot fills its empty rifle before it draws a grenade', { skip }, () => {
+  let thrown = 0;
+  for (let seed = 1; seed <= 20; seed++) {
+    let empty = false;
+    const { throws } = answer({
+      seed, nades: ['hegrenade'], seconds: 9,
+      each(world, bot) {
+        const rifle = bot.guns.get('m4a1');
+        if (world.time < 0.015) rifle.clip = 0;
+        if (bot.weapon === 'hegrenade' && rifle.clip === 0) empty = true;
+      },
+    });
+    assert.ok(!empty, `seed ${seed}`);
+    thrown += throws.length;
+  }
+  assert.ok(thrown >= 3, `${thrown} throws after the reload`);
+});
+
 test('no HE leaves the hand for a place where it hurts its thrower', { skip }, () => {
   let thrown = 0;
   for (let seed = 1; seed <= 48; seed++) {

@@ -240,12 +240,15 @@ function danger({ me, own, s, team, time }) {
   return team.enemiesSeen(time, NEAR_SECONDS).some((g) => flat(g.point, me.origin) < NEAR);
 }
 
+/** True while the gun in the hand has no round to fire or loads: a grenade would end the reload. */
+const loads = ({ me, own }) => own.reloading || (own.weapons[me.weapon]?.clip === 0 && own.weapons[me.weapon].reserve > 0);
+
 /** A throw to make now, or null: {kind, key (its weapon), aim (aimFor), since, pin, count (in the pocket)}. */
 function choose(c) {
   const { own, s, team, time, random } = c;
   if (time < (s.throwAt ?? 0) || !c.every(LOOK_EVERY)) return null;
   const kinds = [...KINDS, ...(team.plan?.rush && time - s.liveAt < SMOKE_LATEST ? ['smoke'] : [])].filter((kind) => count(own, WEAPON_OF[kind]) > 0);
-  if (!kinds.length || danger(c)) return null;
+  if (!kinds.length || loads(c) || danger(c)) return null;
   const kind = kinds[Math.floor(random() * kinds.length)];
   const key = WEAPON_OF[kind];
   const aim = aimFor(c, kind, drawOf(key) + PIN);
