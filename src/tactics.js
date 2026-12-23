@@ -602,10 +602,16 @@ function retake(c, bomb) {
   const { me, own, s, time, brain } = c;
   const o = me.origin;
   const left = (bomb.explodeAt ?? Infinity) - time;
-  // With no T left alive and a teammate at the bomb, the others have nobody to guard it from: their time is free.
-  const alone = c.team.enemiesLived && !c.enemyCount;
-  if (alone && bomb.defuser !== null && bomb.defuser !== me.id) return freeGoal(c);
   const seconds = own.kit ? DEFUSE_TIME.kit : DEFUSE_TIME.bare;
+  // With no T left alive there is nobody to guard the bomb from (the owner's rule of 2026-12-23): while a teammate defuses in time,
+  // the time of the others is free. From a bomb that can go off they run.
+  const alone = c.team.enemiesLived && !c.enemyCount;
+  if (alone && bomb.defuser !== me.id) {
+    const helped = bomb.defuser !== null;
+    const late = helped ? defuseEnd(c, bomb, true) > bomb.explodeAt : left < seconds + Math.max(0, (bomb.point ? flat(o, bomb.point) : 0) - DEFUSE_NEAR) / RUN_SPEED;
+    if (late && bomb.point) return { kind: 'goto', task: 'escape', point: fleeSpot(c, bomb) };
+    if (helped) return freeGoal(c);
+  }
   // In retakes there is no next round to save a gun for: the CTs always play the retake (brain.retake).
   if (!brain.retake && !bomb.point && bomb.defuser === null && left < seconds + SEARCH_LEAST) return saveGoal(c, bomb);
   if (!brain.retake && bomb.defuser === null && (!bomb.point || flat(o, bomb.point) > SAVE_COMMITTED) && saves(c)) return saveGoal(c, bomb);
@@ -684,12 +690,13 @@ function defuserOf(c, point, left) {
 
 /**
  * The time at which the defuse that runs now ends, or null with none. The team counts from its start. A person's kit
- * is not known: the count then takes the short defuse.
+ * is not known: the count then takes the short defuse, or the long one with `sure`.
  */
-function defuseEnd({ team, time, mates }, { defuser }) {
+function defuseEnd({ team, time, mates }, { defuser }, sure = false) {
   if (defuser === null) return (team.defuse = null);
   if (team.defuse?.by !== defuser) team.defuse = { by: defuser, since: time };
-  return team.defuse.since + (mates.find((m) => m.id === defuser)?.own?.kit === false ? DEFUSE_TIME.bare : DEFUSE_TIME.kit);
+  const kit = mates.find((m) => m.id === defuser)?.own?.kit ?? !sure;
+  return team.defuse.since + (kit ? DEFUSE_TIME.kit : DEFUSE_TIME.bare);
 }
 
 /**

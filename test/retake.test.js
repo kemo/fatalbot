@@ -76,6 +76,33 @@ test('the order of the commands does not change the end of a retake', { skip }, 
   assert.deepEqual(ends[0], ends[1]);
 });
 
+test('with all Ts dead the others keep away from a bomb that goes off, and are free beside a defuse in time', { skip }, () => {
+  const at = [1152, 2600, 96];
+  for (const retake of [false, true]) {
+    for (const [kit, explodeAt, end] of [[true, 12, 'defused'], [false, 9, 'exploded']]) {
+      const { world, brain, players } = session(1, [[1152, 2640, 132], [1216, 2304, 164]], { retake });
+      const [person, bot] = players;
+      // A person at the bomb: the brain does not know the kit of a person.
+      person.controller = { command: () => ({ yaw: -90, pitch: 70, forward: 0, side: 0, jump: false, duck: false, attack: false, use: true }) };
+      person.kit = kit;
+      bot.kit = false;
+      world.bomb = { state: 'planted', origin: at, explodeAt, plantedAt: 0, busy: null };
+      const goals = new Set();
+      let far = 0;
+      const told = play(world, 13, (i) => {
+        if (i === 20) Object.assign(world.players.get(9), { alive: false, health: 0, diedAt: world.time });
+        if (i < 60) return;
+        goals.add(brain.debug(2).goal);
+        far = Math.max(far, Math.hypot(bot.body.origin[0] - at[0], bot.body.origin[1] - at[1]));
+      });
+      const name = `retake ${retake}, ${end}`;
+      assert.equal(told.at(-1), end, name);
+      assert.deepEqual([...goals], [end === 'defused' ? 'free' : 'escape'], name);
+      if (end === 'exploded') assert.ok(far > 1000, `${name}: ${far.toFixed(0)} units from the bomb`);
+    }
+  }
+});
+
 test('the CT that guards a defuse keeps to it on the way to its post', { skip }, () => {
   const at = [-1664, 2752, 0];
   for (let seed = 1; seed <= 3; seed++) {
