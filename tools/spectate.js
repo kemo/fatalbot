@@ -29,6 +29,7 @@ for (let i = 0; i < argv.length; i++) {
   const key = argv[i].replace(/^--/, '');
   if (key === 'help' || !(key in args)) {
     console.log('node tools/spectate.js [--maps de_dust2,de_inferno] [--half 15] [--seed n] [--port 3038] [--no-play] [--no-serve]');
+    console.log('  --half: the rounds of a half. Take 15 or 12: with another number the first page shows the score of one half only.');
     process.exit(key === 'help' ? 0 : 1);
   }
   args[key] = typeof args[key] === 'boolean' ? true : argv[++i];
