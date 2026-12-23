@@ -1,6 +1,6 @@
 # 2026-12-23. The repairs after the review of Codex
 
-Codex read PRs 7 to 10 and named 17 faults, then it read the repairs five times. The branch `fix/codex-review-2026-12-23` holds the
+Codex read PRs 7 to 10 and named 17 faults, then it read the repairs six times. The branch `fix/codex-review-2026-12-23` holds the
 repairs on top of `9f0ef47`, the build that is live. This document has the measures of the group, not of each commit: most of the
 faults are rare, and one of them alone does not move a gate. The repairs of the brain have tests.
 
@@ -59,9 +59,16 @@ The owner's rule of 2026-12-23: the other CTs are free, and they run from a bomb
 that a CT could end. Two searches with random places in the sites of the four maps, with and without a kit:
 
 - One CT with 0.08 s more than it needs (`b51d64b`): no defuse given up in 4,260 cases. The form of `599ae6d` gave up 23 of 144.
-- Two CTs, one with a kit, 0.6 s to 6.6 s more than that one needs: against `b51d64b` the last rule wins 12 defuses and loses 2 of 1,209 cases.
-  96.7% of them end in a defuse on de_dust2, 95% to 99% on the other maps. Not repaired: two CTs that push against each other at the
-  ledge of site A (de_dust2), where neither gets to the bomb in time.
+- Two CTs with little time (0.1 s to 5.1 s more than the CT with the kit needs, or the bare one with no kit), the last rule against
+  `9f0ef47`, 812 cases for each row:
+
+| Kits | Defused before | Defused now | Won | Lost |
+| --- | ---: | ---: | ---: | ---: |
+| One of the two | 75% | 96% | 169 | 1 |
+| Both | 98% | 98% | 4 | 0 |
+| None | 99% | 99% | 2 | 0 |
+
+Not repaired: two CTs that push against each other at the ledge of site A (de_dust2), where neither gets to the bomb in time.
 
 ## The money of the CTs in the call of a rush
 

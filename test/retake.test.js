@@ -168,6 +168,21 @@ test('with all Ts dead a CT with no kit leaves the bomb to one with a kit when i
   }
 });
 
+test('with all Ts dead a CT that looks at the bomb does not leave it to one with the same kit', { skip }, () => {
+  const bomb = [-1671, 2683, 0.03125];
+  for (const retake of [false, true]) {
+    const { world, host, players } = session(1, [[-1671, 2647, 36], [-1671, 2699, 36]], { retake });
+    for (const p of players) Object.assign(p, { kit: true, yaw: 90 });
+    players[0].pitch = 55;
+    world.bomb = { state: 'planted', origin: bomb, explodeAt: 5.2, plantedAt: 0, busy: null };
+    host.heard([{ type: 'planted', at: bomb }]);
+    const told = play(world, 6, (i) => {
+      if (i === 0) Object.assign(world.players.get(9), { alive: false, health: 0, diedAt: world.time });
+    });
+    assert.equal(told.at(-1), 'defused', `retake ${retake}`);
+  }
+});
+
 test('with all Ts dead a defuse that stops and starts again too late sends the others away', { skip }, () => {
   const at = [1152, 2600, 96];
   const { world, brain, players } = session(1, [[1152, 2640, 132], [1216, 2304, 164]], { retake: true });
