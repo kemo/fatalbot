@@ -14,6 +14,7 @@ export const TEAMS = ['Alfa', 'Bravo'];
  * halves}, a half being the result of runMatch.
  */
 export function teamMatch({ core, level, seed = 1, half = 15, record = null, told = null }) {
+  if (!Number.isInteger(half) || half < 1) throw new RangeError(`A half has a whole number of rounds, 1 or more: ${half}`);
   const score = [0, 0];
   const halves = [];
   for (const teamT of [0, 1]) {
