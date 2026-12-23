@@ -186,8 +186,8 @@ function aimFor(c, kind, lead) {
         if (v > value) [value, why] = [v, p.why];
       }
       if (value <= (best?.value ?? 0) || !fits(c, kind, point)) continue;
-      // The bot must not look into its own flashbang.
-      if (kind === 'flash' && ports.traceLine(from, point) >= 1) continue;
+      // The bot must not look into its own flashbang, nor stand in the burst of its own HE.
+      if (kind === 'flash' ? ports.traceLine(from, point) >= 1 : distance(from, point) < NEAR_MATE.he) continue;
       best = { value, why, point: [...point], yaw: yaw + dy, pitch };
     }
   }
@@ -327,12 +327,16 @@ export function runThrow(c, cmd, free) {
   if (t.stands) cmd.forward = cmd.side = 0;
   const off = turnView(me, cmd, t.aim.yaw, t.aim.pitch, dt);
   // The key stays down until the view is on the throw: the game throws when it comes up, half a second after the pin.
-  const ready = held >= PIN && off < ON_VIEW && me.onGround && t.miss <= DRIFT;
+  let ready = held >= PIN && off < ON_VIEW && me.onGround && t.miss <= DRIFT;
   if (ready) {
-    // The search flies with coarse steps. The last look at the teammates takes the step of the engine.
+    // The search flies with coarse steps, and an edge can turn the real flight away. The last look takes the step of the engine.
     const now = throwOf(eyeOf(me), me.yaw, me.pitch, me.velocity);
-    t.aim.point = [...flight(brain.ports, t.kind, now.from, now.velocity).point];
-    if (!fits(c, t.kind, t.aim.point)) return end(c, REST_FAILED);
+    const { point } = flight(brain.ports, t.kind, now.from, now.velocity);
+    ready = distance(point, t.aim.point) <= DRIFT && (t.kind !== 'he' || distance(point, me.origin) >= NEAR_MATE.he);
+    if (ready) {
+      t.aim.point = [...point];
+      if (!fits(c, t.kind, point)) return end(c, REST_FAILED);
+    }
   }
   cmd.attack = held < PRESS || !ready;
   return true;
