@@ -104,3 +104,71 @@ The last 1.2 s before a kill with a rifle, from the moment at which the crosshai
 
 The hand of the bots is as fast as the players'. It is not locked on the head, but it stays on the body too well, and
 its error to the side is too small.
+
+## The builds
+
+The measures of a build (all on de_dust2, de_inferno, de_nuke and de_train):
+
+- **Recorded teams**: `node tools/demo-arena.js --map <map> --sides <side> --seed <1 to 4> --count 4 --rounds 12`.
+- **Retakes**: 4 Ts against 5 CTs by the rules of the Retakes of csbih-player, 768 rounds, the Ts always the build `9c15b58`.
+- **Halves with money**: 15 rounds from the pistol round on, seeds 1 to 8, 480 rounds, one build against another.
+
+The error is the standard error of the difference or of the share.
+
+### The faults and the retake
+
+| Build | Recorded teams | Retakes, the CTs win |
+| --- | --- | --- |
+| Before (`9c15b58`) | 64.0% | 49.3% (1.8) |
+| The hiding place of a save (`ebd3bdd`) | -0.1 (0.1) | |
+| The step behind cover of the AWP, the ducked links (`61f2a09`) | +0.6 (0.7) | 54.6% (1.8) |
+| A plant that no event told (`a779c90`) | | 57.9% (1.8) |
+| Two ways to the bomb (`cc08d30`) | | 61.2% (1.8) |
+| All of these and the rush (`bba94ff`) | +0.5 (1.4) against `61f2a09` | |
+
+- The first two CTs come to the bomb from more than 45 degrees apart in 31% of the retakes; the recorded ones in 39%.
+- With two CTs against two Ts, more of the plants of a retake were found in time: 1 bomb of 480 exploded, before 64.
+
+### The rush
+
+Halves with money, the same build with the rush and with all of its chances at zero.
+
+| | With the rush | Without |
+| --- | ---: | ---: |
+| The Ts win | 45% of 480 | 38% of 480 |
+| de_dust2, de_inferno, de_nuke, de_train | 48%, 61%, 27%, 47% | 53%, 38%, 18%, 45% |
+
+In a rush of a full buy the Ts won 64% of 33 rounds, in another round of a full buy 54% of 212. With pistols against rifles the
+rush wins no more than another round (6% and 8%). The third T is near the site 15 to 19 s after the start, before 22 to 32 s.
+In the seeds 1 to 8 no first round of a half has a rush; over 400 seeds it is 27% of them.
+
+The score and the lost rounds in a row move the recorded shares only a little. They are inputs because the owner asked for them.
+
+### The drift of the crosshair
+
+| The error to the side before a kill with a rifle, 600 to 1,000 units (degrees, the middle) | Players | Before | Now |
+| --- | ---: | ---: | ---: |
+| 0.9 s before the kill | 1.61 | 0.98 | 1.01 |
+| 0.5 s | 1.11 | 0.67 | 0.83 |
+| 0.05 s | 0.52 | 0.46 | 0.60 |
+| Off the body, a still enemy and a running one | 59%, 67% | 44%, 46% | 51%, 56% |
+
+It costs 9.3 points (1.6) against recorded teams: 56.6% of 748 rounds, before 65.9%. T -11.0 (2.4), CT -7.7 (1.9). The first form
+kept the drift the same while the gun fired: it cost 18.7 points (1.3), and the error at the kill was 0.75 degrees.
+The reference bots that play for a recorded player have no drift, so this gate now compares a hand with a drift to one without.
+
+### The posts at a corner: tried and taken back
+
+Three forms of the worth of a post, each with a wall beside the post as a gain. The CTs of the form played against the same Ts.
+The Ts won 49% of 480 rounds against the posts of today.
+
+| Form | The Ts win | de_inferno (before 45%) |
+| --- | ---: | ---: |
+| One way in, a corner, floors behind the corner, two spots | 58% of 435 | 67% |
+| The same without the floors behind the corner | 54% of 330 | 65% |
+| The worth of today and the corner | 56% of 345 | 64% |
+
+The bots stood as the players do (a wall within 50 units in 41% of the holds, players 43%; two ways in or more in 8%, players 10%),
+and they lost more. The players know when to look out from behind the corner; the bots step out by a drawn time. So the look
+out of a corner must come first (on a sound, a call or a second of the round), and the place after it.
+

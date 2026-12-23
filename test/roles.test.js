@@ -230,3 +230,19 @@ test('a follower with no floor beside the path leaves a gap and resumes when the
   assert.ok(step(5, 268, 200) > 0.9);
   assert.ok(step(20, 180, 0) > 0.9);
 });
+
+test('the T with the AWP has no partner: it waits alone and goes in late', () => {
+  for (const awp of ids) {
+    const brain = make();
+    const team = ts();
+    team.find((p) => p.id === awp).own.weapons = { knife: {}, awp: { clip: 10, reserve: 30 } };
+    brain.frame(frameAt(1, team));
+    for (const id of ids) brain.think(id);
+    const { spots } = brain.teams.T.plan;
+    if (brain.teams.T.plan.rush) continue;
+    assert.equal(brain.debug(awp).role, 'lurker');
+    assert.equal(brain.debug(awp).partner, null);
+    assert.equal(ids.filter((id) => brain.debug(id).role === 'entry').length, 2, 'the other four form two pairs');
+    assert.ok(ids.every((id) => id === awp || distance(spots.get(id), spots.get(awp)) >= 200), 'its place is away from the others');
+  }
+});

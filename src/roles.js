@@ -41,7 +41,7 @@ const eagerFirst = (a, b) => b.initiative - a.initiative;
 const eye = (p) => [p[0], p[1], p[2] + 17];
 
 /** The players who like to go first take the lead. A carrier stays with a partner. */
-export function attackRoles(brain, bots) {
+export function attackRoles(brain, bots, awp = null) {
   const roles = new Map();
   const carrier = carrierOf(brain);
   // The carrier is the first support player, even with an odd number of bots.
@@ -53,6 +53,10 @@ export function attackRoles(brain, bots) {
     const second = free.pop();
     roles.set(second.id, { role: 'support', partner: person.id });
   }
+  // With an odd number the AWP player is the one without a partner: the recorded T with the AWP has the nearest teammate at 442
+  // units, one with a rifle at 343 (docs/measures/2026-12-23-situations.md).
+  const alone = free.length % 2 && awp !== carrier ? free.findIndex((b) => b.id === awp) : -1;
+  if (alone >= 0) roles.set(free.splice(alone, 1)[0].id, { role: 'lurker', partner: null });
   while (free.length >= 2) {
     const lead = free.shift();
     const second = free.pop();

@@ -48,26 +48,33 @@ export function teamCall(c) {
   return team.buyCall;
 }
 
+const hasAwp = (p) => (p.own ? 'awp' in p.own.weapons : p.weapon === 'awp');
+
+/** The bot of the team with the AWP in this round: the one that has it, else the one that will buy it; null for none. */
+export const awpPlayer = (c) => c.mates.find((p) => p.alive && p.own && hasAwp(p))?.id ?? awpBuyer(c);
+
+/** True when this bot buys the AWP of its team. */
+const buysAwp = (c) => awpBuyer(c) === c.me.id;
+
 /**
- * True when this bot buys the AWP of its team: the owner's default for each round of a full buy (2026-12-22). A team has
- * one AWP: no bot buys it while a teammate has one. The same bot stays the AWP player while it can pay (the recorded
- * holder of a round has the AWP again in 91% of the next ones); else the bot with the most money takes over. A bot with a
- * gun to keep does not change it.
+ * The bot that buys the AWP of its team in this round, or null: the owner's default for each round of a full buy
+ * (2026-12-22). A team has one AWP: no bot buys it while a teammate has one. The same bot stays the AWP player while it can
+ * pay (the recorded holder of a round has the AWP again in 91% of the next ones); else the bot with the most money takes
+ * over. A bot with a gun to keep does not change it.
  */
-function buysAwp(c) {
-  const { me, team, mates } = c;
+function awpBuyer(c) {
+  const { team, mates } = c;
   if (team.awp === undefined) {
     team.awp = null;
-    const has = (p) => (p.own ? 'awp' in p.own.weapons : p.weapon === 'awp');
     const pays = (p) => p.own && p.own.money >= WEAPONS.awp.price + AWP_FILL + (p.own.armor >= 100 ? 0 : EQUIPMENT.vest) && !Object.keys(p.own.weapons).some((key) => KEPT.has(key));
     const alive = mates.filter((p) => p.alive);
-    if (teamCall(c) === 'buy' && !alive.some(has)) {
+    if (teamCall(c) === 'buy' && !alive.some(hasAwp)) {
       const able = alive.filter(pays);
       team.awp = able.find((p) => p.id === team.awper)?.id ?? able.reduce((best, p) => (best && best.own.money >= p.own.money ? best : p), null)?.id ?? null;
       if (team.awp !== null) team.awper = team.awp;
     }
   }
-  return team.awp === me.id;
+  return team.awp;
 }
 
 /** The items that the bot buys now, in order. */

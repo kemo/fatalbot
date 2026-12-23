@@ -10,7 +10,7 @@
 // In both cases the CTs rotate to a site when the team sees the attack there, and a part of them on its first sign.
 
 import { clamp, exp, flat } from './geometry.js';
-import { teamCall } from './buy.js';
+import { awpPlayer, teamCall } from './buy.js';
 import { LADDER, canReach, nearestNode } from './nav.js';
 import { attackRoles, pairPlaces } from './roles.js';
 import { rushChance, rushSite, situationOf } from './rush.js';
@@ -159,6 +159,14 @@ function situationNow(brain, bots) {
   return situationOf({ buy, score: brain.score, row: brain.half.row, round: brain.half.round });
 }
 
+/** The T with the AWP in the round that starts (buy.js awpPlayer), or null. */
+function awpNow(brain, bots) {
+  const { byId } = brain.census;
+  const me = bots.length ? byId.get(bots[0].id) : null;
+  if (!me?.own || !Number.isFinite(me.own.money)) return null;
+  return awpPlayer({ me, team: brain.teams.T, brain, mates: [...byId.values()].filter((p) => p.team === 'T') });
+}
+
 /** Makes the plan of `side` for the round that starts: {site, goAt, te, spots} for the Ts, {posts, rotate} for the CTs. Each can have roles. */
 export function planRound(brain, side, time) {
   const { map, nav, random } = brain;
@@ -179,7 +187,7 @@ export function planRound(brain, side, time) {
     if (situation && draws() < rushChance(situation)) return { site: rushSite(brain, draws), goAt: time, te: null, spots: null, rush: true, situation };
     const places = mined ? floorsOf(brain, 'T', mined.points) : stagePlaces(brain, site, brain.census.T.alive < 2);
     if (!places.length) return { site, goAt: time, te: null, spots: null };
-    const roles = !mined && brain.census.T.alive >= 2 ? attackRoles(brain, bots) : null;
+    const roles = !mined && brain.census.T.alive >= 2 ? attackRoles(brain, bots, awpNow(brain, bots)) : null;
     const spots = roles ? pairPlaces(brain, site, roles, places) : deal(bots, places, at);
     // A formation with fewer places than the team has bots: the others wait at the place nearest them, so that
     // no T goes to the site alone.

@@ -426,6 +426,9 @@ New. The reference bots have no team plan.
   between them, so a pair does not stand on two floors. The support bot prefers a place behind its partner with
   a clear line between them. On the way it walks when its partner runs just ahead within 160 units.
   An urgent task, a fight or a clock under 30 s takes priority. A bot never waits for a missing partner.
+- **New (2026-12-23): the AWP player has no partner.** With an odd number of bots in the pairs the T that has the AWP, or that will
+  buy it in this round (`buy.js awpPlayer`), is the lurker: it waits away from the pairs and goes in 2 to 4 s after them. The
+  carrier stays a support player.
 - The support bot of a person looks every 2 s where that person is, and waits behind the place of the attack that they
   are at (`roles.js placeBeside`). It goes in when the person runs past its place to the site.
 - At the planned time the first players add 0 to 0.5 s, support adds 1 to 2 s and the lurker adds 2 to 4 s.
