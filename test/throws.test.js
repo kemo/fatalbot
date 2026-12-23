@@ -42,13 +42,22 @@ const stands = skip ? [] : standsOf();
 /**
  * A CT with an M4A1 and `nades` at a post, and an enemy that a teammate calls behind a corner. `at` puts
  * more players into the world: (place of the call) -> [{id, team, origin, bot (true for one of the brain)}]. Runs `seconds`; `each(world, bot, enemy, ports, host)` sees
- * each tick. `throws`: what the bot told its team of its throws.
+ * each tick. `throws`: what the bot told its team of its throws. `lag`: the commands of the bot get to the game so many ticks
+ * late, as on a real server.
  */
-function answer({ seed, nades, seconds = 6, at = () => [], each = () => {} }) {
+function answer({ seed, nades, seconds = 6, at = () => [], each = () => {}, lag = 0 }) {
   const world = new core.world.World(level.hulls, { seed, nav: level.nav, rules: level.rules });
   const host = csbihHost(core, world, level, { seed });
   const { ports } = host.brain;
   const { post, place } = stands[seed % stands.length];
+  const think = host.brain.think.bind(host.brain);
+  const late = [];
+  host.brain.think = (id) => {
+    const cmd = think(id);
+    if (id !== 1 || !lag) return cmd;
+    late.push(cmd);
+    return late.length > lag ? late.shift() : { ...cmd, attack: false, forward: 0, side: 0 };
+  };
   world.addPlayer({ id: 1, team: 'CT', origin: post, yaw: 0, weapon: 'm4a1', weapons: ['knife', 'm4a1', 'usp', ...nades], controller: host.controller(1) });
   // An enemy far away keeps the round alive.
   world.addPlayer({ id: 9, team: 'T', origin: level.rules.spawns.find((s) => s.side === 'T').origin, controller: null });
@@ -255,6 +264,12 @@ test('no HE leaves the hand for a place where it hurts its thrower', { skip }, (
     assert.ok(dist(bursts[0].at, throws[0].point) < 120, `seed ${seed}: the burst is ${dist(bursts[0].at, throws[0].point).toFixed(0)} units from the place that the team knows`);
   }
   assert.ok(thrown >= 9, `${thrown} of 48 throw`);
+});
+
+test('a thrower that runs after its own HE stops before the burst', { skip }, () => {
+  const { bursts, bot } = answer({ seed: 54, nades: ['hegrenade'], seconds: 7, lag: 3 });
+  assert.equal(bursts.length, 1);
+  assert.ok(bot.health > 85, `${bot.health} health left`);
 });
 
 test('in a match the bots buy grenades and throw them, most of them on the move', { skip }, () => {

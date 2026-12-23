@@ -448,7 +448,7 @@ function command(c) {
     cmd.jump = false;
   }
   // At the place of a lineup the throw takes the keys and the view.
-  if (!fighting && !bound && waitsForBurst(c)) cmd.forward = cmd.side = 0;
+  if (!fighting && !bound && waitsForBurst(c, cmd)) cmd.forward = cmd.side = 0;
   const free = !fighting && !bound && !angle && !c.free && !knives && !NO_THROW.has(goal.task);
   const throwing = goal.task === 'lineup' ? !fighting && lineupThrow(c, cmd) : runThrow(c, cmd, free);
   // A grenade in the hand with no throw to make: back to the gun.

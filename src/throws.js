@@ -257,16 +257,16 @@ function choose(c) {
   return aim && { kind, key, aim, since: time, pin: null, letAt: null, count: count(own, key) };
 }
 
-/** True when the next step of this bot goes into the burst of an HE of its team: it waits for the burst, as on the call. */
-export function waitsForBurst(c) {
-  const { me, team, time } = c;
+/**
+ * True when the keys of this bot take it into the burst of an HE of its team, its own too: it waits for the burst, as on
+ * the call. The keys count and not the speed: a bot that stands would start again at once.
+ */
+export function waitsForBurst({ me, team, time }, cmd) {
   const o = me.origin;
-  return team.throws.some((t) => {
-    if (t.kind !== 'he' || time - t.at > FUSE) return false;
-    const next = [o[0] + me.velocity[0] * WAIT_AHEAD, o[1] + me.velocity[1] * WAIT_AHEAD, o[2]];
-    const d = distance(o, t.point);
-    return d > NEAR_MATE.he - 40 && distance(next, t.point) < NEAR_MATE.he && distance(next, t.point) < d;
-  });
+  const way = cmd.yaw * RAD + atan2(-cmd.side, cmd.forward);
+  const ahead = hypot(cmd.forward, cmd.side) * RUN * WAIT_AHEAD;
+  const next = [o[0] + cos(way) * ahead, o[1] + sin(way) * ahead, o[2]];
+  return team.throws.some((t) => t.kind === 'he' && time - t.at <= FUSE && distance(next, t.point) < Math.min(NEAR_MATE.he, distance(o, t.point)));
 }
 
 /** Tells the team of a grenade that the bot `id` let go at `time`, or that fell from its hand: it goes off at `point`. */
