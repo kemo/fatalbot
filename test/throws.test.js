@@ -172,6 +172,20 @@ function during(most, options, act, when = (bot) => bot.weapon === 'hegrenade' |
 const pinOut = (bot) => (bot.guns.get('hegrenade')?.pin ?? null) !== null;
 const stop = (bot) => bot.guns.delete('hegrenade');
 
+test('danger during the draw brings the gun back before the pin comes out', { skip }, () => {
+  const dangers = {
+    call: (world, bot, enemy, host) => host.brain.teams.CT.call(8, bot.body.origin.map((v, i) => (i === 0 ? v + 200 : v)), 0, world.time),
+    hit: (world, bot) => { bot.lastHurt = { at: world.time, by: 9 }; },
+    flash: (world, bot) => { bot.blind = { blindUntil: world.time + 2 }; },
+  };
+  for (const [name, act] of Object.entries(dangers)) {
+    for (const { seed, gun, throws } of during(10, { seconds: 7, stop }, act)) {
+      assert.equal(throws.length, 0, `${name}, seed ${seed}: no throw`);
+      assert.ok(gun !== null && gun < 0.5, `${name}, seed ${seed}: the rifle is back after ${gun?.toFixed(2)} s`);
+    }
+  }
+});
+
 test('no HE leaves the hand for a place where it hurts its thrower', { skip }, () => {
   let thrown = 0;
   for (let seed = 1; seed <= 48; seed++) {

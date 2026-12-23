@@ -233,13 +233,19 @@ function smokeAim(c, lead) {
   return best;
 }
 
+/** True with an enemy near or a moment ago, or in the white of a flashbang: the gun stays in the hand. */
+function danger({ me, own, s, team, time }) {
+  if (time - s.seenAt < CALM || time - (own.hurt?.at ?? -Infinity) < CALM || own.blindUntil > time) return true;
+  if (s.noise && time - s.noise.at < NEAR_SECONDS && flat(s.noise.point, me.origin) < NEAR) return true;
+  return team.enemiesSeen(time, NEAR_SECONDS).some((g) => flat(g.point, me.origin) < NEAR);
+}
+
 /** A throw to make now, or null: {kind, key (its weapon), aim (aimFor), since, pin, count (in the pocket)}. */
 function choose(c) {
-  const { me, own, s, team, time, random } = c;
+  const { own, s, team, time, random } = c;
   if (time < (s.throwAt ?? 0) || !c.every(LOOK_EVERY)) return null;
   const kinds = [...KINDS, ...(team.plan?.rush && time - s.liveAt < SMOKE_LATEST ? ['smoke'] : [])].filter((kind) => count(own, WEAPON_OF[kind]) > 0);
-  if (!kinds.length || time - s.seenAt < CALM || time - (own.hurt?.at ?? -Infinity) < CALM || own.blindUntil > time) return null;
-  if (team.enemiesSeen(time, NEAR_SECONDS).some((g) => flat(g.point, me.origin) < NEAR) || (s.noise && time - s.noise.at < NEAR_SECONDS && flat(s.noise.point, me.origin) < NEAR)) return null;
+  if (!kinds.length || danger(c)) return null;
   const kind = kinds[Math.floor(random() * kinds.length)];
   const key = WEAPON_OF[kind];
   const aim = aimFor(c, kind, drawOf(key) + PIN);
@@ -298,6 +304,8 @@ export function runThrow(c, cmd, free) {
     if (t.kind === 'flash') team.flashes.push({ point: t.aim.point, until: time + FUSE + 0.2, by: bot.id });
     return end(c, REST);
   }
+  // An enemy came near before the pin was out.
+  if (t.pin === null && danger(c)) return end(c, REST_FAILED);
   cmd.attack = cmd.attack2 = cmd.reload = false;
   if (me.weapon !== t.key) {
     cmd.weapon = t.key;
