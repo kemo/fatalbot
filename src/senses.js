@@ -111,6 +111,9 @@ export function census(frame) {
   return out;
 }
 
+// A planted bomb this far from the one that the Ts know is another one (units). The C4 itself falls to the floor.
+const NEW_PLANT = 100;
+
 /**
  * The game tells every player that the bomb is planted. The Ts know where. The CTs hear that it is planted, not where; a
  * retake server announces the site of the round to all.
@@ -176,8 +179,9 @@ export function listen(brain, frame) {
     else if (e.type === 'picked') teams.T.bomb = { state: 'carried', point: null, site: null, time };
   }
   // A plant that no event told: a retake server puts the bomb down itself, and the bomb of the last round can lie there
-  // until this one starts.
-  if (frame.bomb?.state === 'planted' && frame.round.phase === 'live' && teams.T.bomb?.state !== 'planted') plantTold(brain, frame.bomb.origin, time);
+  // until this one starts, or for some frames more.
+  const { bomb } = frame;
+  if (bomb?.state === 'planted' && frame.round.phase === 'live' && (teams.T.bomb?.state !== 'planted' || distance(bomb.origin, teams.T.bomb.point) > NEW_PLANT)) plantTold(brain, bomb.origin, time);
   // The HUD gives a direction at the hit, even between looks. Keep that direction once.
   for (const { id, s } of brain.bots.values()) {
     const me = brain.census.byId.get(id);
