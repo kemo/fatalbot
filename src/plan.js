@@ -14,7 +14,7 @@ import { awpPlayer, teamCall } from './buy.js';
 import { LADDER, canReach, nearestNode } from './nav.js';
 import { attackRoles, pairPlaces } from './roles.js';
 import { rushChance, rushSite, situationOf } from './rush.js';
-import { personWithBomb } from './senses.js';
+import { aliveCount, personWithBomb, teamPlayers } from './senses.js';
 import { choosePost, nearestSite, siteMid, siteWay, siteWays, stagePlaces } from './sites.js';
 
 // The sightings of the last seconds count for a rotation; an enemy counts for the site that it is this near.
@@ -151,9 +151,8 @@ function deal(bots, places, at) {
  * one with a person: nobody can tell that person of the rush.
  */
 function situationNow(brain, bots) {
-  const { byId } = brain.census;
-  const mates = [...byId.values()].filter((p) => p.team === 'T' && p.alive);
-  const me = bots.length > 1 ? byId.get(bots[0].id) : null;
+  const mates = teamPlayers(brain, 'T').filter((p) => p.alive);
+  const me = bots.length > 1 ? mates.find((p) => p.id === bots[0].id) : null;
   if (!me?.own || !Number.isFinite(me.own.money) || brain.retake || mates.some((p) => !p.own)) return null;
   const buy = teamCall({ me, team: brain.teams.T, brain, mates });
   return situationOf({ buy, score: brain.score, row: brain.half.row, round: brain.half.round });
@@ -161,10 +160,10 @@ function situationNow(brain, bots) {
 
 /** The T with the AWP in the round that starts (buy.js awpPlayer), or null. */
 function awpNow(brain, bots) {
-  const { byId } = brain.census;
-  const me = bots.length ? byId.get(bots[0].id) : null;
+  const mates = teamPlayers(brain, 'T');
+  const me = bots.length ? mates.find((p) => p.id === bots[0].id) : null;
   if (!me?.own || !Number.isFinite(me.own.money)) return null;
-  return awpPlayer({ me, team: brain.teams.T, brain, mates: [...byId.values()].filter((p) => p.team === 'T') });
+  return awpPlayer({ me, team: brain.teams.T, brain, mates });
 }
 
 /** Makes the plan of `side` for the round that starts: {site, goAt, te, spots} for the Ts, {posts, rotate} for the CTs. Each can have roles. */
@@ -172,8 +171,9 @@ export function planRound(brain, side, time) {
   const { map, nav, random } = brain;
   const sites = map.bombSites;
   if (!sites.length) return null;
-  const bots = [...brain.bots.values()].filter((b) => b.side === side && brain.census.byId.get(b.id)?.alive);
-  const at = (bot) => brain.census.byId.get(bot.id)?.origin ?? null;
+  const byId = new Map(teamPlayers(brain, side).map((p) => [p.id, p]));
+  const bots = [...brain.bots.values()].filter((b) => b.side === side && byId.get(b.id)?.alive);
+  const at = (bot) => byId.get(bot.id)?.origin ?? null;
   if (side === 'T') {
     const mined = map.plans?.T?.length ? draw(map.plans.T, random) : null;
     const site = mined ? mined.site : Math.floor(random() * sites.length);
@@ -186,9 +186,9 @@ export function planRound(brain, side, time) {
     const draws = brain.teams.T.random;
     const rush = situation && draws() < rushChance(situation) ? rushSite(brain, draws) : -1;
     if (rush >= 0) return { site: rush, goAt: time, te: null, spots: null, rush: true, situation };
-    const places = mined ? floorsOf(brain, 'T', mined.points) : stagePlaces(brain, site, brain.census.T.alive < 2);
+    const places = mined ? floorsOf(brain, 'T', mined.points) : stagePlaces(brain, site, aliveCount(brain, 'T') < 2);
     if (!places.length) return { site, goAt: time, te: null, spots: null };
-    const roles = !mined && brain.census.T.alive >= 2 ? attackRoles(brain, bots, awpNow(brain, bots)) : null;
+    const roles = !mined && aliveCount(brain, 'T') >= 2 ? attackRoles(brain, bots, awpNow(brain, bots)) : null;
     const spots = roles ? pairPlaces(brain, site, roles, places) : deal(bots, places, at);
     // A formation with fewer places than the team has bots: the others wait at the place nearest them, so that
     // no T goes to the site alone.
@@ -281,7 +281,7 @@ export function updatePlan(brain, time) {
     counts[best]++;
     lastAt[best] = Math.max(lastAt[best], sight.time);
   }
-  const need = Math.max(ROTATE_MIN, Math.ceil(brain.census.T.alive * ROTATE_SHARE));
+  const need = Math.max(ROTATE_MIN, Math.ceil(aliveCount(brain, 'T') * ROTATE_SHARE));
   // The rotation ends when its site is quiet, or when the attack shows at another site.
   const to = plan.rotate;
   if (to) to.seen = Math.max(to.seen, lastAt[to.site]);
@@ -308,7 +308,7 @@ function lean(brain, plan, counts, time) {
   // A site that is quiet again, or an attack seen at another site, sends the defenders back.
   for (const [id, to] of leans) if (time - seenAt[to.site] > LEAN_SECONDS || (attacked && to.site !== top)) leans.delete(id);
   if (!attacked) return;
-  const alive = brain.census.CT.players.filter((p) => p.alive && plan.posts.has(p.id));
+  const alive = teamPlayers(brain, 'CT').filter((p) => p.alive && plan.posts.has(p.id));
   const siteOf = (p) => leans.get(p.id)?.site ?? plan.posts.get(p.id).site;
   const away = alive.filter((p) => siteOf(p) !== top);
   if (away.length < 2) return;

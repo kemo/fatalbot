@@ -1,7 +1,7 @@
 // The jobs of the players in a round with no recorded formation. A player's preference stays with its id
 // across rounds and changes of controller. It uses a separate stream so it does not change the hand or the map.
 import { abs, distance, eyeOf, flat } from './geometry.js';
-import { carrierOf } from './senses.js';
+import { carrierOf, teamPlayers } from './senses.js';
 import { findPath, nearestNode, pathLength } from './nav.js';
 import { siteWay, stagePlaces } from './sites.js';
 
@@ -46,7 +46,7 @@ export function attackRoles(brain, bots, awp = null) {
   const carrier = carrierOf(brain);
   // The carrier is the first support player, even with an odd number of bots.
   const free = [...bots].sort((a, b) => Number(a.id === carrier) - Number(b.id === carrier) || eagerFirst(a, b));
-  const people = brain.census.T.players.filter((p) => p.alive && !p.own);
+  const people = teamPlayers(brain, 'T').filter((p) => p.alive && !p.own);
   // A person chooses their own way. Give one bot the job of keeping room for them when their ways meet.
   for (const person of people) {
     if (!free.length) break;

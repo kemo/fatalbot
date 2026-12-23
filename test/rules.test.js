@@ -43,6 +43,13 @@ test('only the senses read the players and the bomb of a frame', () => {
   }
 });
 
+test('only the senses and the brain can read the raw census', () => {
+  for (const { name, text } of files) {
+    if (name === 'senses.js' || name === 'brain.js') continue;
+    assert.doesNotMatch(code(text), /\bcensus\b/, `${name} reads the raw census`);
+  }
+});
+
 // U+2013 and U+2014, built from their numbers so that this file holds neither.
 const DASH = new RegExp(`[${String.fromCharCode(0x2013, 0x2014)}]`);
 
