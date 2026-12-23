@@ -7,6 +7,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createBrain, DEFAULT_PROFILE } from '../src/brain.js';
 import { NO_SCOPE } from '../src/weapons.js';
+import { csbihMissing, loadCore, loadLevel } from '../hosts/csbih/load.js';
+import { csbihHost } from '../hosts/csbih/adapter.js';
+import { longPosts } from '../src/sites.js';
 import { flatMap, flatPorts, frameAt, player } from './support/flat-host.js';
 
 const SEEDS = Array.from({ length: 12 }, (_, i) => i + 1);
@@ -143,4 +146,46 @@ test('with the bolt at work and the enemy near and in sight, a sniper takes the 
     const far = duel(seed, { distance: 1000, ticks: 300 });
     assert.equal(far.asked.length, 0, `seed ${seed}: at 1000 units the rifle stays in the hand`);
   }
+});
+
+const skip = csbihMissing('de_dust2') ?? false;
+
+/** A CT with the gun alone on de_dust2 from its spawn on, with one T that stands at its own spawn: the CT by tick. */
+async function defend(weapon, seed, seconds) {
+  const core = await loadCore();
+  const level = loadLevel(core, 'de_dust2');
+  const world = new core.world.World(level.hulls, { nav: level.nav, rules: level.rules, seed });
+  const host = csbihHost(core, world, level, { seed });
+  const spawn = (side) => level.rules.spawns.find((s) => s.side === side);
+  const still = { command: (_, p) => ({ forward: 0, side: 0, jump: false, duck: false, walk: false, attack: false, use: false, yaw: p.yaw, pitch: p.pitch }) };
+  world.addPlayer({ id: 9, name: 't', team: 'T', origin: [...spawn('T').origin], controller: still });
+  const ct = world.addPlayer({ id: 1, name: 'ct', team: 'CT', origin: [...spawn('CT').origin], yaw: 0, weapon, weapons: ['usp', 'knife'], controller: host.controller(1) });
+  const rows = [];
+  for (let i = 0; i < seconds * 100; i++) {
+    world.step();
+    world.events.length = 0;
+    rows.push({ zoom: ct.zoom, speed: Math.hypot(ct.body.velocity[0], ct.body.velocity[1]), weapon: ct.weapon, at: [...ct.body.origin] });
+  }
+  return { rows, brain: host.brain };
+}
+
+test('a CT with an AWP takes a post with a long line, looks through the scope there and runs without it', { skip }, async () => {
+  for (const seed of [1, 2, 3]) {
+    const { rows, brain } = await defend('awp', seed, 40);
+    const post = brain.teams.CT.plan.posts.get(1);
+    assert.ok(post.long, `seed ${seed}: a long post`);
+    assert.ok(longPosts(brain, post.site).some((l) => l.post.point === post.point && l.far >= 800), `seed ${seed}: the line of the post is long`);
+    // The ticks after the first second of each stand at the post.
+    let still = 0;
+    const rest = rows.slice(1500).filter((r) => (still = r.speed < 5 ? still + 1 : 0) > 100);
+    const up = rest.filter((r) => r.zoom === 1).length;
+    assert.ok(rest.length > 100, `seed ${seed}: it stands at the post (${rest.length} ticks)`);
+    assert.ok(up > rest.length * 0.9, `seed ${seed}: the scope is up while it stands (${up} of ${rest.length} ticks)`);
+    assert.equal(rows.filter((r) => r.speed > 160 && r.zoom > 0).length, 0, `seed ${seed}: no run with the scope up`);
+  }
+});
+
+test('a CT with a rifle keeps the post of the plan', { skip }, async () => {
+  const { brain } = await defend('m4a1', 1, 5);
+  assert.ok(!brain.teams.CT.plan.posts.get(1).long);
 });

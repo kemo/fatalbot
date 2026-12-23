@@ -183,10 +183,10 @@ function wallInLine(c, eye, cmd, reach) {
 }
 
 /**
- * The clock of the scope, one tick of a fight with a sniper rifle: since when the scope is up (`s.scopeAt`), and
+ * The clock of the scope, one tick with a sniper rifle in the hand, in a fight or at an angle (brain.js): since when the scope is up (`s.scopeAt`), and
  * the times of the eye and of the hand for the next shot through it (SCOPE_EYE, SCOPE_REST), drawn once a shot.
  */
-function scopeClock(c) {
+export function scopeClock(c) {
   const { own, s, skill, time, random } = c;
   if (own.zoom === 0) {
     s.scopeAt = null;

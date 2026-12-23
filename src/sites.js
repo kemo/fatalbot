@@ -3,7 +3,7 @@
 // approach areas and the hiding spots of the official CS bot's nav mesh; the mined places of the demos can replace
 // the posts later (spec 01, section 6).
 
-import { PI, abs, cos, distance, flat, hypot, sin, yawTo, turn } from './geometry.js';
+import { PI, abs, cos, distance, flat, hypot, min, sin, yawTo, turn } from './geometry.js';
 import { WALK, distancesFrom, findPath, nearestNode, nodePoint, pathLength, reaches } from './nav.js';
 
 // A way in is named by the point of the attackers' path this far from the site's middle.
@@ -51,6 +51,13 @@ const SPOT_REACH = 176;
 const SPOT_RISE = 24;
 const SPOTS = 4;
 const SPOT_APART = 48;
+
+// A long post, for a sniper rifle: a post with a clear line of LONG_SIGHT units or more to the way of the attackers. A
+// line longer than LONG_MOST counts for no more. The recorded CTs kill with the AWP at 1145 units (the middle), half of
+// them between 788 and 1568 (docs/measures/2026-12-22-awp.md). The way is asked every LONG_STEP floors.
+const LONG_SIGHT = 800;
+const LONG_MOST = 1600;
+const LONG_STEP = 3;
 
 const eyeAt = (p) => [p[0], p[1], p[2] + EYE];
 
@@ -341,6 +348,46 @@ export function postSpots(brain, k, point) {
     return watched.length ? watched.some((e) => ports.traceLine(eye, eyeAt(e)) >= 1) : ports.traceLine(eye, eyeAt(info.mid)) >= 1;
   });
   return post.spots;
+}
+
+/**
+ * The posts of site `k` with a long line to a way of the attackers, the longest line first: [{post, watch (the floor at
+ * the far end), far (units)}]. Found once a map, for the players with a sniper rifle.
+ */
+export function longPosts(brain, k) {
+  const info = siteInfo(brain, k);
+  if (info.long) return info.long;
+  const { nav, ports } = brain;
+  info.long = [];
+  const from = brain.spawnMid.T ? nearestNode(nav, brain.spawnMid.T, 8, 200) : -1;
+  if (from < 0) return info.long;
+  const ways = info.entries.flatMap((entry) => {
+    const path = findPath(nav, from, nearestNode(nav, entry, 4, 64), nav.count + 1) ?? [];
+    return path.filter((_, i) => i % LONG_STEP === 0).map((n) => n.point);
+  });
+  for (const post of [...info.posts, ...info.outer]) {
+    if (post.back) continue;
+    const eye = eyeAt(post.point);
+    let best = null;
+    for (const p of ways) {
+      const far = flat(p, post.point);
+      if (far < LONG_SIGHT || (best && min(far, LONG_MOST) <= best.far) || ports.traceLine(eye, eyeAt(p)) < 1) continue;
+      best = { post, watch: p, far: min(far, LONG_MOST) };
+    }
+    if (best) info.long.push(best);
+  }
+  info.long.sort((a, b) => b.far - a.far || b.post.score - a.post.score);
+  return info.long;
+}
+
+/** The post of a defender with a sniper rifle at site `k`, as choosePost gives one; null when the site has no long line. */
+export function chooseLongPost(brain, k, taken, pick) {
+  const free = longPosts(brain, k).filter(({ post }) => !taken.some((t) => flat(t, post.point) < POST_APART * 1.5));
+  const inTime = free.filter(({ post }) => !post.late);
+  const best = (inTime.length ? inTime : free).slice(0, 3);
+  if (!best.length) return null;
+  const { post, watch } = best[Math.min(best.length - 1, Math.floor(pick * best.length))];
+  return { point: post.point, watch, site: k, long: true };
 }
 
 /** True when no post of the site sees the floor `p` within STAGE_SIGHT, and `p` does not see the site. */

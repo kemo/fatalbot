@@ -23,6 +23,8 @@ export class Team {
     this.random = random;
     // The tick of the last path search of a bot of the team (nav.js searchFree).
     this.searched = -1;
+    // The bot that plays with the AWP, from round to round (buy.js buysAwp).
+    this.awper = null;
     this.reset();
   }
 
@@ -59,6 +61,8 @@ export class Team {
     this.way = new Map();
     // The call of the round's buy: 'buy', 'force' or 'save' (buy.js teamCall).
     this.buyCall = null;
+    // The bot that buys the AWP of this round; null for none, undefined before the choice (buy.js buysAwp).
+    this.awp = undefined;
     // True once an enemy was alive in this round: with none alive after that, the round is the team's.
     this.enemiesLived = false;
     // The team's calls after a plant, by the players alive ("2v4" -> true: it gives the retake up; tactics.js).

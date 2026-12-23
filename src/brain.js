@@ -2,7 +2,7 @@
 // each tick, and takes a command for each bot (spec 02). The order of a tick follows the bot of csbih-player
 // (bot.js command): look, decide, fight or look about, walk, the hand's small rules, the bomb.
 
-import { eyeOf, hypot, yawTo } from './geometry.js';
+import { abs, eyeOf, forwardOf, hypot, max, turn, yawTo } from './geometry.js';
 import { seeded } from './random.js';
 import { navOf, searchCount } from './nav.js';
 import { placesOf } from './places.js';
@@ -11,7 +11,7 @@ import { THREAT_RANGE, census, listen, look, track } from './senses.js';
 import { lookAt } from './aim.js';
 import { noiseAim, restLook, viewOpen } from './watch.js';
 import { giveUp, leaveLadder, makeWay, restStuck, walkTo } from './walk.js';
-import { fight, refills, seeAgain, startFight } from './fight.js';
+import { fight, refills, scopeClock, seeAgain, startFight } from './fight.js';
 import { duckTap, flinch, idleJump, jumpOut, openAngle, sideStep } from './moves.js';
 import { decide, forgetGoal, tradersOf } from './tactics.js';
 import { buyList } from './buy.js';
@@ -19,9 +19,9 @@ import { flashToAvoid, lineupThrow } from './grenades.js';
 import { giveRoom, initiative, linksOf } from './roles.js';
 import { planRound, updatePlan } from './plan.js';
 import { steerRoute } from './route.js';
-import { siteWays, stagePlaces } from './sites.js';
+import { longPosts, siteWays, stagePlaces } from './sites.js';
 import { idleCommand } from './contract.js';
-import { bestGun, isGrenade, isMelee, isPistol, isSniper } from './weapons.js';
+import { bestGun, drawOf, isGrenade, isMelee, isPistol, isSniper } from './weapons.js';
 
 /** A player of no special skill: the motor profile of the reference bots (csbih-player bot.js DEFAULT_PROFILE). */
 export const DEFAULT_PROFILE = {
@@ -80,6 +80,12 @@ const PLANT_START = 0.05;
 const RIFLE_BACK = 2;
 // A sniper holds its scope this long (s) after the last sight of an enemy, and with the feet not in a fight.
 const SCOPE_HOLD = 1;
+// A player that holds an angle with a sniper rifle looks through the scope: the recorded players have it up in 76% of
+// the first second of a stand and in 90% after 4 s (docs/measures/2026-12-22-awp.md). The line of the view is this
+// long at least (units), the view this near to it (degrees), and the feet are this slow (units a second).
+const ANGLE_LINE = 600;
+const ANGLE_VIEW = 3;
+const ANGLE_STILL = 15;
 // A call of the team within this many seconds counts as a sign of an enemy near (senses.js THREAT_RANGE).
 const THREAT_CALL = 5;
 // A run: over this speed (units a second), as a profile counts the run time of its player. A bot starts a match
@@ -219,6 +225,7 @@ export function createBrain({ map, ports, seed = 1, retake = false }) {
   // the places where the attackers wait: on a large level they take a quarter of a second.
   placesOf(nav, map);
   map.bombSites.forEach((_, k) => {
+    longPosts(brain, k);
     linksOf(brain, stagePlaces(brain, k));
     siteWays(brain, k);
   });
@@ -227,6 +234,15 @@ export function createBrain({ map, ports, seed = 1, retake = false }) {
 
 function newState() {
   return { target: null, seenAt: -Infinity, lastSeen: null, reactAt: Infinity, burst: 0, burstShots: 0, restUntil: 0, path: null, pathKey: null, pathAt: -Infinity, pathIndex: 0, stuckSince: null, stuckFor: 0, bought: false, deaths: [], deathsSeen: 0 };
+}
+
+/** True when the bot stands at the place of its goal with a sniper rifle in the hand and a long line to watch. */
+function holdsAngle(c, goal) {
+  const { me } = c;
+  if (goal.kind !== 'hold' || !goal.rest || !goal.look || !isSniper(me.weapon) || hypot(me.velocity[0], me.velocity[1]) > ANGLE_STILL) return false;
+  const eye = eyeOf(me);
+  const f = forwardOf(goal.look.pitch, goal.look.yaw);
+  return c.brain.ports.traceLine(eye, eye.map((v, i) => v + f[i] * ANGLE_LINE)) >= 1;
 }
 
 /** One tick of one bot. */
@@ -290,13 +306,20 @@ function command(c) {
   }
   let feet = false;
   let heard = null;
+  let angle = false;
   if (fighting) feet = fight(c, cmd);
   else {
     if (!holds) s.target = null;
     // An enemy heard and not seen: the eyes go where it will come from, whatever the goal wants of them.
     heard = rush || pickup || goal.kind === 'plant' || (goal.kind === 'defuse' && goal.near) ? null : noiseAim(c);
+    angle = !heard && holdsAngle(c, goal);
+    if (isSniper(me.weapon)) scopeClock(c);
     if (heard) lookAt(c, cmd, heard.yaw, heard.pitch);
-    else if (goal.look) {
+    else if (angle) {
+      lookAt(c, cmd, goal.look.yaw, goal.look.pitch);
+      // The first level only: the picture of the second one is too narrow for a way in.
+      if (own.zoom !== 1 && !own.reloading && time >= max(s.boltUntil ?? 0, s.handAt + drawOf(me.weapon)) && abs(turn(goal.look.yaw - me.yaw)) < ANGLE_VIEW) cmd.attack2 = true;
+    } else if (goal.look) {
       // The view of a defuser stays on the bomb at its feet, and the view of a route is the player's own; any
       // other view that ends in a wall is replaced.
       const rest = goal.rest || (goal.kind !== 'defuse' && goal.kind !== 'route' && !viewOpen(c, eyeOf(me), goal.look.yaw, goal.look.pitch));
@@ -310,10 +333,10 @@ function command(c) {
     // The pistol of a fight goes back for the rifle once it is quiet.
     else if (isPistol(me.weapon) && bestGun(own) !== me.weapon && time - s.seenAt > RIFLE_BACK) cmd.weapon = bestGun(own);
   }
-  // The scope comes off once the fight has no sight: a player does not walk about through it. The bolt brings the
-  // scope back after a shot (fight.js countShots), so the key waits for the bolt. From the first level the key goes
-  // through the second, as the game cycles it.
-  if (!feet && own.zoom > 0 && isSniper(me.weapon) && time - s.seenAt > SCOPE_HOLD && time >= (s.boltUntil ?? 0)) cmd.attack2 = true;
+  // The scope comes off once the fight has no sight and no angle is held: a player does not walk about through it. The
+  // bolt brings the scope back after a shot (fight.js countShots), so the key waits for the bolt. From the first level
+  // the key goes through the second, as the game cycles it.
+  if (!feet && !angle && own.zoom > 0 && isSniper(me.weapon) && time - s.seenAt > SCOPE_HOLD && time >= (s.boltUntil ?? 0)) cmd.attack2 = true;
   // Free time (tactics.js freeGoal): nothing waits, and the player hops as it likes.
   c.free = goal.task === 'free';
   // No hop on a run that the round waits for (moves.js hop).

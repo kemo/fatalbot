@@ -5,12 +5,12 @@
 
 import { abs, clamp, distance, exp, eyeOf, flat, hypot, toward, turn } from './geometry.js';
 import { PLANT_RANGE, bombFor, carrierOf, nearestMate, seenDrops } from './senses.js';
-import { WEAPONS, isPrimary, isPistol } from './weapons.js';
+import { WEAPONS, bestGun, isPrimary, isPistol, isSniper } from './weapons.js';
 import { distancesTo, findPath, nearestNode, nodePoint, reaches, searchFree } from './nav.js';
 import { approachPoint } from './watch.js';
 import { placeAt, placesOf } from './places.js';
 import { pointKey } from './walk.js';
-import { choosePost, inBombSite, nearestSite, postSpots, siteInfo, siteMid, siteWay, siteWays, spotsAbout, stageSpots, touches } from './sites.js';
+import { chooseLongPost, choosePost, inBombSite, nearestSite, postSpots, siteInfo, siteMid, siteWay, siteWays, spotsAbout, stageSpots, touches } from './sites.js';
 import { lineupGoal } from './grenades.js';
 import { killLag, placeBeside } from './roles.js';
 import { onRoute, routeGaveUp, routeGoal, routeHere } from './route.js';
@@ -50,6 +50,8 @@ const LOOT_CLOCK = 30;
 const LOOT_NEARER = 50;
 // So many Ts go to the bomb on the sound of a defuse.
 const STOPPERS = 2;
+// A player with a sniper rifle takes its long post at the latest this long after the start of the round (s).
+const LONG_POST_LATEST = 2;
 // A way is longer than the straight line by this much.
 const PATH_STRETCH = 1.3;
 const RUN_SPEED = 240;
@@ -435,7 +437,7 @@ function steppingHold(c, task, base, spots, look, { steady = false, ...extra } =
  * and for a map with no post.
  */
 function postOf(c) {
-  const { me, bot, s, team, random, brain } = c;
+  const { me, bot, s, team, time, random, brain } = c;
   const plan = team.plan;
   if (me.team !== 'CT' || !plan?.posts) return null;
   let own = plan.posts.get(bot.id) ?? null;
@@ -447,6 +449,17 @@ function postOf(c) {
     plan.posts.set(bot.id, own);
     if (own.point) team.take('post', bot.id, own.point);
   }
+  // A player with a sniper rifle starts the round at a post with a long line (sites.js longPosts). The plan came before
+  // the buy, so the change comes after it. A post of a recorded setup stays.
+  if (own && !s.placed && isSniper(bestGun(c.own)) && (s.liveAt === undefined || time - s.liveAt < LONG_POST_LATEST)) {
+    s.placed = true;
+    const long = own.yaw === null || own.yaw === undefined ? chooseLongPost(brain, own.site, team.takenBy('post', bot.id), random()) : null;
+    if (long) {
+      own = long;
+      plan.posts.set(bot.id, own);
+      team.take('post', bot.id, own.point);
+    }
+  }
   // The whole team rotates, or this bot goes over on the first sign of an attack (plan.js lean).
   const to = plan.rotate ?? plan.leans?.get(bot.id) ?? null;
   if (!to || !own || own.site === to.site) {
@@ -455,7 +468,8 @@ function postOf(c) {
     return own;
   }
   if (s.rotate?.at !== to.at || s.rotate.site !== to.site) {
-    const post = choosePost(brain, to.site, team.takenBy('post', bot.id), random());
+    const taken = team.takenBy('post', bot.id);
+    const post = (isSniper(bestGun(c.own)) ? chooseLongPost(brain, to.site, taken, random()) : null) ?? choosePost(brain, to.site, taken, random());
     s.rotate = { at: to.at, site: to.site, post };
     team.take('post', bot.id, post?.point ?? null);
   }
@@ -552,7 +566,9 @@ function objective(c) {
     const post = c.post;
     if (!post?.point) return { kind: 'hold', point: null };
     // A post of the level has floors about it that watch the same way in: the bot steps between them.
-    const stand = restless(c, post.point, postSpots(c.brain, post.site, post.point));
+    let spots = postSpots(c.brain, post.site, post.point);
+    if (post.long) spots = post.spots ??= spots.filter((p) => c.brain.ports.traceLine(eyeAt(p), eyeAt(post.watch)) >= 1);
+    const stand = restless(c, post.point, spots);
     const at = stand.at;
     const there = flat(at, me.origin) < 40;
     // Once at the post the view stays on the way in that it watches, also on a step to the next floor; the run
