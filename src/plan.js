@@ -184,7 +184,8 @@ export function planRound(brain, side, time) {
     // that the plan of the CTs does not hang on it.
     const situation = mined ? null : situationNow(brain, bots);
     const draws = brain.teams.T.random;
-    if (situation && draws() < rushChance(situation)) return { site: rushSite(brain, draws), goAt: time, te: null, spots: null, rush: true, situation };
+    const rush = situation && draws() < rushChance(situation) ? rushSite(brain, draws) : -1;
+    if (rush >= 0) return { site: rush, goAt: time, te: null, spots: null, rush: true, situation };
     const places = mined ? floorsOf(brain, 'T', mined.points) : stagePlaces(brain, site, brain.census.T.alive < 2);
     if (!places.length) return { site, goAt: time, te: null, spots: null };
     const roles = !mined && brain.census.T.alive >= 2 ? attackRoles(brain, bots, awpNow(brain, bots)) : null;

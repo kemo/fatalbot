@@ -44,16 +44,18 @@ export function rushChance({ buy, foePoor, lead, lost }) {
   return Math.min(MOST, p);
 }
 
-/** The site of a rush, drawn by how late the Ts are there after the CTs. */
+/** The site of a rush, drawn by how late the Ts are there after the CTs, or -1 when the Ts can reach none. */
 export function rushSite(brain, random) {
   const runs = runsOf(brain);
   const late = brain.map.bombSites.map((site) => {
     const n = runs ? nearestNode(brain.nav, siteMid(site), 8, 200) : -1;
-    return n < 0 ? 0 : (runs.T[n] - runs.CT[n]) / RUN;
+    if (n < 0) return 0;
+    if (runs.T[n] === Infinity) return null;
+    return runs.CT[n] === Infinity ? 0 : (runs.T[n] - runs.CT[n]) / RUN;
   });
-  const least = Math.min(...late);
-  const weights = late.map((x) => (Number.isFinite(x) ? exp(-(x - least) / LATE) : 0));
+  const least = Math.min(...late.filter((x) => x !== null));
+  const weights = late.map((x) => (x === null ? 0 : exp(-(x - least) / LATE)));
   let pick = random() * weights.reduce((a, b) => a + b, 0);
   for (let k = 0; k < weights.length; k++) if ((pick -= weights[k]) < 0) return k;
-  return 0;
+  return late.findLastIndex((x) => x !== null);
 }

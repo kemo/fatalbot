@@ -2,8 +2,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createBrain } from '../src/brain.js';
-import { rushChance, situationOf } from '../src/rush.js';
-import { flatMap, flatPorts, frameAt, player } from './support/flat-host.js';
+import { rushChance, rushSite, situationOf } from '../src/rush.js';
+import { flatMap, flatPorts, frameAt, player, twoFloors } from './support/flat-host.js';
 
 const ids = [1, 2, 3, 4, 5];
 const sites = [{ mins: [1200, -50, 0], maxs: [1300, 50, 72] }];
@@ -133,4 +133,16 @@ test('the Ts do not know the money of the CTs: with one brain for both teams it 
     return out;
   };
   assert.deepEqual(plays(900), plays(800));
+});
+
+test('a rush goes to a site that the Ts can reach', () => {
+  // The upper floor has no way up.
+  const low = { mins: [-300, -50, 0], maxs: [-200, 50, 72] };
+  const high = { mins: [-700, -50, 256], maxs: [-600, 50, 328] };
+  for (const order of [[low, high], [high, low]]) {
+    const brain = createBrain({ map: twoFloors(flatMap({ sites: order, size: 96, spawns: [-1200, 1400] }), 256), ports: flatPorts(), seed: 1 });
+    for (const pick of [0, 0.3, 0.7, 0.99]) assert.equal(rushSite(brain, () => pick), order.indexOf(low), `pick ${pick}`);
+  }
+  const none = createBrain({ map: twoFloors(flatMap({ sites: [high], size: 96, spawns: [-1200, 1400] }), 256), ports: flatPorts(), seed: 1 });
+  assert.equal(rushSite(none, () => 0.5), -1);
 });
