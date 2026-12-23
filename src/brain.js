@@ -196,13 +196,14 @@ export function createBrain({ map, ports, seed = 1, retake = false }) {
         brain.round = frame.round.number;
         countRound(brain);
         brain.hits.clear();
-        for (const side of ['T', 'CT']) {
-          brain.teams[side].reset();
-          brain.teams[side].plan = planRound(brain, side, frame.time);
-        }
+        // Before the plan: it asks who can still buy (buy.js awpBuyer).
         for (const bot of brain.bots.values()) {
           bot.s = newState();
           bot.s.buyAt = frame.time + bot.random(BUY_AFTER[0], BUY_AFTER[1]);
+        }
+        for (const side of ['T', 'CT']) {
+          brain.teams[side].reset();
+          brain.teams[side].plan = planRound(brain, side, frame.time);
         }
       }
         for (const side of ['T', 'CT']) if (brain.census[side === 'T' ? 'CT' : 'T'].alive > 0) brain.teams[side].enemiesLived = true;

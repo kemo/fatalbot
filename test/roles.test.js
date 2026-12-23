@@ -246,3 +246,20 @@ test('the T with the AWP has no partner: it waits alone and goes in late', () =>
     assert.ok(ids.every((id) => id === awp || distance(spots.get(id), spots.get(awp)) >= 200), 'its place is away from the others');
   }
 });
+
+test('the T that will buy the AWP waits alone in each round, not only in the first one', () => {
+  const brain = make();
+  let seen = 0;
+  for (let number = 1; number <= 8; number++) {
+    const team = ts();
+    for (const p of team) Object.assign(p.own, { money: p.id === 3 ? 12000 : 9000, canBuy: true, weapons: { knife: {}, glock18: { clip: 20, reserve: 40 } } });
+    for (let tick = 0; tick < 300; tick += 20) {
+      brain.frame(frameAt(number * 1000 + tick, team, { number, phase: 'freeze' }));
+      for (const id of ids) brain.think(id);
+    }
+    if (brain.teams.T.plan.rush) continue;
+    assert.equal(brain.debug(3).role, 'lurker', `round ${number}`);
+    seen++;
+  }
+  assert.ok(seen >= 5, `${seen} rounds with no rush`);
+});
