@@ -40,7 +40,7 @@ for the round of the join. The bot keeps the route until its own round leaves th
 | Field | Meaning | csbih | goldsrc |
 |-------|---------|-------|---------|
 | `name` | The map's name | the level's name | `STRING(gpGlobals->mapname)` |
-| `nav` | The graph: `count`, `xyz`, `offsets`, `to`, `kinds` (0 walk, 1 drop, 2 jump, 3 ladder; the brain adds its ducked links as 4 in its own copy) | `nav.bin` of `tools/build-nav.js` | to build from the BSP with the same rules |
+| `nav` | The graph: `count`, `xyz`, `offsets`, `to`, `kinds` (0 walk, 1 drop, 2 jump, 3 ladder; the brain adds its ducked links as 4 in its own copy) | `nav.bin` of `tools/build-nav.js` | the same file in `FATALBOT_LEVELS` |
 | `bombSites` | Boxes | `bomb.js bombSites(rules)` | `func_bomb_target` brushes; `info_bomb_target` points as boxes |
 | `buyZones` | Boxes with a team or null | `rules.buyZones` | `func_buyzone` brushes |
 | `spawns` | Team, origin, yaw | `rules.spawns` | `info_player_deathmatch` (T), `info_player_start` (CT) |

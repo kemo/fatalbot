@@ -897,9 +897,8 @@ Each is small. All are (read), in csbih-player.
 
 ## 10. Stage G: the goldsrc host
 
-Not started. The open owner decisions are in the README and in spec 01, section 5. All of stages D and E run in
-the brain, so they carry over to a real server with no change. Stage A does not apply there: the engine has
-solid players.
+Built on 2026-12-08. The AMXX plugin and the local Node service run the brain on Public #1.
+See `hosts/goldsrc/README.md` for the limits and spec 01, section 5 for the design.
 
 ## 10a. Stage H: the same as 1.6, what a player sees and hears
 

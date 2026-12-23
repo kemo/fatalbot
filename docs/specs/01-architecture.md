@@ -1,6 +1,6 @@
 # 01 Architecture
 
-Status: decided on 2026-11-10. The brain and the csbih host play whole matches. The goldsrc host is not started.
+Status: decided on 2026-11-10. The brain and the csbih host play whole matches. The goldsrc host runs since 2026-12-08.
 
 ## 1. Goal
 
@@ -37,9 +37,9 @@ and applies the commands (spec 02).
 | The game | `../csbih-player/src/shared/game/` | HLDS or ReHLDS with Metamod |
 | The tick | 10 ms, fixed | the server's frame time |
 | A bot is | a controller of a player of the `World` | a fake client (`CreateFakeClient`, `RunPlayerMove`) |
-| Traces | `hull.js traceBox` | the engine's `TraceLine` and `TraceHull` |
-| The nav graph | built by `tools/build-nav.js` of csbih-player | built by the same rules from the BSP (to do) |
-| State | adapter built | open owner decision |
+| Traces | `hull.js traceBox` | the same hull traces in the service |
+| The nav graph | built by `tools/build-nav.js` of csbih-player | the same files in the service |
+| State | adapter built | AMXX and Node service |
 
 ### 2.1 Why the brain is JavaScript
 
@@ -163,25 +163,12 @@ To come for G7, with the demo data (section 6): the likeness to the players as `
 3. **On the CS 1.6 server.** One team of fatalbot against one team of the server's current bots (YaPB). This needs
    the goldsrc host (section 5).
 
-## 5. The goldsrc host (open)
+## 5. The goldsrc host
 
-A CS 1.6 server loads a Metamod plugin: a 32-bit shared library. The plugin makes the fake clients, builds the
-frames, answers the ports with the engine's traces, and applies the commands (`hosts/goldsrc/README.md`).
-
-The first target is the server of gamerz.ba (`cs.gamerz.ba:27015`): HLDS or ReHLDS with ReGameDLL, Metamod-r and
-AMX Mod X, and YaPB as its bots (`../csbih/deploy/site/README.md`, and the CS 1.6 night spec of `../csbih`). Its
-admin runs it; no repository configures it. The test there is one team of fatalbot against one team of YaPB.
-
-It needs, and the owner has to decide:
-
-- the HLSDK and the Metamod headers, fetched from pinned commits and never committed;
-- an i386 Linux build container, and a Windows build later;
-- a test server with the game files;
-- the way the plugin runs the brain: an embedded JavaScript engine (one file to install, slower code) or a Node
-  process beside the server (fast code, two things to run).
-
-The nav graph of a level must come from the BSP alone, with the rules of `tools/build-nav.js` of csbih-player, so
-that both hosts walk the same graph.
+The AMXX plugin in gamerz-cs2 (`cs16/plugins/gamerz_fatalbot.sma`) makes fake clients. It sends the game
+state to the Node service on the same machine and applies the commands of the bots. The service reads the
+navigation graph, the hulls and the rules from the files that csbih-player built for the map. It uses those
+hulls for its traces. Public #1 runs fatalbot against the bots of ReGameDLL. See `hosts/goldsrc/README.md`.
 
 ## 6. Data
 
@@ -209,7 +196,7 @@ The brain takes data as plain objects. The tools that mine the demos stay in csb
    after the formation, trades, a retake together, saves. Built: the buy of a team (spec 03, section 6.2).
 6. Built as an option: the grenades with the lineups of the demos (spec 03, section 7). To come: the throw at the
    plan's second, the view field and the angles where enemies appear.
-7. The goldsrc host, when the owner has decided section 5.
+7. The goldsrc host (section 5).
 
 ## 8. Sources
 
