@@ -401,6 +401,17 @@ New. The reference bots have no team plan.
   the way in, out of sight of the site and its regular posts (`sites.js stagePlaces`). A site with no such
   place is run at once. The plan draws the second for the first T in the site, with a middle of 34 s and
   limits of 18 and 75 s. Each T allows for its travel time to the site.
+- **New (2026-12-23): the rush** (`rush.js`, the ruling of the owner of 2026-12-23). At the start of a round the Ts can call a
+  rush: no wait on the ways, no places, all of them run to one site together. The chance comes from the situation:
+  - the buy: 50% with pistols in the middle of a half, 27% in the first round of a half, 30% with a force buy, 12% with a full buy;
+  - the money of the CTs: 1.4 times as much after the first round that they lost;
+  - the score with a full buy: 1.3 times as much with a lead of four or more, 0.7 times as much when four or more behind;
+  - three lost rounds in a row with pistols: 1.4 times as much. The limit is 75%.
+
+  The numbers are the shares of the recorded teams (docs/measures/2026-12-23-situations.md). The site is the one where the Ts are
+  the least late after the CTs, by a draw. In a rush no T stops for a contact for 30 s, and 30% of the bots with a pistol bring a
+  flashbang (10% in the first round of a half). There is no rush with a person in the team, for nobody can tell that person,
+  and none on a retake server.
 - With places to wait and no recorded formation, the Ts form pairs. The most eager players enter first.
   The others support them. A bot with the bomb at the start takes a support role. A person can have a
   support bot too. A spare T goes late (the lurker). The pairs prefer different ways in. The places are
@@ -505,6 +516,7 @@ them to the brain as `map.plans` (spec 02). With them:
 - In a buy or a force buy each bot takes the best that its money gives: the rifle of its side, the lesser rifle,
   a submachine gun (each with its ammo and a vest), or a vest and a better pistol. A bot with a lesser primary
   changes it for the rifle.
+- With pistols and a rush (section 6) some bots buy a flashbang first (`RUSH_FLASH`).
 - In a save a bot spends only when it holds a gun to keep, or has the money of two buys.
 - **One bot of each team buys the AWP in a full buy** (the ruling of the owner of 2026-12-22; `buysAwp`). In a force, in a
   save, in a pistol round and beside a teammate who has an AWP, no bot buys one. The bot needs the money for the AWP, its

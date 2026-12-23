@@ -17,6 +17,8 @@ import { onRoute, routeGaveUp, routeGoal, routeHere } from './route.js';
 
 // A defuser stops this near the bomb, from its body: the game takes the use key 64 from the player.
 const DEFUSE_NEAR = 56;
+// A rush is over this long (s) after the start of the round: the recorded ones are in the site after 15 to 25 s.
+const RUSH_SECONDS = 30;
 // A planted bomb's guards stand this far from it.
 const GUARD = 320;
 // The post of a guard: this far from the bomb (units), chosen among this many floors, with its view to a call this
@@ -1163,6 +1165,8 @@ function chooseTask(c, contact) {
   // A defender with a post holds it: the enemy comes to the site, and a lone run at it gives the site away. The
   // call of the contact is the team's (plan.js rotates on it).
   if (c.post?.point) return { kind: 'ambush', point: null, anchor: true, watch: contact.point, until: time + random(3, 6) };
+  // A rush does not stop for a contact: it goes on into the site, and fights what it sees on its way.
+  if (rushes(c)) return { kind: 'pass', point: null, until: time + random(1, 2) };
   // A call from afar is somebody else's fight as often as not.
   if (contact.kind === 'call' && random() > 0.5) return { kind: 'pass', point: null, until: time + random(2, 5) };
   if (random() < AMBUSH) return { kind: 'ambush', point: null, watch: contact.point, until: time + random(3, 3 + 9 * (1 - courage)) };
@@ -1172,6 +1176,9 @@ function chooseTask(c, contact) {
   if (huntersOf(c, contact.point) >= HUNTERS) return { kind: 'ambush', point: null, watch: contact.point, until: time + random(3, 8) };
   return { kind: 'hunt', point: [...contact.point], watch: contact.point, walk: flat(contact.point, o) < SNEAK || friends <= 1, until: time + random(8, 14) };
 }
+
+/** True for a T while the rush of its team runs (plan.js, rush.js). */
+const rushes = ({ me, s, team, time }) => me.team === 'T' && Boolean(team.plan?.rush) && team.bomb?.state !== 'planted' && s.liveAt !== undefined && time - s.liveAt < RUSH_SECONDS;
 
 /** So many teammates hunt an enemy near `point`. One that goes for a gun first hunts nobody. */
 export function huntersOf({ me, brain, time }, point) {

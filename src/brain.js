@@ -22,7 +22,7 @@ import { planRound, updatePlan } from './plan.js';
 import { steerRoute } from './route.js';
 import { longPosts, siteWays, stagePlaces } from './sites.js';
 import { idleCommand } from './contract.js';
-import { bestGun, drawOf, isGrenade, isMelee, isPistol, isSniper } from './weapons.js';
+import { bestGun, drawOf, isGrenade, isMelee, isPistol, isPrimary, isSniper } from './weapons.js';
 
 /** A player of no special skill: the motor profile of the reference bots (csbih-player bot.js DEFAULT_PROFILE). */
 export const DEFAULT_PROFILE = {
@@ -105,11 +105,25 @@ const NO_THROW = new Set(['escape', 'trade', 'fetch', 'loot', 'stop-defuse']);
 const ANGLED = new Set(['hunt', 'trade']);
 // A bot buys this long after the round's start, as a hand goes through the menu.
 const BUY_AFTER = [0.4, 2.5];
+// The money of the first round of a half (dollars).
+const START_MONEY = 800;
 
 function midOf(spawns, team) {
   const own = spawns.filter((s) => s.team === team);
   if (!own.length) return null;
   return [0, 1, 2].map((k) => own.reduce((n, s) => n + s.origin[k], 0) / own.length);
+}
+
+/** Counts the round of the half and the lost rounds in a row. In the first round of a half no bot has more than the start money. */
+function countRound(brain) {
+  const { half } = brain;
+  const own = [...brain.census.byId.values()].filter((p) => p.own);
+  if (own.length && own.every((p) => p.own.money <= START_MONEY && !Object.keys(p.own.weapons).some(isPrimary))) brain.half = { round: 1, row: { T: 0, CT: 0 }, won: null };
+  else {
+    const { won } = half;
+    const row = won ? { T: won === 'T' ? 0 : half.row.T + 1, CT: won === 'CT' ? 0 : half.row.CT + 1 } : half.row;
+    brain.half = { round: half.round + 1, row, won: null };
+  }
 }
 
 /**
@@ -133,6 +147,9 @@ export function createBrain({ map, ports, seed = 1, retake = false }) {
     // The score as the last frame had it, and the side that won the last round (null while no frame told).
     score: null,
     lastWinner: null,
+    // The half: its round, the rounds that each side lost in a row, the winner of the round that runs (rush.js).
+    // A brain that starts in the middle of a half is not in its first round.
+    half: { round: 1, row: { T: 0, CT: 0 }, won: null },
     now: null,
     census: null,
     // The weapon of the last hit that each player took: a bot reads its own (senses.js listen).
@@ -166,11 +183,12 @@ export function createBrain({ map, ports, seed = 1, retake = false }) {
       for (const bot of brain.bots.values()) bot.side = brain.census.byId.get(bot.id)?.team ?? bot.side;
       const score = frame.round.score ?? null;
       if (score) {
-        if (brain.score) for (const side of ['T', 'CT']) if (score[side] > brain.score[side]) brain.lastWinner = side;
+        if (brain.score) for (const side of ['T', 'CT']) if (score[side] > brain.score[side]) brain.lastWinner = brain.half.won = side;
         brain.score = { T: score.T, CT: score.CT };
       }
       if (frame.round.number !== brain.round) {
         brain.round = frame.round.number;
+        countRound(brain);
         brain.hits.clear();
         for (const side of ['T', 'CT']) {
           brain.teams[side].reset();

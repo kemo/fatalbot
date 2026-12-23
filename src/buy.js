@@ -22,6 +22,10 @@ const AWP_FILL = 375;
 // A team that is short of the money after a lost round forces a buy with this chance, else it saves. The recorded
 // teams have a force buy in 16 to 23% of their rounds (docs/measures/2026-11-11-economy.md).
 const FORCE = 0.4;
+// The chance that a bot with no gun buys a flashbang for a rush: the recorded teams throw 1.3 to 1.5 of them in a rush of a
+// save, and 0.5 in one of the first round of a half (docs/measures/2026-12-23-situations.md).
+const RUSH_FLASH = 0.3;
+const RUSH_FLASH_FIRST = 0.1;
 
 /** The money for a gun with its ammo and a vest. */
 const kit = (key) => WEAPONS[key].price + AMMO_FILL + EQUIPMENT.vest;
@@ -33,7 +37,7 @@ const kit = (key) => WEAPONS[key].price + AMMO_FILL + EQUIPMENT.vest;
  * else 'save'. The bots say what they have, as players do before a round. A teammate that no brain drives says
  * nothing and counts for nothing: a bot alone among people buys by its own money.
  */
-function teamCall(c) {
+export function teamCall(c) {
   const { me, team, brain } = c;
   if (team.buyCall) return team.buyCall;
   const bots = c.mates.filter((p) => p.alive && p.own);
@@ -120,7 +124,9 @@ export function buyList(c) {
     list.push('secammo');
     return list;
   }
-  // No gun. With the money for both in a round that is no save: a vest and a better pistol.
+  // No gun. In a rush some of the team bring a flashbang before all else.
+  if (c.team.plan?.rush && throws.has('flashbang') && random() < (c.brain.half.round === 1 ? RUSH_FLASH_FIRST : RUSH_FLASH)) buy('flashbang');
+  // With the money for both in a round that is no save: a vest and a better pistol.
   if (spends && money >= EQUIPMENT.vest + WEAPONS.deagle.price) {
     buy('vest');
     buy('deagle');

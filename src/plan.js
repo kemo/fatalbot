@@ -10,8 +10,10 @@
 // In both cases the CTs rotate to a site when the team sees the attack there, and a part of them on its first sign.
 
 import { clamp, exp, flat } from './geometry.js';
+import { teamCall } from './buy.js';
 import { LADDER, canReach, nearestNode } from './nav.js';
 import { attackRoles, pairPlaces } from './roles.js';
+import { rushChance, rushSite, situationOf } from './rush.js';
 import { personWithBomb } from './senses.js';
 import { choosePost, nearestSite, siteMid, siteWay, siteWays, stagePlaces } from './sites.js';
 
@@ -144,6 +146,19 @@ function deal(bots, places, at) {
   return out;
 }
 
+/**
+ * The situation of the Ts at the start of a round (rush.js). Null for a team without two bots or without a buy, and for
+ * one with a person: nobody can tell that person of the rush.
+ */
+function situationNow(brain, bots) {
+  const { byId } = brain.census;
+  const mates = [...byId.values()].filter((p) => p.team === 'T' && p.alive);
+  const me = bots.length > 1 ? byId.get(bots[0].id) : null;
+  if (!me?.own || !Number.isFinite(me.own.money) || brain.retake || mates.some((p) => !p.own)) return null;
+  const buy = teamCall({ me, team: brain.teams.T, brain, mates });
+  return situationOf({ buy, score: brain.score, row: brain.half.row, round: brain.half.round });
+}
+
 /** Makes the plan of `side` for the round that starts: {site, goAt, te, spots} for the Ts, {posts, rotate} for the CTs. Each can have roles. */
 export function planRound(brain, side, time) {
   const { map, nav, random } = brain;
@@ -157,6 +172,11 @@ export function planRound(brain, side, time) {
     // Without a mined plan: the Ts wait on their ways to the site, out of the sight of its posts, and the first
     // of them is in the site at a second drawn as the players' first T was (docs/measures/2026-11-11-night.md).
     const te = mined ? mined.te : clamp(TE_MIDDLE * exp(random.gauss() * TE_SPREAD), TE_FIRST, TE_LAST);
+    // A rush: no wait on the ways and no places. All of them run to the site, the carrier too. The draw is the team's own, so
+    // that the plan of the CTs does not hang on it.
+    const situation = mined ? null : situationNow(brain, bots);
+    const draws = brain.teams.T.random;
+    if (situation && draws() < rushChance(situation)) return { site: rushSite(brain, draws), goAt: time, te: null, spots: null, rush: true, situation };
     const places = mined ? floorsOf(brain, 'T', mined.points) : stagePlaces(brain, site, brain.census.T.alive < 2);
     if (!places.length) return { site, goAt: time, te: null, spots: null };
     const roles = !mined && brain.census.T.alive >= 2 ? attackRoles(brain, bots) : null;
