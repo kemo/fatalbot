@@ -63,8 +63,10 @@ export class Team {
     this.way = new Map();
     // The call of the round's buy: 'buy', 'force' or 'save' (buy.js teamCall).
     this.buyCall = null;
-    // The bot that buys the AWP of this round; null for none, undefined before the choice (buy.js buysAwp).
-    this.awp = undefined;
+    // The bot that buys the AWP of this round, null for none (buy.js awpBuyer).
+    this.awp = null;
+    // The bot that bought it, null before the buy.
+    this.awpBought = null;
     // True once an enemy was alive in this round: with none alive after that, the round is the team's.
     this.enemiesLived = false;
     // The team's calls after a plant, by the players alive ("2v4" -> true: it gives the retake up; tactics.js).
@@ -74,10 +76,11 @@ export class Team {
     this.firstKill = null;
     // The defuse that runs: {by, since} (tactics.js defuseEnd).
     this.defuse = null;
-    // The CT that gets the defuse: {key (the bomb's place), by, tick} (tactics.js defuserOf).
+    // The CT that gets the defuse: {key (the bomb's place), by, last (the last `by` that was not null), tick} (tactics.js
+    // defuserOf).
     this.retake = null;
-    // The ways of the CTs to a planted bomb: bot id -> {point, order, at, apart, floors} (walk.js splitWay).
-    // `apart`: the CT comes by another way than the one before it.
+    // The ways of the CTs to a planted bomb: bot id -> {point, order, at, apart, first, floors} (walk.js splitWay).
+    // `apart`: the CT comes by another way than the one before it. `first`: the CT whose short way it made room for.
     this.ways = new Map();
     this.waysMade = 0;
   }

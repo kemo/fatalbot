@@ -2,6 +2,8 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { csbihMissing, csbihRoot, loadAnim, loadCore, loadLevel } from '../hosts/csbih/load.js';
 import { Recorder } from '../hosts/csbih/record.js';
 import { TEAMS, teamMatch } from '../hosts/csbih/teams.js';
@@ -56,4 +58,14 @@ test('a match of two fatalbot teams is one timeline: the freeze, the clock, the 
   // The player's own server reads it, with both teams by name. So short a match gives it no order of the teams.
   const { indexEntry } = await import(`${csbihRoot()}/src/server.js`);
   assert.deepEqual(indexEntry('fatalbot-test', t).summary.teams.map((team) => team.tag).sort(), TEAMS);
+});
+
+test('a half has a whole number of rounds: with another value no match starts', { skip }, () => {
+  for (const half of [NaN, Infinity, 0, -3, 2.5]) assert.throws(() => teamMatch({ core: null, level: null, half }), RangeError, String(half));
+  const tool = fileURLToPath(new URL('../tools/spectate.js', import.meta.url));
+  for (const more of [['--half', 'abc'], ['--half', '0'], ['--half', '2.5'], ['--half']]) {
+    const { status, stderr } = spawnSync(process.execPath, [tool, '--no-serve', '--no-play', ...more], { encoding: 'utf8', timeout: 20000 });
+    assert.equal(status, 1);
+    assert.match(stderr, /--half takes a whole number/, more.join(' '));
+  }
 });

@@ -4,6 +4,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { csbihMissing, loadCore, loadLevel } from '../hosts/csbih/load.js';
 import { csbihHost } from '../hosts/csbih/adapter.js';
+import { pathToFileURL } from 'node:url';
+import { csbihRoot } from '../hosts/csbih/load.js';
+import { flatMap } from './support/flat-host.js';
 import { DUCK, JUMP, WALK, findPath, nearestNode, nodePoint } from '../src/nav.js';
 
 const skipOf = (map) => csbihMissing(map) ?? false;
@@ -69,4 +72,46 @@ test('a walk up a slope that is too steep to stand on is closed: the way to the 
     assert.ok(!up || out.normal[2] <= 0 || out.normal[2] >= 0.7, `a walk up onto a steep floor at ${x},${y},${z}`);
   }
   assert.ok(path.some((n) => n.kind === JUMP));
+});
+
+test('a bot goes out of B through the window too: it jumps over the sill that a ducked walk does not climb', { skip: skipOf('de_dust2') }, () => {
+  for (const from of [[-1376, 2656, 164], [-1376, 2688, 164]]) {
+    const { world, host, nav } = session('de_dust2');
+    const ct = world.addPlayer({ id: 1, team: 'CT', origin: from, yaw: 0, weapon: 'm4a1', weapons: ['knife'], controller: host.controller(1) });
+    world.addPlayer({ id: 2, team: 'T', origin: [-600, -700, 200] });
+    world.freezeUntil = 0;
+    const post = { point: nodePoint(nav, nearestNode(nav, [-1216, 2656, 180], 2, 30)), site: 0, watch: null };
+    let out = null;
+    for (let i = 0; i < 500 && out === null; i++) {
+      host.brain.teams.CT.plan?.posts.set(1, post);
+      world.step();
+      if (ct.body.origin[0] > -1280) out = world.time;
+    }
+    assert.ok(out !== null && ct.body.origin[1] > 2600, `from ${from}: at ${ct.body.origin.map(Math.round)}`);
+    assert.ok(out < 4, `from ${from}: outside after ${out.toFixed(1)} s`);
+  }
+});
+
+test('one jump takes the ducked box over a high sill below a low ceiling', { skip: skipOf('de_dust2') }, async () => {
+  const { boxLevel } = await import(pathToFileURL(`${csbihRoot()}/test/support/boxes.js`).href);
+  for (const [sill, ceiling] of [[32, 80], [32, 72], [32, 70], [24, 62]]) {
+    // A wall with a gap in it; behind the wall the floor lies as high as the sill.
+    const { nav } = flatMap({ size: 64, wall: 490 });
+    for (let i = 0; i < nav.count; i++) if (nav.xyz[i * 3] >= 320) nav.xyz[i * 3 + 2] = 36 + sill;
+    for (let i = 0; i < nav.count; i++) for (let e = nav.offsets[i]; e < nav.offsets[i + 1]; e++) if (nav.xyz[i * 3 + 2] < nav.xyz[nav.to[e] * 3 + 2]) nav.kinds[e] = JUMP;
+    const boxes = [[[-4000, -4000, -64], [4000, 4000, 0]], [[306, -3000, 0], [2500, 3000, sill]], [[306, -490, ceiling], [333, 490, 256]]];
+    const world = new core.world.World(boxLevel(boxes), { rules: { spawns: [] }, seed: 1, nav });
+    const host = csbihHost(core, world, { map: 'de_x', nav, rules: world.rules }, { seed: 1, retake: true });
+    assert.ok(ducked(host.brain.nav).length > 0, `sill ${sill}, ceiling ${ceiling}: a ducked link`);
+    const ct = world.addPlayer({ id: 1, team: 'CT', origin: [64, 0, 37], yaw: 0, weapon: 'm4a1', weapons: ['knife'], kit: true, controller: host.controller(1, { profile: { jumpRate: 0 } }) });
+    world.freezeUntil = 0;
+    world.bomb = { state: 'planted', origin: [700, 0, sill], explodeAt: 35, plantedAt: 0, busy: null };
+    let jumps = 0;
+    for (let i = 0; i < 1500 && world.bomb.state === 'planted'; i++) {
+      world.step();
+      if (ct.lastCmd?.jump) jumps++;
+    }
+    assert.equal(world.bomb.state, 'defused', `sill ${sill}, ceiling ${ceiling}: at ${ct.body.origin.map(Math.round)}`);
+    assert.ok(jumps <= 2, `sill ${sill}, ceiling ${ceiling}: ${jumps} jumps`);
+  }
 });

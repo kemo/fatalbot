@@ -82,9 +82,10 @@ function clip(v, n, overbounce) {
 
 /**
  * Where a grenade of `kind` thrown from `from` with `velocity` goes off: {point, time}. The level stops it; players
- * do not (nobody knows where they will stand). `step`: the seconds of one step; the engine's own is STEP.
+ * do not (nobody knows where they will stand). `step`: the seconds of one step; the engine's own is STEP. `each` sees
+ * the place of the grenade at each step.
  */
-export function flight(ports, kind, from, velocity, step = STEP) {
+export function flight(ports, kind, from, velocity, step = STEP, each = null) {
   const k = KINDS[kind];
   const pos = [...from];
   const vel = [...velocity];
@@ -122,6 +123,7 @@ export function flight(ports, kind, from, velocity, step = STEP) {
     }
     if (kind !== 'smoke' && t >= FUSE) return { point: pos, time: t };
     if (rest) continue;
+    each?.(pos);
     if (vel[2] > 0) ground = false;
     if (ground && vel[0] === 0 && vel[1] === 0 && vel[2] === 0) {
       rest = true;

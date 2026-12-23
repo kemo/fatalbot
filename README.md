@@ -58,7 +58,7 @@ The recorded measures are in [docs/measures/](docs/measures/). The strategies of
 
 ```sh
 npm run spectate                                          # two teams of fatalbot on the top maps, then open an address that it prints
-npm run spectate -- --maps de_nuke,de_cbble --half 6      # other maps, a shorter match
+npm run spectate -- --maps de_nuke,de_cbble --half 12     # other maps, a shorter match
 npm run spectate -- --no-play                             # the matches that you have, with no new one
 node tools/watch.js --map de_dust2 --side T --rounds 8    # then open the address that it prints
 node tools/watch.js --demo <id> --side CT --first 16      # another demo, the other side, from round 16

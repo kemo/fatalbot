@@ -299,3 +299,35 @@ test('after a shot of the AWP the bot steps behind the corner beside it for the 
   assert.ok(gone >= shots - 1, `the line is gone 0.8 s after ${gone} of ${shots} shots`);
   assert.ok(back >= gone - 2, `the bot comes back to its angle after ${back} of ${gone}`);
 });
+
+test('the bolt of a shot that kills keeps the bot behind cover too, with another enemy alive', { skip }, () => {
+  for (const weapon of ['awp', 'scout']) {
+    let kills = 0;
+    let gone = 0;
+    for (let seed = 1; seed <= 8; seed++) {
+      const { world, players } = arena(seed, [[[60, 24, 0], [100, 400, 200]]], [
+        { id: 1, team: 'CT', origin: [0, 0, 37], yaw: 0, weapon, bot: true },
+        { id: 2, team: 'T', origin: [900, -10, 37], yaw: 180, weapon: 'ak47', bot: false },
+        { id: 3, team: 'T', origin: [-1400, -1400, 37], yaw: 180, weapon: 'ak47', bot: false },
+      ], { profile: STAND });
+      const [bot, enemy] = players;
+      // One hit kills, wherever it lands.
+      enemy.health = 1;
+      const at = [900, -10, 54];
+      const trace = core.hull.newTrace();
+      let killed = null;
+      for (let i = 0; i < 700 && killed === null; i++) {
+        world.step();
+        if (!enemy.alive) killed = i;
+      }
+      if (killed === null) continue;
+      kills++;
+      for (let i = 0; i < 70; i++) world.step();
+      const { origin, eye } = bot.body;
+      core.hull.traceBox(world.level, core.hull.HULL_POINT, [origin[0], origin[1], origin[2] + eye], at, trace);
+      if (trace.fraction < 1) gone++;
+    }
+    assert.ok(kills >= 4, `${weapon}: ${kills} kills`);
+    assert.ok(gone >= kills - 1, `${weapon}: the line is gone 0.7 s after ${gone} of ${kills} kills`);
+  }
+});

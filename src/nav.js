@@ -102,13 +102,16 @@ function duckLinks(nav, ports) {
   return links;
 }
 
+/** The heights of the middle of the ducked box at which a ducked link from the floor of `a` to that of `b` can be free. */
+export const duckHeights = (a, b) => [2, STEP_UP].map((lift) => Math.max(a[2], b[2]) + lift - STEP_UP);
+
 /** True when the ducked box goes straight from the floor of `a` to that of `b`, a step up at most, and a standing one does not. */
 function ducksOver(ports, a, b) {
   const low = STEP_UP - 1;
-  for (const lift of [2, STEP_UP]) {
-    const z = Math.max(a[2], b[2]) + lift;
-    const from = [a[0], a[1], z - STEP_UP];
-    const over = [b[0], b[1], z - STEP_UP];
+  for (const height of duckHeights(a, b)) {
+    const z = height + STEP_UP;
+    const from = [a[0], a[1], height];
+    const over = [b[0], b[1], height];
     if (z - a[2] > STEP_UP * 2 || ports.traceHull([a[0], a[1], a[2] - low], from, true) < 1 || ports.traceHull(from, over, true) < 1) continue;
     if (ports.traceHull(over, [b[0], b[1], b[2] - low], true) < 1) continue;
     return ports.traceHull([a[0], a[1], z], [b[0], b[1], z], false) < 1;

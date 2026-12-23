@@ -11,12 +11,12 @@ import { THREAT_RANGE, census, listen, look, track } from './senses.js';
 import { lookAt } from './aim.js';
 import { noiseAim, restLook, viewOpen } from './watch.js';
 import { giveUp, leaveLadder, makeWay, restStuck, walkTo } from './walk.js';
-import { boltCover, fight, refills, scopeClock, seeAgain, startFight } from './fight.js';
+import { boltCover, countShots, fight, refills, scopeClock, seeAgain, startFight } from './fight.js';
 import { duckTap, flinch, idleJump, jumpOut, openAngle, sideStep } from './moves.js';
 import { decide, forgetGoal, tradersOf } from './tactics.js';
 import { buyList } from './buy.js';
 import { flashToAvoid, lineupThrow } from './grenades.js';
-import { runThrow, waitsForBurst } from './throws.js';
+import { dropThrow, runThrow, waitsForBurst } from './throws.js';
 import { giveRoom, initiative, linksOf } from './roles.js';
 import { planRound, updatePlan } from './plan.js';
 import { steerRoute } from './route.js';
@@ -117,10 +117,13 @@ function midOf(spawns, team) {
   return [0, 1, 2].map((k) => own.reduce((n, s) => n + s.origin[k], 0) / own.length);
 }
 
-/** Counts the round of the half and the lost rounds in a row. In the first round of a half no bot has more than the start money. */
+/**
+ * Counts the round of the half and the lost rounds in a row, for the call of a rush. In the first round of a half no bot has more
+ * than the start money. Only the Ts count: they do not know the money of the CTs.
+ */
 function countRound(brain) {
   const { half } = brain;
-  const own = [...brain.census.byId.values()].filter((p) => p.own);
+  const own = brain.census.T.players.filter((p) => p.own);
   if (own.length && own.every((p) => p.own.money <= START_MONEY && !Object.keys(p.own.weapons).some(isPrimary))) brain.half = { round: 1, row: { T: 0, CT: 0 }, won: null };
   else {
     const { won } = half;
@@ -193,16 +196,21 @@ export function createBrain({ map, ports, seed = 1, retake = false }) {
         brain.round = frame.round.number;
         countRound(brain);
         brain.hits.clear();
-        for (const side of ['T', 'CT']) {
-          brain.teams[side].reset();
-          brain.teams[side].plan = planRound(brain, side, frame.time);
-        }
+        // Before the plan: it asks who can still buy (buy.js awpBuyer).
         for (const bot of brain.bots.values()) {
           bot.s = newState();
           bot.s.buyAt = frame.time + bot.random(BUY_AFTER[0], BUY_AFTER[1]);
         }
+        for (const side of ['T', 'CT']) {
+          brain.teams[side].reset();
+          brain.teams[side].plan = planRound(brain, side, frame.time);
+        }
       }
         for (const side of ['T', 'CT']) if (brain.census[side === 'T' ? 'CT' : 'T'].alive > 0) brain.teams[side].enemiesLived = true;
+      for (const bot of brain.bots.values()) {
+        const me = bot.s.throw ? brain.census.byId.get(bot.id) : null;
+        if (me && !me.alive) dropThrow(bot, brain.teams[me.team], me.origin, frame.time);
+      }
       listen(brain, frame);
       // The teammates that go for the trade of a new death are chosen once (tactics.js tradersOf).
       for (const side of ['T', 'CT']) for (const death of brain.teams[side].fallen) death.traders ??= tradersOf(brain, side, death);
@@ -274,6 +282,7 @@ function command(c) {
   const { me, own, s, time, frame } = c;
   c.searchAt = searchCount(c.brain.nav);
   restStuck(c);
+  countShots(c);
   if (c.every(LOOK_EVERY)) look(c);
   track(c);
   if (s.fresh) {
@@ -439,14 +448,15 @@ function command(c) {
     cmd.jump = false;
   }
   // At the place of a lineup the throw takes the keys and the view.
-  if (!fighting && !bound && waitsForBurst(c)) cmd.forward = cmd.side = 0;
+  if (!fighting && !bound && waitsForBurst(c, cmd)) cmd.forward = cmd.side = 0;
   const free = !fighting && !bound && !angle && !c.free && !knives && !NO_THROW.has(goal.task);
   const throwing = goal.task === 'lineup' ? !fighting && lineupThrow(c, cmd) : runThrow(c, cmd, free);
   // A grenade in the hand with no throw to make: back to the gun.
   if (!throwing && !fighting && goal.kind !== 'plant' && isGrenade(cmd.weapon ?? me.weapon)) cmd.weapon = bestGun(own);
   // A flashbang of the team is in the air and the eye sees where it goes off: the view turns away from it, as a
-  // player turns on the call. A fight goes on: there the enemy is the nearer danger.
-  if (!rush && !pickup && !throwing && !fighting) {
+  // player turns on the call. A fight goes on: there the enemy is the nearer danger. A defuse goes on too: the game ends it
+  // when the view leaves the bomb.
+  if (!rush && !pickup && !throwing && !fighting && !defuses) {
     const eye = eyeOf(me);
     const flash = flashToAvoid(c, eye);
     if (flash) lookAt(c, cmd, yawTo(flash, eye), 0);

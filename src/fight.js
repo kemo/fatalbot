@@ -86,7 +86,6 @@ export function startFight(c) {
   s.aimSide = random.gauss() * AIM_SIDE_SPREAD;
   s.burst = 0;
   s.burstShots = 0;
-  s.shotGun = null;
   // How this fight goes, as the player's fights went: moving or still, ducked or standing.
   s.strafe = random() < skill.moveInFight;
   // Of the fights on the move, the part fought on the run with no care for the spread. The players of the demos
@@ -133,7 +132,6 @@ export function refills({ me, own, s, time, random }) {
   const full = WEAPONS[me.weapon]?.clip ?? 0;
   if (!full || !held || held.clip >= full || !(held.reserve > 0) || own.reloading) return false;
   const quiet = time - max(s.firedAt ?? 0, s.seenAt);
-  // The clip too: the shot of a kill ends the fight before the fight counts it.
   if (s.refill?.weapon !== me.weapon || s.refill.shot !== s.firedAt || s.refill.clip !== held.clip) {
     const table = isSniper(me.weapon) ? REFILL.sniper : isPistol(me.weapon) ? REFILL.pistol : REFILL.gun;
     const [, share] = table.find(([part]) => held.clip / full <= part);
@@ -142,8 +140,8 @@ export function refills({ me, own, s, time, random }) {
   return quiet >= s.refill.after || (held.clip < full / 2 && quiet > REFILL_LATEST);
 }
 
-/** The shots of the gun in the hand since the last tick, read off its clip. */
-function countShots(c) {
+/** The shots of the gun in the hand since the last tick, read off its clip. Each tick, for the shot of a kill ends the fight. */
+export function countShots(c) {
   const { me, own, s, time } = c;
   const clip = own.weapons[me.weapon]?.clip ?? 0;
   if (s.shotGun !== me.weapon) {
@@ -221,7 +219,6 @@ export function fight(c, cmd) {
   const target = s.target;
   const gun = s.keepPistol && own.weapons[s.keepPistol]?.clip > 0 ? s.keepPistol : fightGun(own);
   if (me.weapon !== gun) cmd.weapon = gun;
-  countShots(c);
   // After a shot of a rifle with a bolt at an enemy near, which a look after the shot still sees: the pistol for
   // this fight when it fires sooner than the bolt lets the rifle.
   if (!s.keepPistol && me.weapon === gun && isSniper(gun) && time < (s.boltUntil ?? 0) && s.seenAt >= (s.firedAt ?? Infinity) && hypot(target.origin[0] - me.origin[0], target.origin[1] - me.origin[1]) < PISTOL_NEAR) {

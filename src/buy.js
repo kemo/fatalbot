@@ -65,17 +65,21 @@ const buysAwp = (c) => awpBuyer(c) === c.me.id;
  * over. A bot with a gun to keep does not change it.
  */
 function awpBuyer(c) {
-  const { team, mates } = c;
-  if (team.awp === undefined) {
-    team.awp = null;
-    const pays = (p) => p.own && p.own.money >= WEAPONS.awp.price + AWP_FILL + (p.own.armor >= 100 ? 0 : EQUIPMENT.vest) && !Object.keys(p.own.weapons).some((key) => KEPT.has(key));
-    const alive = mates.filter((p) => p.alive);
-    if (teamCall(c) === 'buy' && !alive.some(hasAwp)) {
-      const able = alive.filter(pays);
-      team.awp = able.find((p) => p.id === team.awper)?.id ?? able.reduce((best, p) => (best && best.own.money >= p.own.money ? best : p), null)?.id ?? null;
-      if (team.awp !== null) team.awper = team.awp;
-    }
-  }
+  const { me, team, mates, brain } = c;
+  const alive = mates.filter((p) => p.alive);
+  const bought = (p) => p.id !== me.id && Boolean(brain.bots.get(p.id)?.s.bought);
+  // The bot of the choice took the AWP: the frame shows it later.
+  if (team.awpBought !== null && alive.some((p) => p.id === team.awpBought)) return team.awpBought;
+  team.awp = null;
+  // A person can take one at each moment, so each bot looks again when it buys.
+  if (teamCall(c) !== 'buy' || alive.some(hasAwp)) return null;
+  const pays = (p) => p.own && p.own.money >= WEAPONS.awp.price + AWP_FILL + (p.own.armor >= 100 ? 0 : EQUIPMENT.vest) && !Object.keys(p.own.weapons).some((key) => KEPT.has(key));
+  const able = alive.filter((p) => pays(p) && !bought(p));
+  const ready = able.filter((p) => p.own.canBuy);
+  const list = ready.length ? ready : able;
+  const richer = (a, b) => a.own.money > b.own.money || (a.own.money === b.own.money && a.id < b.id);
+  team.awp = list.find((p) => p.id === team.awper)?.id ?? list.reduce((best, p) => (best && richer(best, p) ? best : p), null)?.id ?? null;
+  if (team.awp !== null) team.awper = team.awp;
   return team.awp;
 }
 
@@ -116,7 +120,10 @@ export function buyList(c) {
   // In a save a bot spends when it holds a gun to keep, or has the money of this buy and of the next one.
   const spends = teamCall(c) !== 'save' || keeps || money >= FULL_BUY[side] * 2;
   if (spends && !keeps) {
-    if (buysAwp(c) && buy('awp')) armed = true;
+    if (buysAwp(c) && buy('awp')) {
+      armed = true;
+      c.team.awpBought = me.id;
+    }
     else if (money >= FULL_BUY[side]) armed = buy(RIFLE[side]) || armed;
     // Short of that money: the lesser rifle, or a submachine gun, each with a vest.
     else if (!armed && money >= kit(LESSER[side])) armed = buy(LESSER[side]);

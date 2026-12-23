@@ -2,8 +2,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createBrain } from '../src/brain.js';
-import { rushChance, situationOf } from '../src/rush.js';
-import { flatMap, flatPorts, frameAt, player } from './support/flat-host.js';
+import { rushChance, rushSite, situationOf } from '../src/rush.js';
+import { flatMap, flatPorts, frameAt, player, twoFloors } from './support/flat-host.js';
 
 const ids = [1, 2, 3, 4, 5];
 const sites = [{ mins: [1200, -50, 0], maxs: [1300, 50, 72] }];
@@ -120,4 +120,36 @@ test('the first round of a half is known by the money, also after the sides chan
   for (const p of m.bots) p.own.money = 800;
   m.step(200, [], { number: 16, score: { T: 5, CT: 10 } });
   assert.deepEqual([m.brain.half.round, m.brain.half.row.T], [1, 0]);
+});
+
+test('the Ts do not know the money of the CTs: with one brain for both teams it changes nothing for them', () => {
+  const plays = (money) => {
+    const m = start(1, { money: 800 });
+    m.brain.join(6);
+    const ct = player(6, 'CT', [1400, 0, 36], { own: true, weapon: 'usp' });
+    Object.assign(ct.own, { money, weapons: { usp: { clip: 12, reserve: 24 }, knife: {} } });
+    const out = [];
+    for (let number = 1; number <= 8; number++) out.push(JSON.stringify([m.step(number * 100, [ct], { number, score: { T: 0, CT: number - 1 } }), m.brain.half, m.brain.teams.T.plan.rush ?? null]));
+    return out;
+  };
+  assert.deepEqual(plays(900), plays(800));
+});
+
+test('a rush goes to a site that the Ts can reach', () => {
+  // The upper floor has no way up.
+  const low = { mins: [-300, -50, 0], maxs: [-200, 50, 72] };
+  const high = { mins: [-700, -50, 256], maxs: [-600, 50, 328] };
+  for (const order of [[low, high], [high, low]]) {
+    const brain = createBrain({ map: twoFloors(flatMap({ sites: order, size: 96, spawns: [-1200, 1400] }), 256), ports: flatPorts(), seed: 1 });
+    for (const pick of [0, 0.3, 0.7, 0.99]) assert.equal(rushSite(brain, () => pick), order.indexOf(low), `pick ${pick}`);
+  }
+  // With no spawn of the CTs on the graph too.
+  for (const order of [[low, high], [high, low]]) {
+    const map = twoFloors(flatMap({ sites: order, size: 96, spawns: [-1200, 1400] }), 256);
+    map.spawns = map.spawns.filter((s) => s.team === 'T');
+    const brain = createBrain({ map, ports: flatPorts(), seed: 1 });
+    for (const pick of [0, 0.3, 0.7, 0.99]) assert.equal(rushSite(brain, () => pick), order.indexOf(low), `no CT spawn, pick ${pick}`);
+  }
+  const none = createBrain({ map: twoFloors(flatMap({ sites: [high], size: 96, spawns: [-1200, 1400] }), 256), ports: flatPorts(), seed: 1 });
+  assert.equal(rushSite(none, () => 0.5), -1);
 });

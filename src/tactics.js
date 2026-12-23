@@ -57,6 +57,8 @@ const LONG_POST_LATEST = 2;
 // A way is longer than the straight line by this much.
 const PATH_STRETCH = 1.3;
 const RUN_SPEED = 240;
+// No gun lets a player run faster than this (the Scout; the knife 250).
+const FASTEST = 260;
 // A place of a formation that a teammate stands on: this near it is there.
 const NEAR_ENOUGH = 160;
 // A T of a plan goes at the latest with this much of the round clock left over its way to the site (the plant and
@@ -602,13 +604,26 @@ function retake(c, bomb) {
   const { me, own, s, time, brain } = c;
   const o = me.origin;
   const left = (bomb.explodeAt ?? Infinity) - time;
-  // With no T left alive and a teammate at the bomb, the others have nobody to guard it from: their time is free.
-  const alone = c.team.enemiesLived && !c.enemyCount;
-  if (alone && bomb.defuser !== null && bomb.defuser !== me.id) return freeGoal(c);
   const seconds = own.kit ? DEFUSE_TIME.kit : DEFUSE_TIME.bare;
+  // Asked in each tick: a defuse that stops and starts again has a new end.
+  const ends = defuseEnd(c, bomb);
+  // With no T left alive there is nobody to guard the bomb from (the owner's rule of 2026-12-23): while a teammate defuses in time,
+  // the time of the others is free. From a bomb that can go off they run.
+  const alone = c.team.enemiesLived && !c.enemyCount;
+  if (alone && bomb.defuser !== me.id) {
+    const helped = bomb.defuser !== null;
+    // A bot gives its own defuse up only where the fastest straight run comes too late. The graph can be longer than the real way: it
+    // counts a jump to a bomb that a CT reaches from below. On a long way round the straight run comes too late in time to turn back.
+    const late = bomb.point && (helped ? defuseEnd(c, bomb, true) > bomb.explodeAt : left < seconds + Math.max(0, flat(o, bomb.point) - DEFUSE_NEAR) / FASTEST);
+    if (late) return { kind: 'goto', task: 'escape', point: fleeSpot(c, bomb) };
+    if (helped) return freeGoal(c);
+  }
   // In retakes there is no next round to save a gun for: the CTs always play the retake (brain.retake).
   if (!brain.retake && !bomb.point && bomb.defuser === null && left < seconds + SEARCH_LEAST) return saveGoal(c, bomb);
   if (!brain.retake && bomb.defuser === null && (!bomb.point || flat(o, bomb.point) > SAVE_COMMITTED) && saves(c)) return saveGoal(c, bomb);
+  // The ways to the bomb part behind the CT that gets the defuse (walk.js splitWay): it is chosen from far away too.
+  const known = bomb.point ?? (bomb.site === null ? null : siteMid(brain.map.bombSites[bomb.site]));
+  const first = known && defuserOf(c, known, left);
   if (!bomb.point) {
     // Not seen yet: to the site that the team knows, else to the one that the attack was at, else the nearest one that
     // nobody found empty.
@@ -622,13 +637,18 @@ function retake(c, bomb) {
   const mine = bomb.defuser === me.id;
   const near = mine || distance(o, bomb.point) <= DEFUSE_NEAR;
   // A guard stays while the defuse beside it can end in time: that defuse counts, not its own.
-  const ends = defuseEnd(c, bomb);
   const guards = ends !== null && !mine && toBomb < GUARD * 2;
-  if (!mine && !(guards && ends <= bomb.explodeAt) && left < defuseNeeds(near ? 0 : toBomb * PATH_STRETCH, own.kit) && !brain.retake) return { kind: 'goto', task: 'escape', point: fleeSpot(c, bomb) };
-  // One CT gets the defuse. The others near the bomb guard its way, but with no T left all of them run for it.
-  // One that comes by a way of its own (walk.js splitWay) ends that way first.
-  const nearBy = GUARD * (c.team.ways.get(c.bot.id)?.apart ? 1 : 2);
-  const waits = bomb.defuser === null && !alone && toBomb < nearBy && ![null, me.id].includes(defuserOf(c, bomb.point, left));
+  const tight = left < defuseNeeds(near ? 0 : toBomb * PATH_STRETCH, own.kit);
+  if (!mine && !alone && !(guards && ends <= bomb.explodeAt) && tight && !brain.retake) return { kind: 'goto', task: 'escape', point: fleeSpot(c, bomb) };
+  const other = bomb.defuser === null && ![null, me.id].includes(first);
+  // With no T left all CTs run for the bomb. But one with no kit that may come too late does not take it from one with a kit: at the
+  // bomb too it counts the turn to it.
+  if (alone && other && !own.kit && c.mates.some((p) => p.id === first && p.own?.kit) && left < defuseNeeds(near ? 0 : toBomb * PATH_STRETCH, false) + (near ? DEFUSE_START : 0)) return freeGoal(c);
+  // One CT gets the defuse. The others near the bomb guard its way.
+  // One that comes by a way of its own (walk.js splitWay) ends that way first. A guard keeps the wide limit: its post can lie
+  // GUARD_FAR from the bomb.
+  const nearBy = GUARD * (c.team.ways.get(c.bot.id)?.apart && !s.guard ? 1 : 2);
+  const waits = other && !alone && toBomb < nearBy;
   if ((guards && toBomb < nearBy) || waits) {
     const { at, watch } = guardPost(c, bomb.point);
     const there = flat(at, o) < 32;
@@ -656,7 +676,7 @@ function defuserOf(c, point, left) {
   const { team, brain, tick, mates } = c;
   const { nav } = brain;
   const key = pointKey(point);
-  if (team.retake?.key !== key) team.retake = { key, by: null, tick: -1 };
+  if (team.retake?.key !== key) team.retake = { key, by: null, last: team.retake?.last ?? null, tick: -1 };
   const r = team.retake;
   if (r.tick === tick) return r.by;
   const to = nearestNode(nav, over(point), 4, 96);
@@ -674,17 +694,19 @@ function defuserOf(c, point, left) {
     if (at < bestAt) [best, bestAt] = [p.id, at];
   }
   r.tick = tick;
+  r.last = best ?? r.last;
   return (r.by = best);
 }
 
 /**
  * The time at which the defuse that runs now ends, or null with none. The team counts from its start. A person's kit
- * is not known: the count then takes the short defuse.
+ * is not known: the count then takes the short defuse, or the long one with `sure`.
  */
-function defuseEnd({ team, time, mates }, { defuser }) {
+function defuseEnd({ team, time, mates }, { defuser }, sure = false) {
   if (defuser === null) return (team.defuse = null);
   if (team.defuse?.by !== defuser) team.defuse = { by: defuser, since: time };
-  return team.defuse.since + (mates.find((m) => m.id === defuser)?.own?.kit === false ? DEFUSE_TIME.bare : DEFUSE_TIME.kit);
+  const kit = mates.find((m) => m.id === defuser)?.own?.kit ?? !sure;
+  return team.defuse.since + (kit ? DEFUSE_TIME.kit : DEFUSE_TIME.bare);
 }
 
 /**

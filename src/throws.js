@@ -42,6 +42,8 @@ const FLASH_REACH = 800;
 const FLASH_MATE = 1100;
 // The throw from the bot's place at the release may go off this far from the burst that it chose (units).
 const DRIFT = 160;
+// A grenade that passes this near the middle of a teammate's box strikes it and falls short (units, level and up).
+const STRIKES = [24, 40];
 // Two throws of one kind of a team go to places this far apart, or this long apart (s).
 const APART = 350;
 const AGAIN = 6;
@@ -60,6 +62,8 @@ const SMOKE_CUTS = 100;
 const SMOKE_LATEST = 18;
 const REST = 1.5;
 const REST_FAILED = 3;
+// The count of the grenades shows a throw this long after the key went up at most (s): a real server answers some frames later.
+const LET_SECONDS = 0.3;
 // The view turns to the throw at most this fast (degrees a second), and lets go this close to it (degrees).
 const TURN = 300;
 const ON_VIEW = 1.5;
@@ -186,8 +190,8 @@ function aimFor(c, kind, lead) {
         if (v > value) [value, why] = [v, p.why];
       }
       if (value <= (best?.value ?? 0) || !fits(c, kind, point)) continue;
-      // The bot must not look into its own flashbang.
-      if (kind === 'flash' && ports.traceLine(from, point) >= 1) continue;
+      // The bot must not look into its own flashbang, nor stand in the burst of its own HE.
+      if (kind === 'flash' ? ports.traceLine(from, point) >= 1 : distance(from, point) < NEAR_MATE.he) continue;
       best = { value, why, point: [...point], yaw: yaw + dy, pitch };
     }
   }
@@ -233,29 +237,73 @@ function smokeAim(c, lead) {
   return best;
 }
 
-/** A throw to make now, or null: {kind, key (its weapon), aim (aimFor), since, pin, count (in the pocket)}. */
+/** True with an enemy near or a moment ago, or in the white of a flashbang: the gun stays in the hand. */
+function danger({ me, own, s, team, time }) {
+  if (time - s.seenAt < CALM || time - (own.hurt?.at ?? -Infinity) < CALM || own.blindUntil > time) return true;
+  if (s.noise && time - s.noise.at < NEAR_SECONDS && flat(s.noise.point, me.origin) < NEAR) return true;
+  return team.enemiesSeen(time, NEAR_SECONDS).some((g) => flat(g.point, me.origin) < NEAR);
+}
+
+/** True while the gun in the hand has no round to fire or loads: a grenade would end the reload. */
+const loads = ({ me, own }) => own.reloading || (own.weapons[me.weapon]?.clip === 0 && own.weapons[me.weapon].reserve > 0);
+
+/** A throw to make now, or null: {kind, key (its weapon), aim (aimFor), since, pin, letAt (the key went up), count (in the pocket)}. */
 function choose(c) {
-  const { me, own, s, team, time, random } = c;
+  const { own, s, team, time, random } = c;
   if (time < (s.throwAt ?? 0) || !c.every(LOOK_EVERY)) return null;
   const kinds = [...KINDS, ...(team.plan?.rush && time - s.liveAt < SMOKE_LATEST ? ['smoke'] : [])].filter((kind) => count(own, WEAPON_OF[kind]) > 0);
-  if (!kinds.length || time - s.seenAt < CALM || time - (own.hurt?.at ?? -Infinity) < CALM || own.blindUntil > time) return null;
-  if (team.enemiesSeen(time, NEAR_SECONDS).some((g) => flat(g.point, me.origin) < NEAR) || (s.noise && time - s.noise.at < NEAR_SECONDS && flat(s.noise.point, me.origin) < NEAR)) return null;
+  if (!kinds.length || loads(c) || danger(c)) return null;
   const kind = kinds[Math.floor(random() * kinds.length)];
   const key = WEAPON_OF[kind];
   const aim = aimFor(c, kind, drawOf(key) + PIN);
-  return aim && { kind, key, aim, since: time, pin: null, count: count(own, key) };
+  return aim && { kind, key, aim, since: time, pin: null, letAt: null, count: count(own, key) };
 }
 
-/** True when the next step of this bot goes into the burst of an HE of its team: it waits for the burst, as on the call. */
-export function waitsForBurst(c) {
-  const { me, team, time } = c;
+/**
+ * True when the keys of this bot take it into the burst of an HE of its team, its own too: it waits for the burst, as on
+ * the call. The keys count and not the speed: a bot that stands would start again at once.
+ */
+export function waitsForBurst({ me, team, time }, cmd) {
   const o = me.origin;
-  return team.throws.some((t) => {
-    if (t.kind !== 'he' || time - t.at > FUSE) return false;
-    const next = [o[0] + me.velocity[0] * WAIT_AHEAD, o[1] + me.velocity[1] * WAIT_AHEAD, o[2]];
-    const d = distance(o, t.point);
-    return d > NEAR_MATE.he - 40 && distance(next, t.point) < NEAR_MATE.he && distance(next, t.point) < d;
-  });
+  const way = cmd.yaw * RAD + atan2(-cmd.side, cmd.forward);
+  const ahead = hypot(cmd.forward, cmd.side) * RUN * WAIT_AHEAD;
+  const next = [o[0] + cos(way) * ahead, o[1] + sin(way) * ahead, o[2]];
+  return team.throws.some((t) => t.kind === 'he' && time - t.at <= FUSE && distance(next, t.point) < Math.min(NEAR_MATE.he, distance(o, t.point)));
+}
+
+/** Tells the team of a grenade that the bot `id` let go at `time`, or that fell from its hand: it goes off at `point`. */
+function tell(team, id, { kind, aim }, point, time) {
+  team.throws.push({ kind, point, at: time, why: aim.why });
+  if (kind === 'flash') team.flashes.push({ point, until: time + FUSE + 0.2, by: id });
+}
+
+const justLet = (t, time) => t.letAt !== null && time - t.letAt <= LET_SECONDS;
+
+/** The key went up a moment ago: true once the count shows the throw, and the team hears of it. In a fight too. */
+function flew({ me, own, s, team, time, dt, bot, brain }) {
+  const t = s.throw;
+  if (!justLet(t, time) || count(own, t.key) >= t.count) return false;
+  // A server that answered late threw from a place further on: the bot looks again where it goes.
+  if (time - t.letAt > dt * 1.5) {
+    const eye = eyeOf(me);
+    const now = throwOf([eye[0] - me.velocity[0] * dt, eye[1] - me.velocity[1] * dt, eye[2]], me.yaw, me.pitch, me.velocity);
+    t.aim.point = [...flight(brain.ports, t.kind, now.from, now.velocity).point];
+  }
+  tell(team, bot.id, t, t.aim.point, time);
+  return true;
+}
+
+/**
+ * A bot that dies with the pin out drops the grenade live: the team hears of it. When the key went up a moment ago, nobody
+ * knows whether the game had the throw before the death: the team hears of both places.
+ */
+export function dropThrow(bot, team, origin, time) {
+  const t = bot.s.throw;
+  if (t && t.pin !== null) {
+    tell(team, bot.id, t, [...origin], time);
+    if (justLet(t, time)) tell(team, bot.id, t, t.aim.point, time);
+  }
+  bot.s.throw = null;
 }
 
 /** The end of a throw: the gun comes back (brain.js), and the bot looks for no other one for `rest` seconds. */
@@ -287,17 +335,24 @@ function turnView(me, cmd, yaw, pitch, dt) {
  * the grenade holds the bot's hand. `free`: no fight, no bomb and no other task has the hands.
  */
 export function runThrow(c, cmd, free) {
-  const { me, own, s, team, time, dt, brain, bot } = c;
-  if (s.throw && !free) return end(c, REST_FAILED);
+  const { me, own, s, time, dt, brain, mates } = c;
+  if (s.throw && flew(c)) return end(c, REST);
+  // A fight takes the hand at once. A key that went up a moment ago can still be a throw.
+  if (s.throw && !free) return justLet(s.throw, time) ? false : end(c, REST_FAILED);
   if (!free || s.liveAt === undefined) return false;
   s.throw ??= choose(c);
   const t = s.throw;
   if (!t) return false;
-  if (count(own, t.key) < t.count) {
-    team.throws.push({ kind: t.kind, point: t.aim.point, at: time, why: t.aim.why });
-    if (t.kind === 'flash') team.flashes.push({ point: t.aim.point, until: time + FUSE + 0.2, by: bot.id });
-    return end(c, REST);
+  // The key went up and the game did not answer yet: nothing takes this throw back, and the view stays on it (flew).
+  if (t.letAt !== null) {
+    if (!justLet(t, time)) return end(c, REST_FAILED);
+    cmd.attack = cmd.attack2 = cmd.reload = false;
+    if (t.stands) cmd.forward = cmd.side = 0;
+    turnView(me, cmd, t.aim.yaw, t.aim.pitch, dt);
+    return true;
   }
+  // The grenade is gone and the bot did not let it go, or an enemy came near before the pin was out.
+  if (count(own, t.key) < t.count || (t.pin === null && danger(c))) return end(c, REST_FAILED);
   cmd.attack = cmd.attack2 = cmd.reload = false;
   if (me.weapon !== t.key) {
     cmd.weapon = t.key;
@@ -327,13 +382,22 @@ export function runThrow(c, cmd, free) {
   if (t.stands) cmd.forward = cmd.side = 0;
   const off = turnView(me, cmd, t.aim.yaw, t.aim.pitch, dt);
   // The key stays down until the view is on the throw: the game throws when it comes up, half a second after the pin.
-  const ready = held >= PIN && off < ON_VIEW && me.onGround && t.miss <= DRIFT;
+  let ready = held >= PIN && off < ON_VIEW && me.onGround && t.miss <= DRIFT;
   if (ready) {
-    // The search flies with coarse steps. The last look at the teammates takes the step of the engine.
+    // The search flies with coarse steps, and an edge can turn the real flight away. The last look takes the step of the engine.
     const now = throwOf(eyeOf(me), me.yaw, me.pitch, me.velocity);
-    t.aim.point = [...flight(brain.ports, t.kind, now.from, now.velocity).point];
-    if (!fits(c, t.kind, t.aim.point)) return end(c, REST_FAILED);
+    let struck = false;
+    const strikes = (at) => { struck ||= mates.some((p) => p.alive && p.id !== me.id && flat(p.origin, at) < STRIKES[0] && abs(p.origin[2] - at[2]) < STRIKES[1]); };
+    const { point } = flight(brain.ports, t.kind, now.from, now.velocity, undefined, strikes);
+    // The bot stops before its own burst (waitsForBurst): the place where it can stand counts too.
+    const stop = [me.origin[0] + me.velocity[0] * WAIT_AHEAD, me.origin[1] + me.velocity[1] * WAIT_AHEAD, me.origin[2]];
+    ready = !struck && distance(point, t.aim.point) <= DRIFT && (t.kind !== 'he' || Math.min(distance(point, me.origin), distance(point, stop)) >= NEAR_MATE.he);
+    if (ready) {
+      t.aim.point = [...point];
+      if (!fits(c, t.kind, point)) return end(c, REST_FAILED);
+    }
   }
   cmd.attack = held < PRESS || !ready;
+  if (!cmd.attack) t.letAt = time;
   return true;
 }

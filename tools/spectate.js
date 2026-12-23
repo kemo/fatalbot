@@ -8,6 +8,8 @@
 // `--one-map` is for the tool itself: it plays the match of one map in this process and starts no server.
 // Each run takes the next number, which is also its seed; `--seed` plays the match of another seed under that number (a
 // browser keeps a recording for an hour, so a number is never used again). `--no-play` shows the matches at hand.
+// With `--half` 15 or 12 the first page and the list of rounds of the player count both halves. With another number they show one
+// half only: the player knows no such match. The match itself plays to its end.
 // The timelines go to out/spectate/ of this repository (git-ignored).
 
 import { spawn } from 'node:child_process';
@@ -27,9 +29,14 @@ for (let i = 0; i < argv.length; i++) {
   const key = argv[i].replace(/^--/, '');
   if (key === 'help' || !(key in args)) {
     console.log('node tools/spectate.js [--maps de_dust2,de_inferno] [--half 15] [--seed n] [--port 3038] [--no-play] [--no-serve]');
+    console.log('  --half: the rounds of a half. Take 15 or 12: with another number the first page shows the score of one half only.');
     process.exit(key === 'help' ? 0 : 1);
   }
   args[key] = typeof args[key] === 'boolean' ? true : argv[++i];
+}
+if (!/^[1-9]\d*$/.test(args.half ?? '')) {
+  console.error(`--half takes a whole number of rounds, 1 or more, and not "${args.half}".`);
+  process.exit(1);
 }
 const missing = csbihMissing();
 if (missing) {

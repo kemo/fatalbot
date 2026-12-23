@@ -91,7 +91,8 @@ Ported from `bot.js look` and `hear`, with these rules made strict:
 - **New (2026-12-23): a plant that no event told** (`plantTold`). A retake server puts the bomb down itself, after the step
   of the world, so no event came: the CTs held their normal posts for 7 to 20 s, and the Ts did not know the site of their
   bomb. The brain now reads the state of the bomb in the frame, as the game tells a plant to every player. On a retake
-  server the CTs know the site too, for the server announces it.
+  server the CTs know the site too, for the server announces it. A bomb more than 100 units from the known one, or one that
+  goes off later, is a new plant: the CTs forget the place of the old one.
 
 ## 3. The hand (`aim.js`, `fight.js`)
 
@@ -170,7 +171,9 @@ round a teammate, the jump of a stuck bot, the island of the graph.
 - **New (2026-12-23): the ducked links** (`nav.js duckLinks`). The brain adds to its copy of the graph the straight walks of
   up to 160 units that only a ducked box fits, where the way round is longer than 600 units: the window of site B on
   de_dust2 and the room under a wagon of de_train. The host's arrays stay as they are. The search prices such a link at
-  300 units more; the feet duck from 40 units before it to the far side (`walk.js`).
+  300 units more; the feet duck from 40 units before it to the far side (`walk.js`). A sill higher than a step holds the
+  ducked box up, as on the way out of B on de_dust2: the bot jumps over it, ducked, at a height at which the gap is free
+  (`nav.js duckHeights`).
 - **New (2026-12-23): the walks that no player can go.** The graphs hold some walks up a slope that is too steep to stand
   on (a normal under 0.7). In the movement of the game 2 of 147 such walks went up. The brain closes them (`nav.js
   steepFloors`, `STEEP`). A bot slid back there again and again, at the crates before the window of B too.
@@ -232,7 +235,8 @@ round a teammate, the jump of a stuck bot, the island of the graph.
   2026-12-02 to 2026-12-03 a bot with a sniper rifle took the knife on each calm run and the pistol where an
   enemy may be near (`0922a72`); that put the rifle in the hand in a quarter of the runs, under the players
   (docs/measures/2026-12-03-rulings.md). **New (2026-12-23):** after a shot of an AWP or a Scout, a
-  hit or a miss, the bot steps behind the nearest cover and comes back 0.35 s before the bolt ends (`moves.js boltStep`).
+  hit, a kill or a miss, the bot steps behind the nearest cover and comes back 0.35 s before the bolt ends (`moves.js
+  boltStep`). The bot counts its shots in each tick, for a kill ends the fight (`fight.js countShots`).
   With no cover near, a sniper steps to a side for the bolt and stands again for
   the next shot. On the route of a recorded player a bot holds what that player held.
 - **The scope at rest (2026-12-22).** A bot that stands at its place with a sniper rifle and a free line of 600 units or
@@ -387,13 +391,20 @@ New. The reference bots have no team plan.
 - The sound of a defuse sends the two Ts with the shortest way to the bomb. The others hold their posts.
 - A defuser looks at the bomb: the recorded defusers have it 6 degrees off the middle of the view, 18 at p90. It
   holds the use key until it has reacted to an enemy in its sight, and goes back to the key 0.3 s after the last sight.
-  With under 1 s of the defuse left it does not let go. The CT that would end the defuse first gets it, by its way and
-  its kit (`tactics.js defuserOf`), but not a CT in a fight and not one with too little time; the other CTs within 640 units of the bomb guard. With no T alive all run for it. A guard takes a floor 150 to 450
-  units from the bomb with a line to it, with cover from a fresh call or a way in, 180 units from the other guards.
+  With under 1 s of the defuse left it does not let go. It does not turn away from a flashbang of its team: the game ends a
+  defuse when the view leaves the bomb. The CT that would end the defuse first gets it, by its way and
+  its kit (`tactics.js defuserOf`), but not a CT in a fight and not one with too little time. The other CTs within 640 units of
+  the bomb guard, a CT with its own way from 320 units on, and a guard keeps its task out to 640 units. A guard takes a floor
+  150 to 450 units from the bomb with a line to it, with cover from a fresh call or a way in, 180 units from the other guards.
   Each guard watches another one. A guard stays while the defuse beside it can end in time.
+- **With no T alive** (the ruling of the owner of 2026-12-23) nobody guards: all run for the bomb until a defuse starts. While it can
+  end in time the others are free, and from a bomb that can go off they run (`tactics.js retake`). A CT gives its own defuse up
+  only where the fastest straight run comes too late. One with no kit whose defuse can come too late leaves the bomb to a CT with a kit. The kit of a person is not
+  known, so with the time for the short defuse only they run too.
 - **New (2026-12-23): two ways to a planted bomb** (`walk.js splitWay`). The CTs form two groups: a CT leaves the short way only
-  while more of the CTs before it are on that way than off it. For the second group the last 1,000 units beside that way
-  cost more, and a way that is over 900 units longer is not taken. On de_dust2 one CT comes to B through the doors and the
+  while more of the CTs before it are on that way than off it. The CT that gets the defuse is before all others, for a kit on the
+  long way comes too late; when the team chooses another one, the ways part again. For the second group the last 1,000 units
+  beside that way cost more, and a way that is over 900 units longer is not taken. On de_dust2 one CT comes to B through the doors and the
   next one through the window. A CT with its own way ends it before it guards. For a plant that nobody saw, the CTs
   go to the site where the team last knew the attack (`tactics.js attackedSite`), not to the nearest one.
 - After a plant the CTs give the retake up by the count of players, as a call of the team: with a chance of 8%
@@ -416,7 +427,10 @@ New. The reference bots have no team plan.
   - three lost rounds in a row with pistols: 1.4 times as much. The limit is 75%.
 
   The numbers are the shares of the recorded teams (docs/measures/2026-12-23-situations.md). The site is the one where the Ts are
-  the least late after the CTs, by a draw. In a rush no T stops for a contact for 30 s, and 30% of the bots with a pistol bring a
+  the least late after the CTs, by a draw, and one that the Ts can reach. The round of the half comes from the money of the Ts
+  alone. What the Ts think of the money of the CTs comes from the rounds that the CTs lost (`foePoor`), as a player estimates it.
+  A rounded number of it is fair play too (the owner, 2026-12-23), the exact one is not. In a rush no T stops for a contact for
+  30 s, and 30% of the bots with a pistol bring a
   flashbang (10% in the first round of a half). There is no rush with a person in the team, for nobody can tell that person,
   and none on a retake server.
 - With places to wait and no recorded formation, the Ts form pairs. The most eager players enter first.
@@ -531,7 +545,9 @@ them to the brain as `map.plans` (spec 02). With them:
 - **One bot of each team buys the AWP in a full buy** (the ruling of the owner of 2026-12-22; `buysAwp`). In a force, in a
   save, in a pistol round and beside a teammate who has an AWP, no bot buys one. The bot needs the money for the AWP, its
   ammo and a vest. The same bot stays the AWP player while it can pay (`team.awper`), as the recorded holder has the AWP
-  again in 91% of the next full rounds. Else the bot with the most money takes over.
+  again in 91% of the next full rounds. Else the bot with the most money takes over, and with the same money the lower id. The
+  choice is made again when a bot buys, until one has bought the AWP: a bot that cannot buy now, one that got a rifle, or a person
+  who took an AWP changes it.
 - A bot buys a grenade only of a kind that its side has a lineup for on the map (section 7): it throws no other.
 - Measured (docs/measures/2026-11-11-economy.md): the buys of a team by the result of the round before lie 11
   points from the recorded teams' (28 points before, for the CTs). Not built: the hand-over of a gun to a
@@ -572,11 +588,21 @@ from the recorded throws (docs/measures/2026-12-22-grenades.md). A bot buys and 
 - **How.** The bot flies a fan of 24 throws from its place at the release and takes the burst that is worth the most: an HE
   within 200 units of the place, a flashbang in sight of the place and not in the sight of the bot. The grenade comes out,
   the view turns with 300 degrees a second at most, and the feet keep their way. A bot that stands stays still for the throw.
-- **When not.** An enemy in sight in the last 1.5 s or called within 600 units, a fight, a bomb task, or a free line to an
-  empty place. An enemy in sight during the throw brings the gun back.
+- **When not.** An enemy in sight in the last 1.5 s or called within 600 units, a hit, the white of a flashbang, a fight, a bomb
+  task, an empty or loading gun, or a free line to an empty place. The bot looks for danger until the pin comes out. An enemy
+  in sight brings the gun back after that too.
+- **The last look.** At the release the bot flies the throw with the step of the engine. When the burst lies over 160 units from
+  the
+  chosen place, an HE goes off within 380 units of the bot, or a teammate stands in the way of the grenade, it holds the grenade,
+  and puts it away after 1.2 s. After the key went up nothing takes the throw back.
+- **What the team hears.** Each throw, once the count shows it after the key went up (`flew`, 0.3 s at most for a real server), in
+  a fight too; and the live grenade that falls from a bot that dies with the pin out (`dropThrow`). When the bot dies in the time
+  before the server answers, the team hears of both places. When the server answers late, the bot flies the throw again from where it
+  is then, for the grenade left further on.
 - **The own team.** No HE goes off within 380 units of a teammate, and no flashbang within 1,100 units in its sight. A teammate
   counts where it stands and where its run takes it. The bot looks at this once more at the release, with the step of the
-  engine. A teammate waits for the burst of an HE on its way (`waitsForBurst`). Two throws of one kind go 350 units or 6 s
+  engine. A bot waits for the burst of an HE of its team on its way, its own HE too (`waitsForBurst`). Two throws of one kind go
+  350 units or 6 s
   apart.
 - **The smoke of a rush** (2026-12-23; `throws.js smokeAim`). In the first 18 s of a rush a T throws its smoke at the line between a
   post of the site and a way in that the post watches, 260 units from the post. Of the fan it takes the throw whose cloud

@@ -41,27 +41,37 @@ const stands = skip ? [] : standsOf();
 
 /**
  * A CT with an M4A1 and `nades` at a post, and an enemy that a teammate calls behind a corner. `at` puts
- * more players into the world: (place of the call) -> [{id, team, origin}]. Runs `seconds`; `each(world, bot, enemy, ports)` sees each tick.
+ * more players into the world: (place of the call) -> [{id, team, origin, bot (true for one of the brain)}]. Runs `seconds`; `each(world, bot, enemy, ports, host)` sees
+ * each tick. `throws`: what the bot told its team of its throws. `lag`: the commands of the bot get to the game so many ticks
+ * late, as on a real server.
  */
-function answer({ seed, nades, seconds = 6, at = () => [], each = () => {} }) {
+function answer({ seed, nades, seconds = 6, at = () => [], each = () => {}, lag = 0 }) {
   const world = new core.world.World(level.hulls, { seed, nav: level.nav, rules: level.rules });
   const host = csbihHost(core, world, level, { seed });
   const { ports } = host.brain;
   const { post, place } = stands[seed % stands.length];
+  const think = host.brain.think.bind(host.brain);
+  const late = [];
+  host.brain.think = (id) => {
+    const cmd = think(id);
+    if (id !== 1 || !lag) return cmd;
+    late.push(cmd);
+    return late.length > lag ? late.shift() : { ...cmd, attack: false, forward: 0, side: 0 };
+  };
   world.addPlayer({ id: 1, team: 'CT', origin: post, yaw: 0, weapon: 'm4a1', weapons: ['knife', 'm4a1', 'usp', ...nades], controller: host.controller(1) });
   // An enemy far away keeps the round alive.
   world.addPlayer({ id: 9, team: 'T', origin: level.rules.spawns.find((s) => s.side === 'T').origin, controller: null });
-  for (const p of at(place)) world.addPlayer({ controller: null, ...p });
+  for (const { bot = false, ...p } of at(place)) world.addPlayer({ controller: bot ? host.controller(p.id) : null, ...p });
   const bursts = [];
   const spare = world.players.get(9);
   for (let i = 0; i < seconds * 100; i++) {
     if (i % 50 === 0) host.brain.teams.CT.call(9, place, 0, world.time);
     world.step();
-    each(world, world.players.get(1), spare, ports);
+    each(world, world.players.get(1), spare, ports, host);
     for (const e of world.events) if (e.type === 'burst') bursts.push(e);
     world.events.length = 0;
   }
-  return { bursts, place, bot: world.players.get(1), world };
+  return { bursts, place, bot: world.players.get(1), world, throws: host.brain.teams.CT.throws, flashes: host.brain.teams.CT.flashes };
 }
 
 test('the ways of the attackers have a front, where a defender is as early as the attacker', { skip }, () => {
@@ -144,6 +154,170 @@ test('an enemy in sight takes the grenade out of the hand', { skip }, () => {
     assert.equal(bursts.length, 0, `seed ${seed}: no throw`);
   }
   assert.ok(seen >= 3, `${seen} of 12 had the grenade in the hand`);
+});
+
+/** Runs `answer` for seeds 1 to `most`, with `act(world, bot, enemy, host)` once: at the first tick with the grenade in the hand, or where `when(bot, world)` says. */
+function during(most, options, act, when = (bot) => bot.weapon === 'hegrenade' || bot.weapon === 'flashbang') {
+  const out = [];
+  for (let seed = 1; seed <= most; seed++) {
+    let at = null;
+    let gun = null;
+    const r = answer({
+      nades: ['hegrenade'], ...options, seed,
+      each(world, bot, enemy, ports, host) {
+        if (at === null && when(bot, world)) {
+          act(world, bot, enemy, host);
+          at = world.time;
+        } else if (at !== null && gun === null && bot.weapon === 'm4a1') gun = world.time - at;
+        // Later the bot looks for a new throw.
+        if (at !== null && world.time - at > 2) options.stop?.(bot);
+      },
+    });
+    if (at !== null) out.push({ seed, at, gun, ...r });
+  }
+  assert.ok(out.length >= 3, `${out.length} of ${most} had the grenade in the hand`);
+  return out;
+}
+const pinOut = (bot) => (bot.guns.get('hegrenade')?.pin ?? null) !== null;
+const stop = (bot) => bot.guns.delete('hegrenade');
+
+test('danger during the draw brings the gun back before the pin comes out', { skip }, () => {
+  const dangers = {
+    call: (world, bot, enemy, host) => host.brain.teams.CT.call(8, bot.body.origin.map((v, i) => (i === 0 ? v + 200 : v)), 0, world.time),
+    hit: (world, bot) => { bot.lastHurt = { at: world.time, by: 9 }; },
+    flash: (world, bot) => { bot.blind = { blindUntil: world.time + 2 }; },
+  };
+  for (const [name, act] of Object.entries(dangers)) {
+    for (const { seed, gun, throws } of during(10, { seconds: 7, stop }, act)) {
+      assert.equal(throws.length, 0, `${name}, seed ${seed}: no throw`);
+      assert.ok(gun !== null && gun < 0.5, `${name}, seed ${seed}: the rifle is back after ${gun?.toFixed(2)} s`);
+    }
+  }
+});
+
+test('the team hears of a throw when a fight starts at once after it', { skip }, () => {
+  const fight = (world, bot, enemy, host) => {
+    const { s } = host.brain.bots.get(1);
+    s.target = { id: 9, origin: [...enemy.body.origin], velocity: [0, 0, 0], eye: EYE, ducked: false };
+    s.lastSeen = [...enemy.body.origin];
+    s.seenAt = world.time;
+  };
+  for (const { seed, throws } of during(12, { seconds: 9 }, fight, (bot, world) => world.events.some((e) => e.type === 'throw'))) assert.equal(throws.length, 1, `seed ${seed}`);
+});
+
+test('a grenade that is gone without a throw is no throw of the team', { skip }, () => {
+  for (const nade of ['hegrenade', 'flashbang']) {
+    const gone = (world, bot) => {
+      bot.guns.delete(nade);
+      bot.weapon = 'm4a1';
+    };
+    for (const { seed, throws, flashes } of during(12, { seconds: 7, nades: [nade] }, gone)) assert.deepEqual([throws, flashes], [[], []], `${nade}, seed ${seed}`);
+  }
+});
+
+test('the team hears of the grenade that falls from a bot that dies with the pin out, and only of that one', { skip }, () => {
+  const die = (world, bot) => {
+    bot.alive = false;
+    bot.health = 0;
+    bot.diedAt = world.time;
+  };
+  // Another bot of the team lives on, far away: the brain hears of the round through it.
+  const at = () => [{ id: 2, team: 'CT', origin: level.rules.spawns.find((s) => s.side === 'CT').origin, bot: true }];
+  for (const { seed, throws, bot } of during(12, { seconds: 7, at }, die, pinOut)) {
+    assert.equal(throws.length, 1, `seed ${seed}`);
+    assert.ok(dist(throws[0].point, bot.body.origin) < 60, `seed ${seed}: beside the body`);
+  }
+  for (const { seed, throws } of during(12, { seconds: 7, at }, die)) assert.equal(throws.length, 0, `seed ${seed}: the pin was in`);
+});
+
+test('a bot fills its empty rifle before it draws a grenade', { skip }, () => {
+  let thrown = 0;
+  for (let seed = 1; seed <= 20; seed++) {
+    let empty = false;
+    const { throws } = answer({
+      seed, nades: ['hegrenade'], seconds: 9,
+      each(world, bot) {
+        const rifle = bot.guns.get('m4a1');
+        if (world.time < 0.015) rifle.clip = 0;
+        if (bot.weapon === 'hegrenade' && rifle.clip === 0) empty = true;
+      },
+    });
+    assert.ok(!empty, `seed ${seed}`);
+    thrown += throws.length;
+  }
+  assert.ok(thrown >= 3, `${thrown} throws after the reload`);
+});
+
+test('no HE leaves the hand for a place where it hurts its thrower', { skip }, () => {
+  let thrown = 0;
+  for (let seed = 1; seed <= 48; seed++) {
+    let from = null;
+    const { throws, bursts } = answer({
+      seed, nades: ['hegrenade'], seconds: 9,
+      each(world, bot) {
+        if (world.events.some((e) => e.type === 'throw')) from = [...bot.body.origin];
+      },
+    });
+    if (!throws.length) continue;
+    thrown++;
+    assert.ok(dist(throws[0].point, from) > 350, `seed ${seed}: ${dist(throws[0].point, from).toFixed(0)} units from the thrower`);
+    assert.ok(dist(bursts[0].at, throws[0].point) < 120, `seed ${seed}: the burst is ${dist(bursts[0].at, throws[0].point).toFixed(0)} units from the place that the team knows`);
+  }
+  assert.ok(thrown >= 9, `${thrown} of 48 throw`);
+});
+
+test('a server that answers late: the team hears of each throw, and the thrower keeps out of its own burst', { skip }, () => {
+  let thrown = 0;
+  let wrong = 0;
+  for (const lag of [3, 4]) {
+    for (let seed = 1; seed <= 56; seed++) {
+      const { throws, bursts, bot } = answer({ seed, nades: ['hegrenade'], seconds: 7, lag, at: () => (seed === 23 ? [{ id: 2, team: 'CT', origin: [-1664, 2048, 36] }] : []) });
+      // A throw near the end of the time has no burst yet.
+      assert.ok(bursts.length <= throws.length && bursts.length >= throws.filter((t) => t.at < 5).length, `seed ${seed}, lag ${lag}: ${throws.length} throws told, ${bursts.length} bursts`);
+      if (!bursts.length) continue;
+      thrown++;
+      // One unit beside the known start an edge can turn the grenade another way.
+      if (dist(bursts[0].at, throws[0].point) > 200) wrong++;
+      assert.ok(bot.health >= 90, `seed ${seed}, lag ${lag}: ${bot.health} health left`);
+    }
+  }
+  assert.ok(thrown >= 12, `${thrown} throws`);
+  assert.ok(wrong <= thrown * 0.05, `${wrong} of ${thrown} throws went to another place than the team knows`);
+});
+
+test('a bot that dies just after the key went up: the team hears of the place of the throw and of the body', { skip }, () => {
+  let died = 0;
+  for (let seed = 1; seed <= 24; seed++) {
+    let body = null;
+    const { throws } = answer({
+      seed, nades: ['hegrenade'], seconds: 7, lag: 3,
+      at: () => [{ id: 2, team: 'CT', origin: level.rules.spawns.find((s) => s.side === 'CT').origin, bot: true }],
+      each(world, bot, enemy, ports, host) {
+        if (body || (host.brain.bots.get(1).s.throw?.letAt ?? null) === null) return;
+        bot.alive = false;
+        bot.health = 0;
+        bot.diedAt = world.time;
+        body = [...bot.body.origin];
+      },
+    });
+    if (!body) continue;
+    died++;
+    assert.equal(throws.length, 2, `seed ${seed}`);
+    assert.ok(throws.some((t) => dist(t.point, body) < 60), `seed ${seed}: beside the body`);
+  }
+  assert.ok(died >= 4, `${died} died`);
+});
+
+test('no HE leaves the hand while a teammate stands in its way', { skip }, () => {
+  const at = () => [{ id: 2, team: 'CT', origin: [-1664, 2048, 36] }];
+  let thrown = 0;
+  for (let seed = 1; seed <= 60; seed++) {
+    const { bursts, world } = answer({ seed, nades: ['hegrenade'], seconds: 7, at });
+    if (!bursts.length) continue;
+    thrown++;
+    assert.equal(world.players.get(2).health, 100, `seed ${seed}`);
+  }
+  assert.ok(thrown >= 5, `${thrown} throws`);
 });
 
 test('in a match the bots buy grenades and throw them, most of them on the move', { skip }, () => {
