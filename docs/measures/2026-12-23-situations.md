@@ -238,4 +238,21 @@ The number `drift` of the profile (`src/brain.js`) scales it. With 0.5 for 1 in 
 | The same 0.05 s before the kill | 0.46 | 0.48 | 0.60 | 0.52 |
 
 So the loss against the reference bots comes with the second half of the drift (-15.2, error 4.0).
-The owner asked for an aim that is never locked, and 1 is nearer to the players. So 1 stays until the owner decides.
+The owner chose half on 2026-12-23. The crosshair still never rests: in a fight of 60 s its longest rest within 0.35 degrees is
+0.8 to 0.9 s (0.6 to 0.7 s with 1, 11 to 15 s with none; `test/aim.test.js`, three seeds).
+
+The other gates with half (`724d83d`):
+
+| Gate | Command | 1 | 0.5 |
+| --- | --- | ---: | ---: |
+| G2, the Ts in self play | `tools/arena.js --a fatal --b fatal --maps <map> --rounds 12 --seeds <1 to 8>`; 1 has the seeds 1 to 4 | 49.5% (6.1) | 53.9% (2.9) |
+| G3, at a wall and stuck | the same | 0.2%, 0.2% | 0.1%, 0.2% |
+| G4, the plants | the same | 51.0% | 52.6% (players 44%) |
+| G5, ten bots a tick | the same, with other work on the computer | 0.16 ms | 0.25 ms |
+
+G2 is at its upper limit of 54%.
+
+Retakes, 4 Ts of `9c15b58` against 5 CTs, 768 rounds (seeds 1 to 8 on four maps): the CTs of `9c15b58` win 49.3%, the CTs with half
+54.9%: +5.6 (error 2.5, 32 pairs). The bomb explodes in 5 rounds, before in 47. The 61.2% of the table of the retakes above is a
+build with no drift, so a part of that gain went to the drift. The other way (the new Ts against the CTs of `9c15b58`): the CTs win
+53.6% of 192 rounds, +2.1 (error 5.7): no sure change.
