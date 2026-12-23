@@ -239,7 +239,7 @@ test('a spray climbs by the part of one punch that the profile does not take bac
       const { players, run } = arena(seed, [], [
         { id: 1, team: 'CT', origin: [0, 0, 37], yaw: 0, weapon: 'ak47', bot: true },
         { id: 2, team: 'T', origin: [300, 0, 37], yaw: 180, weapon: 'glock18', bot: false },
-      ], { profile: { ...STAND, recoilControl, headAim: 1, tremor: 0, burstNear: 12 }, boxes: false });
+      ], { profile: { ...STAND, recoilControl, headAim: 1, tremor: 0, drift: 0, burstNear: 12 }, boxes: false });
       const [me, enemy] = players;
       run(400, (e, p) => {
         if (e.player !== 1 || e.weapon !== 'ak47') return;
@@ -257,4 +257,45 @@ test('a spray climbs by the part of one punch that the profile does not take bac
   assert.ok(Math.abs(all) < 0.25, `all taken back: ${all.toFixed(2)} of a punch`);
   assert.ok(none > 0.6 && none < 1.2, `nothing taken back: ${none.toFixed(2)} of a punch`);
   assert.ok(half > all && half < none);
+});
+
+test('after a shot of the AWP the bot steps behind the corner beside it for the bolt, and comes back to its angle', { skip }, () => {
+  let shots = 0;
+  let gone = 0;
+  let back = 0;
+  for (let seed = 1; seed <= 8; seed++) {
+    // A wall in front of the bot whose edge is 24 units to its left: one step to that side breaks the line.
+    const { world, players } = arena(seed, [[[60, 24, 0], [100, 400, 200]]], [
+      { id: 1, team: 'CT', origin: [0, 0, 37], yaw: 0, weapon: 'awp', bot: true },
+      { id: 2, team: 'T', origin: [900, -10, 37], yaw: 180, weapon: 'ak47', bot: false },
+    ], { profile: STAND, boxes: false });
+    const [bot, enemy] = players;
+    const eye = (p) => p.body.origin.map((v, i) => (i === 2 ? v + 17 : v));
+    const trace = core.hull.newTrace();
+    const line = () => {
+      core.hull.traceBox(world.level, core.hull.HULL_POINT, eye(bot), eye(enemy), trace);
+      return trace.fraction >= 1;
+    };
+    let at = null;
+    let hidden = false;
+    for (let i = 0; i < 700; i++) {
+      const from = world.events.length;
+      world.step();
+      if (at === null && world.events.slice(from).some((e) => e.type === 'shot' && e.player === 1)) {
+        at = i;
+        shots++;
+      }
+      if (at !== null && i === at + 80 && !line()) {
+        hidden = true;
+        gone++;
+      }
+      if (hidden && i > at + 110 && line()) {
+        back++;
+        break;
+      }
+    }
+  }
+  assert.ok(shots >= 7, `the bots fire (${shots})`);
+  assert.ok(gone >= shots - 1, `the line is gone 0.8 s after ${gone} of ${shots} shots`);
+  assert.ok(back >= gone - 2, `the bot comes back to its angle after ${back} of ${gone}`);
 });

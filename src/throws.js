@@ -10,9 +10,9 @@ import { FUSE, NEAR_MATE, WEAPON_OF, flight, throwOf } from './grenades.js';
 import { RUN, nearestSite, runsOf, siteInfo, waysIn } from './sites.js';
 import { drawOf } from './weapons.js';
 
-/** The kinds that a bot throws on its run, the first choice first. */
+/** The kinds that a bot throws on its run, the first choice first. A smoke is for a rush only (smokeAim). */
 const KINDS = ['he', 'flash'];
-/** The same as weapons: what a bot buys for these throws (buy.js). */
+/** The same as weapons: what a bot buys for these throws (buy.js). A smoke is bought for a rush. */
 export const THROWN = new Set(KINDS.map((kind) => WEAPON_OF[kind]));
 // A throw goes this far (units, level): the players' 10th to 90th part.
 const LEAST = 480;
@@ -51,6 +51,13 @@ const LOOK_EVERY = 0.4;
 const PLACES = 12;
 const FAN_YAW = [-9, 0, 9];
 const FAN_PITCH = [-52, -42, -33, -25, -17, -9, -1, 8];
+// The smoke of a rush lies on the line between a post and a way in, SMOKE_POST units from the post, and cuts each line that passes
+// it within SMOKE_CUTS. The recorded ones: 260 units from a post and 291 from a way in, 5 s before the Ts are at the site
+// (docs/measures/2026-12-23-situations.md).
+const SMOKE_POST = 260;
+const SMOKE_CUTS = 100;
+// Later than this in the round (s) the Ts of a rush are in the site.
+const SMOKE_LATEST = 18;
 const REST = 1.5;
 const REST_FAILED = 3;
 // The view turns to the throw at most this fast (degrees a second), and lets go this close to it (degrees).
@@ -156,6 +163,7 @@ function worth(ports, kind, point, place) {
  * throws toward one of the places, and the burst that is worth the most.
  */
 function aimFor(c, kind, lead) {
+  if (kind === 'smoke') return smokeAim(c, lead);
   const { me, brain, random } = c;
   const { ports } = brain;
   const eye = eyeOf(me);
@@ -186,11 +194,50 @@ function aimFor(c, kind, lead) {
   return best;
 }
 
+/** The lines from the posts of site `k` to the ways in that they watch: [{a, b, point (of a smoke that cuts it)}]. */
+function linesOf(brain, k) {
+  const info = siteInfo(brain, k);
+  return (info.lines ??= info.posts.flatMap((post) => info.entries.filter((_, i) => post.sees[i]).map((b) => {
+    const a = post.point;
+    const part = Math.min(0.5, SMOKE_POST / (flat(a, b) || 1));
+    return { a, b, point: a.map((v, i) => v + (b[i] - v) * part) };
+  })));
+}
+
+/** How far the level point `p` lies from the line a - b. */
+function offLine(p, { a, b }) {
+  const [x, y] = [b[0] - a[0], b[1] - a[1]];
+  const part = Math.max(0, Math.min(1, ((p[0] - a[0]) * x + (p[1] - a[1]) * y) / (x * x + y * y || 1)));
+  return hypot(a[0] + x * part - p[0], a[1] + y * part - p[1]);
+}
+
+/** The throw of a smoke in a rush: the one that cuts the most lines of the posts to the ways in. As aimFor. */
+function smokeAim(c, lead) {
+  const { me, team, brain, random } = c;
+  const eye = eyeOf(me);
+  const run = [me.velocity[0], me.velocity[1], 0];
+  const ahead = [eye[0] + run[0] * lead, eye[1] + run[1] * lead, eye[2]];
+  const from = brain.ports.traceLine(eye, ahead) >= 1 ? ahead : eye;
+  const lines = linesOf(brain, team.plan.site);
+  const near = lines.filter(({ point }) => flat(point, from) > LEAST && flat(point, from) < MOST);
+  if (!near.length) return null;
+  const yaw = yawFor(from, run, near[Math.floor(random() * near.length)].point);
+  let best = null;
+  for (const dy of FAN_YAW) {
+    for (const pitch of FAN_PITCH) {
+      const point = burstOf(brain.ports, 'smoke', from, run, yaw + dy, pitch);
+      const value = lines.filter((line) => abs(line.a[2] - point[2]) < 150 && offLine(point, line) < SMOKE_CUTS).length;
+      if (value > (best?.value ?? 0) && fits(c, 'smoke', point)) best = { value, why: 'rush', point: [...point], yaw: yaw + dy, pitch };
+    }
+  }
+  return best;
+}
+
 /** A throw to make now, or null: {kind, key (its weapon), aim (aimFor), since, pin, count (in the pocket)}. */
 function choose(c) {
   const { me, own, s, team, time, random } = c;
   if (time < (s.throwAt ?? 0) || !c.every(LOOK_EVERY)) return null;
-  const kinds = KINDS.filter((kind) => count(own, WEAPON_OF[kind]) > 0);
+  const kinds = [...KINDS, ...(team.plan?.rush && time - s.liveAt < SMOKE_LATEST ? ['smoke'] : [])].filter((kind) => count(own, WEAPON_OF[kind]) > 0);
   if (!kinds.length || time - s.seenAt < CALM || time - (own.hurt?.at ?? -Infinity) < CALM || own.blindUntil > time) return null;
   if (team.enemiesSeen(time, NEAR_SECONDS).some((g) => flat(g.point, me.origin) < NEAR) || (s.noise && time - s.noise.at < NEAR_SECONDS && flat(s.noise.point, me.origin) < NEAR)) return null;
   const kind = kinds[Math.floor(random() * kinds.length)];

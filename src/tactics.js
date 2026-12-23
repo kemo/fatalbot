@@ -3,7 +3,7 @@
 // (bot.js decide, tactics.js), with the bomb as the senses give it (senses.js bombFor): a CT that does not know
 // where the bomb lies looks for it.
 
-import { abs, clamp, distance, exp, eyeOf, flat, hypot, toward, turn } from './geometry.js';
+import { PI, abs, clamp, cos, distance, exp, eyeOf, flat, hypot, sin, toward, turn } from './geometry.js';
 import { PLANT_RANGE, bombFor, carrierOf, nearestMate, seenDrops } from './senses.js';
 import { WEAPONS, bestGun, isPrimary, isPistol, isSniper } from './weapons.js';
 import { distancesTo, findPath, nearestNode, nodePoint, reaches, searchFree } from './nav.js';
@@ -17,6 +17,8 @@ import { onRoute, routeGaveUp, routeGoal, routeHere } from './route.js';
 
 // A defuser stops this near the bomb, from its body: the game takes the use key 64 from the player.
 const DEFUSE_NEAR = 56;
+// A rush is over this long (s) after the start of the round: the recorded ones are in the site after 15 to 25 s.
+const RUSH_SECONDS = 30;
 // A planted bomb's guards stand this far from it.
 const GUARD = 320;
 // The post of a guard: this far from the bomb (units), chosen among this many floors, with its view to a call this
@@ -84,6 +86,13 @@ const FLEE_DISTANCE = 1500;
 const SAVE = [0, 0.08, 0.22];
 const SAVE_COMMITTED = 500;
 const FLEE_TRIES = 200;
+// The place of a CT that saves: a floor with this many ways off it, within SAVE_REACH; each of SAVE_RAYS level lines from it
+// that is longer than SAVE_LINE costs as much as SAVE_OPEN units of way.
+const SAVE_EDGES = 7;
+const SAVE_REACH = 1500;
+const SAVE_RAYS = 8;
+const SAVE_LINE = 450;
+const SAVE_OPEN = 200;
 // After a plant: the CT's way in is the point of its path this far from the bomb; a T holds a place between
 // POST_NEAR and POST_FAR from the bomb. The team shares the views of the ways in.
 const ENTRY_DISTANCE = 550;
@@ -601,9 +610,10 @@ function retake(c, bomb) {
   if (!brain.retake && !bomb.point && bomb.defuser === null && left < seconds + SEARCH_LEAST) return saveGoal(c, bomb);
   if (!brain.retake && bomb.defuser === null && (!bomb.point || flat(o, bomb.point) > SAVE_COMMITTED) && saves(c)) return saveGoal(c, bomb);
   if (!bomb.point) {
-    // Not seen yet: to the site that the team knows, else the nearest one that nobody found empty.
+    // Not seen yet: to the site that the team knows, else to the one that the attack was at, else the nearest one that
+    // nobody found empty.
     const open = (k) => !c.team.noBomb.has(k);
-    const pick = bomb.site === null ? nearestSite(brain, o, open) : open(bomb.site) ? bomb.site : -1;
+    const pick = bomb.site === null ? attackedSite(c, open) ?? nearestSite(brain, o, open) : open(bomb.site) ? bomb.site : -1;
     // To a floor inside the site: its middle can lie in a crate.
     const at = pick >= 0 ? siteSpot(c, pick) ?? siteMid(brain.map.bombSites[pick]) : null;
     return at ? { kind: 'goto', task: 'search', point: at } : { kind: 'hold', point: null };
@@ -616,8 +626,10 @@ function retake(c, bomb) {
   const guards = ends !== null && !mine && toBomb < GUARD * 2;
   if (!mine && !(guards && ends <= bomb.explodeAt) && left < defuseNeeds(near ? 0 : toBomb * PATH_STRETCH, own.kit) && !brain.retake) return { kind: 'goto', task: 'escape', point: fleeSpot(c, bomb) };
   // One CT gets the defuse. The others near the bomb guard its way, but with no T left all of them run for it.
-  const waits = bomb.defuser === null && !alone && toBomb < GUARD * 2 && ![null, me.id].includes(defuserOf(c, bomb.point, left));
-  if (guards || waits) {
+  // One that comes by a way of its own (walk.js splitWay) ends that way first.
+  const nearBy = GUARD * (c.team.ways.get(c.bot.id)?.apart ? 1 : 2);
+  const waits = bomb.defuser === null && !alone && toBomb < nearBy && ![null, me.id].includes(defuserOf(c, bomb.point, left));
+  if ((guards && toBomb < nearBy) || waits) {
     const { at, watch } = guardPost(c, bomb.point);
     const there = flat(at, o) < 32;
     if (there && watch) return { kind: 'hold', task: 'guard', point: at, look: toward(eyeOf(me), eyeAt(watch)) };
@@ -627,6 +639,13 @@ function retake(c, bomb) {
   const last = near && left < seconds + DEFUSE_FIGHT && (mine ? ends <= bomb.explodeAt : left > seconds + Math.max(0, DEFUSE_START - (time - (s.useAt ?? time))));
   s.useAt = last && !mine ? s.useAt ?? time : null;
   return { kind: 'defuse', point: near ? null : over(bomb.point), near, last, ends: mine ? ends : Infinity, look: near ? toward(eyeOf(me), bomb.point) : null };
+}
+
+/** The site where the team last knew the attack (plan.js rotate, lean), for a plant that nobody saw; null for none. */
+function attackedSite(c, open) {
+  const { plan } = c.team;
+  const sites = [plan?.rotate?.site, ...[...(plan?.leans?.values() ?? [])].sort((a, b) => b.at - a.at).map((to) => to.site)];
+  return sites.find((k) => k !== undefined && open(k)) ?? null;
 }
 
 /**
@@ -681,13 +700,51 @@ function saves(c) {
   return team.saves.get(key);
 }
 
-/** A CT that keeps its gun for the next round: out of the blast, then about its place with the view to the bomb. */
+/**
+ * A CT that keeps its gun for the next round: it hides out of the blast (savePlace), and steps about there. It looks at the
+ * bomb with a clear line to it, else where an enemy comes into sight (watch.js restLook), never at the bomb through a wall.
+ */
 function saveGoal(c, bomb) {
   const { me, s, brain } = c;
   const from = bomb.point ?? (bomb.site !== null ? siteMid(brain.map.bombSites[bomb.site]) : null);
-  if (from && flat(me.origin, from) < FLEE_DISTANCE) return { kind: 'goto', task: 'save', point: fleeSpot(c, { point: from }) };
-  s.saveAt ??= { at: [...me.origin], spots: spotsAbout(brain, me.origin) };
-  return steppingHold(c, 'save', s.saveAt.at, s.saveAt.spots, from ? toward(eyeOf(me), eyeAt(from)) : null);
+  const key = from ? pointKey(from) : 'none';
+  if (s.saveAt?.key !== key) {
+    const at = savePlace(c, from);
+    s.saveAt = { key, at, spots: spotsAbout(brain, at), there: false };
+  }
+  const place = s.saveAt;
+  if (flat(me.origin, place.at) < 40) place.there = true;
+  if (!place.there) return { kind: 'goto', task: 'save', point: place.at };
+  const sees = from && brain.ports.traceLine(eyeOf(me), eyeAt(from)) >= 1;
+  return steppingHold(c, 'save', place.at, place.spots, sees ? toward(eyeOf(me), eyeAt(from)) : null);
+}
+
+/**
+ * The place to hide from the blast at `from`: near, on open floor (no doorway, no ledge) and with few long lines to it.
+ * The own place with no better one.
+ */
+function savePlace(c, from) {
+  const { me, brain } = c;
+  const { nav, ports } = brain;
+  const o = me.origin;
+  let at = null;
+  let best = Infinity;
+  const step = Math.max(1, Math.floor(nav.count / FLEE_TRIES));
+  for (let i = 0; i < nav.count; i += step) {
+    if (nav.offsets[i + 1] - nav.offsets[i] < SAVE_EDGES) continue;
+    const p = nodePoint(nav, i);
+    const way = flat(p, o);
+    if (way >= best || way > SAVE_REACH || (from && flat(p, from) < FLEE_DISTANCE)) continue;
+    let cost = way;
+    const eye = eyeAt(p);
+    for (let r = 0; r < SAVE_RAYS && cost < best; r++) {
+      const a = (r / SAVE_RAYS) * PI * 2;
+      if (ports.traceLine(eye, [eye[0] + cos(a) * SAVE_LINE, eye[1] + sin(a) * SAVE_LINE, eye[2]]) >= 1) cost += SAVE_OPEN;
+    }
+    if (cost < best && reaches(nav, o, p)) [at, best] = [p, cost];
+  }
+  if (at) return at;
+  return from && flat(o, from) < FLEE_DISTANCE ? fleeSpot(c, { point: from }) : [...o];
 }
 
 /** Whether this T is one of the STOPPERS bots with the shortest way to the bomb. */
@@ -1108,6 +1165,8 @@ function chooseTask(c, contact) {
   // A defender with a post holds it: the enemy comes to the site, and a lone run at it gives the site away. The
   // call of the contact is the team's (plan.js rotates on it).
   if (c.post?.point) return { kind: 'ambush', point: null, anchor: true, watch: contact.point, until: time + random(3, 6) };
+  // A rush does not stop for a contact: it goes on into the site, and fights what it sees on its way.
+  if (rushes(c)) return { kind: 'pass', point: null, until: time + random(1, 2) };
   // A call from afar is somebody else's fight as often as not.
   if (contact.kind === 'call' && random() > 0.5) return { kind: 'pass', point: null, until: time + random(2, 5) };
   if (random() < AMBUSH) return { kind: 'ambush', point: null, watch: contact.point, until: time + random(3, 3 + 9 * (1 - courage)) };
@@ -1117,6 +1176,9 @@ function chooseTask(c, contact) {
   if (huntersOf(c, contact.point) >= HUNTERS) return { kind: 'ambush', point: null, watch: contact.point, until: time + random(3, 8) };
   return { kind: 'hunt', point: [...contact.point], watch: contact.point, walk: flat(contact.point, o) < SNEAK || friends <= 1, until: time + random(8, 14) };
 }
+
+/** True for a T while the rush of its team runs (plan.js, rush.js). */
+const rushes = ({ me, s, team, time }) => me.team === 'T' && Boolean(team.plan?.rush) && team.bomb?.state !== 'planted' && s.liveAt !== undefined && time - s.liveAt < RUSH_SECONDS;
 
 /** So many teammates hunt an enemy near `point`. One that goes for a gun first hunts nobody. */
 export function huntersOf({ me, brain, time }, point) {

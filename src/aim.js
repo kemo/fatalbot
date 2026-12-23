@@ -4,7 +4,7 @@
 //   hand:   a fight. A flick of bell-shaped speed (minimum jerk) that lands a little short or long, a pause, a
 //           smaller move again, then pursuit with a tremor. The time of a move follows Fitts' law.
 
-import { PI, RAD, atan2, clamp, cos, hypot, log2, max, min, sin, sqrt, turn } from './geometry.js';
+import { PI, RAD, atan2, clamp, cos, hypot, log2, max, min, pow, sin, sqrt, turn } from './geometry.js';
 
 // The part of the reaction before the hand moves; a move covers GAIN of the way (spread GAIN_SPREAD), turned off its
 // line by DIRECTION_SPREAD (radians) and bulging BULGE of its length to a side; its time is
@@ -26,6 +26,22 @@ const HEAD_HALF = 6;
 const PURSUIT = 0.08;
 const TREMOR_TIME = 0.4;
 const TREMOR_MOVING = 2.5;
+// The slow drift of the crosshair to the side in a fight, which the hand does not feel: the spread (degrees) on an enemy at
+// DRIFT_AT units, more on a near one (the power DRIFT_FALL), and the time of each of its two filters (s). The recorded
+// players' error moves 1.17 degrees in 0.4 s, that of a hand with the tremor alone 0.68
+// (docs/measures/2026-12-23-situations.md).
+const DRIFT = 1;
+const DRIFT_AT = 750;
+const DRIFT_FALL = 0.6;
+const DRIFT_NEAR = 150;
+const DRIFT_TIME = 0.12;
+// Through a scope the picture is larger, and the drift smaller.
+const DRIFT_ZOOM = 0.5;
+// With the trigger down the hand holds on: within DRIFT_FIRES s of a shot the drift falls to DRIFT_FIRE of itself, in
+// DRIFT_HOLD s. The players' error to the side at 600 to 1,000 units is 1.1 degrees 0.5 s before the kill and 0.5 at the kill.
+const DRIFT_FIRES = 0.25;
+const DRIFT_FIRE = 0.4;
+const DRIFT_HOLD = 0.12;
 // Looking about, the hand holds an aim until the wanted one is this far away (degrees) or this old (s).
 const HOLD_ANGLE = 15;
 const HOLD_SECONDS = 0.5;
@@ -64,14 +80,23 @@ export function startHand(c) {
   const { s, skill, time, random } = c;
   s.moveAt = time + skill.reaction * ONSET * random(0.8, 1.25);
   s.move = null;
+  s.drift = [0, 0];
+  s.driftPart = 1;
 }
 
 /**
  * The view in a fight, toward (yaw, pitch) at `distance`. Writes cmd.yaw and cmd.pitch and returns how far the view
- * is off the wanted direction.
+ * is off the wanted direction: the eye sees the drift, and holds the trigger with the crosshair off the body.
  */
 export function hand(c, cmd, yaw, pitch, distance) {
-  const { me, s, skill, time, dt, random } = c;
+  const { me, own, s, skill, time, dt, random } = c;
+  const wanted = yaw;
+  const drift = (s.drift ??= [0, 0]);
+  drift[0] += -drift[0] * (dt / DRIFT_TIME) + 2 * sqrt(dt / DRIFT_TIME) * random.gauss();
+  drift[1] += (drift[0] - drift[1]) * (dt / DRIFT_TIME);
+  const part = time - (s.firedAt ?? -Infinity) < DRIFT_FIRES ? DRIFT_FIRE : 1;
+  s.driftPart = (s.driftPart ?? 1) + (part - (s.driftPart ?? 1)) * min(1, dt / DRIFT_HOLD);
+  yaw += drift[1] * s.driftPart * skill.drift * DRIFT * pow(DRIFT_AT / max(DRIFT_NEAR, distance), DRIFT_FALL) * (own.zoom > 0 ? DRIFT_ZOOM : 1);
   // The tremor: a slow random wander of the hand (Ornstein-Uhlenbeck), wider on the move.
   const still = me.onGround && hypot(me.velocity[0], me.velocity[1]) < 60;
   const sigma = skill.tremor * (still ? 1 : TREMOR_MOVING);
@@ -131,5 +156,5 @@ export function hand(c, cmd, yaw, pitch, distance) {
   // The spring of the look about starts from rest after the fight.
   s.wy = 0;
   s.wp = 0;
-  return hypot(turn(yaw - cmd.yaw), pitch - cmd.pitch);
+  return hypot(turn(wanted - cmd.yaw), pitch - cmd.pitch);
 }

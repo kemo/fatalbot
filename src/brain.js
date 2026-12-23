@@ -11,7 +11,7 @@ import { THREAT_RANGE, census, listen, look, track } from './senses.js';
 import { lookAt } from './aim.js';
 import { noiseAim, restLook, viewOpen } from './watch.js';
 import { giveUp, leaveLadder, makeWay, restStuck, walkTo } from './walk.js';
-import { fight, refills, scopeClock, seeAgain, startFight } from './fight.js';
+import { boltCover, fight, refills, scopeClock, seeAgain, startFight } from './fight.js';
 import { duckTap, flinch, idleJump, jumpOut, openAngle, sideStep } from './moves.js';
 import { decide, forgetGoal, tradersOf } from './tactics.js';
 import { buyList } from './buy.js';
@@ -22,7 +22,7 @@ import { planRound, updatePlan } from './plan.js';
 import { steerRoute } from './route.js';
 import { longPosts, siteWays, stagePlaces } from './sites.js';
 import { idleCommand } from './contract.js';
-import { bestGun, drawOf, isGrenade, isMelee, isPistol, isSniper } from './weapons.js';
+import { bestGun, drawOf, isGrenade, isMelee, isPistol, isPrimary, isSniper } from './weapons.js';
 
 /** A player of no special skill: the motor profile of the reference bots (csbih-player bot.js DEFAULT_PROFILE). */
 export const DEFAULT_PROFILE = {
@@ -34,6 +34,9 @@ export const DEFAULT_PROFILE = {
   // The hand in a fight (aim.js hand): its tremor in degrees, and a factor on the time of its moves.
   tremor: 0.15,
   handTime: 1,
+  // A factor on the slow drift of the crosshair to the side in a fight (aim.js). 1 is nearer to the players and costs rounds: the
+  // owner chose half (docs/measures/2026-12-23-situations.md).
+  drift: 0.5,
   // The part of the recoil that the bot pulls back down, 0 to 1.
   recoilControl: 0.6,
   // The part of the aim that goes to the head and not the chest.
@@ -105,11 +108,25 @@ const NO_THROW = new Set(['escape', 'trade', 'fetch', 'loot', 'stop-defuse']);
 const ANGLED = new Set(['hunt', 'trade']);
 // A bot buys this long after the round's start, as a hand goes through the menu.
 const BUY_AFTER = [0.4, 2.5];
+// The money of the first round of a half (dollars).
+const START_MONEY = 800;
 
 function midOf(spawns, team) {
   const own = spawns.filter((s) => s.team === team);
   if (!own.length) return null;
   return [0, 1, 2].map((k) => own.reduce((n, s) => n + s.origin[k], 0) / own.length);
+}
+
+/** Counts the round of the half and the lost rounds in a row. In the first round of a half no bot has more than the start money. */
+function countRound(brain) {
+  const { half } = brain;
+  const own = [...brain.census.byId.values()].filter((p) => p.own);
+  if (own.length && own.every((p) => p.own.money <= START_MONEY && !Object.keys(p.own.weapons).some(isPrimary))) brain.half = { round: 1, row: { T: 0, CT: 0 }, won: null };
+  else {
+    const { won } = half;
+    const row = won ? { T: won === 'T' ? 0 : half.row.T + 1, CT: won === 'CT' ? 0 : half.row.CT + 1 } : half.row;
+    brain.half = { round: half.round + 1, row, won: null };
+  }
 }
 
 /**
@@ -118,7 +135,7 @@ function midOf(spawns, team) {
  * Use: `join(id)` for each bot, then each tick `frame(f)` once and `think(id)` for each bot.
  */
 export function createBrain({ map, ports, seed = 1, retake = false }) {
-  const nav = navOf(map.nav);
+  const nav = navOf(map.nav, ports);
   const brain = {
     map, ports, nav, seed,
     // Retakes (a game server of gamerz.ba): every round starts with the bomb planted and nobody buys, so a CT never
@@ -133,6 +150,9 @@ export function createBrain({ map, ports, seed = 1, retake = false }) {
     // The score as the last frame had it, and the side that won the last round (null while no frame told).
     score: null,
     lastWinner: null,
+    // The half: its round, the rounds that each side lost in a row, the winner of the round that runs (rush.js).
+    // A brain that starts in the middle of a half is not in its first round.
+    half: { round: 1, row: { T: 0, CT: 0 }, won: null },
     now: null,
     census: null,
     // The weapon of the last hit that each player took: a bot reads its own (senses.js listen).
@@ -166,11 +186,12 @@ export function createBrain({ map, ports, seed = 1, retake = false }) {
       for (const bot of brain.bots.values()) bot.side = brain.census.byId.get(bot.id)?.team ?? bot.side;
       const score = frame.round.score ?? null;
       if (score) {
-        if (brain.score) for (const side of ['T', 'CT']) if (score[side] > brain.score[side]) brain.lastWinner = side;
+        if (brain.score) for (const side of ['T', 'CT']) if (score[side] > brain.score[side]) brain.lastWinner = brain.half.won = side;
         brain.score = { T: score.T, CT: score.CT };
       }
       if (frame.round.number !== brain.round) {
         brain.round = frame.round.number;
+        countRound(brain);
         brain.hits.clear();
         for (const side of ['T', 'CT']) {
           brain.teams[side].reset();
@@ -353,6 +374,8 @@ function command(c) {
   const bound = rush || pickup || goal.kind === 'plant' || goal.kind === 'defuse' || goal.kind === 'route' || me.onLadder || frame.round.phase !== 'live';
   // Hit by a shooter that it does not see: off the line of the shot at once (moves.js flinch).
   if (!feet && !bound && flinch(c, cmd)) feet = true;
+  // The shot of a rifle with a bolt ended the fight: behind cover until the bolt has worked.
+  if (!feet && !bound && boltCover(c, cmd)) feet = true;
   // After its last shot at an enemy that fell or left its sight, a player steps out of the line of that fight.
   if (!feet && !bound && time - (s.firedAt ?? -Infinity) < (s.stepOut ?? 0) && sideStep(c, cmd, false)) {
     feet = true;

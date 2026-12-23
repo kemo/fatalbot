@@ -442,6 +442,20 @@ export function reloadStep(c, cmd, threat) {
 }
 
 /**
+ * The feet of a rifle with a bolt after its shot, a hit or a miss: behind the nearest cover from the enemy at `threat` until
+ * the bolt has nearly worked (fight.js BOLT_PEEK). The recorded AWP players break the line within 0.5 s in half of their
+ * shots (docs/measures/2026-12-23-situations.md). False with no cover near: the feet stay with the fight.
+ */
+export function boltStep(c, cmd, threat) {
+  const { s, me } = c;
+  if (s.boltCover?.shot !== s.firedAt) s.boltCover = { shot: s.firedAt, to: me.onGround ? coverNear(c, threat) : null };
+  const { to } = s.boltCover;
+  if (!to) return false;
+  stepTo(c, cmd, to);
+  return true;
+}
+
+/**
  * The reflex of a bot that a shot hits while its feet are not in a fight: a shooter that it does not see. It moves
  * off the line of the shot at once, for FLINCH seconds: behind the nearest cover from the side that the hit gave
  * (`s.noise`, senses.js), else across that line; with no side known, across its view. In a part of the hits

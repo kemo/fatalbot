@@ -22,6 +22,12 @@ const AWP_FILL = 375;
 // A team that is short of the money after a lost round forces a buy with this chance, else it saves. The recorded
 // teams have a force buy in 16 to 23% of their rounds (docs/measures/2026-11-11-economy.md).
 const FORCE = 0.4;
+// The chance that a bot with no gun buys a flashbang for a rush: the recorded teams throw 1.3 to 1.5 of them in a rush of a
+// save, and 0.5 in one of the first round of a half (docs/measures/2026-12-23-situations.md).
+const RUSH_FLASH = 0.3;
+const RUSH_FLASH_FIRST = 0.1;
+// The chance that a bot buys a smoke for a rush: 0.3 to 0.8 of them in a rush of a recorded team with a low buy.
+const RUSH_SMOKE = 0.25;
 
 /** The money for a gun with its ammo and a vest. */
 const kit = (key) => WEAPONS[key].price + AMMO_FILL + EQUIPMENT.vest;
@@ -33,7 +39,7 @@ const kit = (key) => WEAPONS[key].price + AMMO_FILL + EQUIPMENT.vest;
  * else 'save'. The bots say what they have, as players do before a round. A teammate that no brain drives says
  * nothing and counts for nothing: a bot alone among people buys by its own money.
  */
-function teamCall(c) {
+export function teamCall(c) {
   const { me, team, brain } = c;
   if (team.buyCall) return team.buyCall;
   const bots = c.mates.filter((p) => p.alive && p.own);
@@ -44,26 +50,33 @@ function teamCall(c) {
   return team.buyCall;
 }
 
+const hasAwp = (p) => (p.own ? 'awp' in p.own.weapons : p.weapon === 'awp');
+
+/** The bot of the team with the AWP in this round: the one that has it, else the one that will buy it; null for none. */
+export const awpPlayer = (c) => c.mates.find((p) => p.alive && p.own && hasAwp(p))?.id ?? awpBuyer(c);
+
+/** True when this bot buys the AWP of its team. */
+const buysAwp = (c) => awpBuyer(c) === c.me.id;
+
 /**
- * True when this bot buys the AWP of its team: the owner's default for each round of a full buy (2026-12-22). A team has
- * one AWP: no bot buys it while a teammate has one. The same bot stays the AWP player while it can pay (the recorded
- * holder of a round has the AWP again in 91% of the next ones); else the bot with the most money takes over. A bot with a
- * gun to keep does not change it.
+ * The bot that buys the AWP of its team in this round, or null: the owner's default for each round of a full buy
+ * (2026-12-22). A team has one AWP: no bot buys it while a teammate has one. The same bot stays the AWP player while it can
+ * pay (the recorded holder of a round has the AWP again in 91% of the next ones); else the bot with the most money takes
+ * over. A bot with a gun to keep does not change it.
  */
-function buysAwp(c) {
-  const { me, team, mates } = c;
+function awpBuyer(c) {
+  const { team, mates } = c;
   if (team.awp === undefined) {
     team.awp = null;
-    const has = (p) => (p.own ? 'awp' in p.own.weapons : p.weapon === 'awp');
     const pays = (p) => p.own && p.own.money >= WEAPONS.awp.price + AWP_FILL + (p.own.armor >= 100 ? 0 : EQUIPMENT.vest) && !Object.keys(p.own.weapons).some((key) => KEPT.has(key));
     const alive = mates.filter((p) => p.alive);
-    if (teamCall(c) === 'buy' && !alive.some(has)) {
+    if (teamCall(c) === 'buy' && !alive.some(hasAwp)) {
       const able = alive.filter(pays);
       team.awp = able.find((p) => p.id === team.awper)?.id ?? able.reduce((best, p) => (best && best.own.money >= p.own.money ? best : p), null)?.id ?? null;
       if (team.awp !== null) team.awper = team.awp;
     }
   }
-  return team.awp === me.id;
+  return team.awp;
 }
 
 /** The items that the bot buys now, in order. */
@@ -77,6 +90,7 @@ export function buyList(c) {
   const list = [];
   // A grenade is bought for a throw: the kinds that a bot throws on its run, and those of the lineups of its side.
   const throws = new Set([...THROWN, ...grenadesOf(brain, side)]);
+  const smokes = Boolean(c.team.plan?.rush) && random() < RUSH_SMOKE;
   const price = (key) => {
     if (key === 'vest') return armor >= 100 ? null : EQUIPMENT.vest;
     if (key === 'vesthelm') return armor >= 100 ? (helmet ? null : 350) : helmet ? EQUIPMENT.vest : EQUIPMENT.vesthelm;
@@ -116,11 +130,15 @@ export function buyList(c) {
       else buy('vest');
       buy('defuser');
       for (const nade of ['flashbang', 'hegrenade', 'smokegrenade', 'flashbang']) if (throws.has(nade)) buy(nade);
+      if (smokes) buy('smokegrenade');
     }
     list.push('secammo');
     return list;
   }
-  // No gun. With the money for both in a round that is no save: a vest and a better pistol.
+  // No gun. In a rush some of the team bring a flashbang before all else.
+  if (c.team.plan?.rush && throws.has('flashbang') && random() < (c.brain.half.round === 1 ? RUSH_FLASH_FIRST : RUSH_FLASH)) buy('flashbang');
+  if (smokes) buy('smokegrenade');
+  // With the money for both in a round that is no save: a vest and a better pistol.
   if (spends && money >= EQUIPMENT.vest + WEAPONS.deagle.price) {
     buy('vest');
     buy('deagle');

@@ -88,6 +88,11 @@ Ported from `bot.js look` and `hear`, with these rules made strict:
   the call. Without a recent call, or for a grenade kill, the record has no place for a trade. After a kill with a
   gun the bots then watch the place of death.
 
+- **New (2026-12-23): a plant that no event told** (`plantTold`). A retake server puts the bomb down itself, after the step
+  of the world, so no event came: the CTs held their normal posts for 7 to 20 s, and the Ts did not know the site of their
+  bomb. The brain now reads the state of the bomb in the frame, as the game tells a plant to every player. On a retake
+  server the CTs know the site too, for the server announces it.
+
 ## 3. The hand (`aim.js`, `fight.js`)
 
 Ported from `bot.js aimAt`, `hand` and `fight`, where the numbers were fitted to the players of the demos:
@@ -142,6 +147,13 @@ Ported from `bot.js aimAt`, `hand` and `fight`, where the numbers were fitted to
   near, a scope that was up went off through its second level. The game core has no delay of the accuracy after
   the scope goes up: the spread reads only whether the scope is up (csbih-player `weapons.js`, `combat.js`).
   The measures are in docs/measures/2026-12-03-rulings.md.
+- **New (2026-12-23): the drift of the crosshair** (`aim.js hand`, the ruling of the owner: the aim goes for the stomach or the head
+  and is never locked). In a fight a slow wander to the side lies on the wanted point: a spread of 0.5 degrees at 750 units,
+  more on a near enemy (the power 0.6), half of that through a scope. The number `drift` of the profile scales it: 0.5, the
+  choice of the owner (1 is nearer to the players and loses 5 rounds of 100 more against recorded teams). The hand follows it and does not feel it. The eye sees
+  it: with the crosshair off the body the trigger waits. Within 0.25 s of a shot the drift falls to 0.4 of itself: the
+  recorded players' error at 600 to 1,000 units is 1.1 degrees 0.5 s before a kill and 0.52 at the kill, the bots' 0.73 and 0.48
+  (0.67 and 0.46 with no drift, 0.83 and 0.60 with `drift: 1`). The lag behind a running enemy was right before: 0.06 s for both.
 - **Measured against the players of 520 demos** (`tools/players.js`, docs/measures/2026-11-10-players-aim.md):
   the share of the kills with a shot to the head (41 to 44%, the players 42.1%), the crosshair error at the first
   sight and at the first shot, the time to the first shot and the turn before it lie inside the spread of the
@@ -155,6 +167,13 @@ Ported from `bot.js aimAt`, `hand` and `fight`, where the numbers were fitted to
 Ported from `bot.js walkTo`, `climb`, `stuckCheck` and `giveUp`: the way pulled tight, the ladders, the side step
 round a teammate, the jump of a stuck bot, the island of the graph.
 
+- **New (2026-12-23): the ducked links** (`nav.js duckLinks`). The brain adds to its copy of the graph the straight walks of
+  up to 160 units that only a ducked box fits, where the way round is longer than 600 units: the window of site B on
+  de_dust2 and the room under a wagon of de_train. The host's arrays stay as they are. The search prices such a link at
+  300 units more; the feet duck from 40 units before it to the far side (`walk.js`).
+- **New (2026-12-23): the walks that no player can go.** The graphs hold some walks up a slope that is too steep to stand
+  on (a normal under 0.7). In the movement of the game 2 of 147 such walks went up. The brain closes them (`nav.js
+  steepFloors`, `STEEP`). A bot slid back there again and again, at the crates before the window of B too.
 - **New:** a jump is dear. The game slows the run for 1.3 s after it. The search prices a jump edge at 180 units,
   and on a walk edge the bot jumps at a ledge only once the ledge holds it up. The reference bot jumps on stairs.
 - **New (2026-12-22):** the view on a run with no enemy known (`watch.js runView`). For 75% of the spells of 1 to 2.5 s
@@ -212,7 +231,9 @@ round a teammate, the jump of a stuck bot, the island of the graph.
   and its long draw brings it back sooner: 587 units before the point for an AWP, with its draw of 1.45 s. From
   2026-12-02 to 2026-12-03 a bot with a sniper rifle took the knife on each calm run and the pistol where an
   enemy may be near (`0922a72`); that put the rifle in the hand in a quarter of the runs, under the players
-  (docs/measures/2026-12-03-rulings.md). After a shot a sniper steps to a side for the bolt and stands again for
+  (docs/measures/2026-12-03-rulings.md). **New (2026-12-23):** after a shot of an AWP or a Scout, a
+  hit or a miss, the bot steps behind the nearest cover and comes back 0.35 s before the bolt ends (`moves.js boltStep`).
+  With no cover near, a sniper steps to a side for the bolt and stands again for
   the next shot. On the route of a recorded player a bot holds what that player held.
 - **The scope at rest (2026-12-22).** A bot that stands at its place with a sniper rifle and a free line of 600 units or
   more looks through the first level of the scope and holds the view on that line (`brain.js holdsAngle`). It takes the
@@ -370,10 +391,16 @@ New. The reference bots have no team plan.
   its kit (`tactics.js defuserOf`), but not a CT in a fight and not one with too little time; the other CTs within 640 units of the bomb guard. With no T alive all run for it. A guard takes a floor 150 to 450
   units from the bomb with a line to it, with cover from a fresh call or a way in, 180 units from the other guards.
   Each guard watches another one. A guard stays while the defuse beside it can end in time.
+- **New (2026-12-23): two ways to a planted bomb** (`walk.js splitWay`). The CTs form two groups: a CT leaves the short way only
+  while more of the CTs before it are on that way than off it. For the second group the last 1,000 units beside that way
+  cost more, and a way that is over 900 units longer is not taken. On de_dust2 one CT comes to B through the doors and the
+  next one through the window. A CT with its own way ends it before it guards. For a plant that nobody saw, the CTs
+  go to the site where the team last knew the attack (`tactics.js attackedSite`), not to the nearest one.
 - After a plant the CTs give the retake up by the count of players, as a call of the team: with a chance of 8%
   with the Ts one ahead and 22% with two or more ahead, drawn once for each count of the round. A CT within 500
-  units of the bomb plays on, and a teammate at the bomb ends the call. A CT that saves leaves the blast and
-  holds a place with its view to the bomb (`tactics.js saves`). The recorded CTs are alive at the blast in 16% of
+  units of the bomb plays on, and a teammate at the bomb ends the call. A CT that saves hides
+  out of the blast: near, on open floor and with few long lines to its place (`tactics.js savePlace`). It looks at the bomb
+  only with a clear line to it, else where an enemy comes into sight. The recorded CTs are alive at the blast in 16% of
   the plants.
 - A CT that comes into a round after its start (the bot of a replay takes over for a player) takes a post at the
   site nearer to it.
@@ -381,6 +408,17 @@ New. The reference bots have no team plan.
   the way in, out of sight of the site and its regular posts (`sites.js stagePlaces`). A site with no such
   place is run at once. The plan draws the second for the first T in the site, with a middle of 34 s and
   limits of 18 and 75 s. Each T allows for its travel time to the site.
+- **New (2026-12-23): the rush** (`rush.js`, the ruling of the owner of 2026-12-23). At the start of a round the Ts can call a
+  rush: no wait on the ways, no places, all of them run to one site together. The chance comes from the situation:
+  - the buy: 50% with pistols in the middle of a half, 27% in the first round of a half, 30% with a force buy, 12% with a full buy;
+  - the money of the CTs: 1.4 times as much after the first round that they lost;
+  - the score with a full buy: 1.3 times as much with a lead of four or more, 0.7 times as much when four or more behind;
+  - three lost rounds in a row with pistols: 1.4 times as much. The limit is 75%.
+
+  The numbers are the shares of the recorded teams (docs/measures/2026-12-23-situations.md). The site is the one where the Ts are
+  the least late after the CTs, by a draw. In a rush no T stops for a contact for 30 s, and 30% of the bots with a pistol bring a
+  flashbang (10% in the first round of a half). There is no rush with a person in the team, for nobody can tell that person,
+  and none on a retake server.
 - With places to wait and no recorded formation, the Ts form pairs. The most eager players enter first.
   The others support them. A bot with the bomb at the start takes a support role. A person can have a
   support bot too. A spare T goes late (the lurker). The pairs prefer different ways in. The places are
@@ -388,6 +426,9 @@ New. The reference bots have no team plan.
   between them, so a pair does not stand on two floors. The support bot prefers a place behind its partner with
   a clear line between them. On the way it walks when its partner runs just ahead within 160 units.
   An urgent task, a fight or a clock under 30 s takes priority. A bot never waits for a missing partner.
+- **New (2026-12-23): the AWP player has no partner.** With an odd number of bots in the pairs the T that has the AWP, or that will
+  buy it in this round (`buy.js awpPlayer`), is the lurker: it waits away from the pairs and goes in 2 to 4 s after them. The
+  carrier stays a support player.
 - The support bot of a person looks every 2 s where that person is, and waits behind the place of the attack that they
   are at (`roles.js placeBeside`). It goes in when the person runs past its place to the site.
 - At the planned time the first players add 0 to 0.5 s, support adds 1 to 2 s and the lurker adds 2 to 4 s.
@@ -485,6 +526,7 @@ them to the brain as `map.plans` (spec 02). With them:
 - In a buy or a force buy each bot takes the best that its money gives: the rifle of its side, the lesser rifle,
   a submachine gun (each with its ammo and a vest), or a vest and a better pistol. A bot with a lesser primary
   changes it for the rifle.
+- With pistols and a rush (section 6) some bots buy a flashbang first (`RUSH_FLASH`).
 - In a save a bot spends only when it holds a gun to keep, or has the money of two buys.
 - **One bot of each team buys the AWP in a full buy** (the ruling of the owner of 2026-12-22; `buysAwp`). In a force, in a
   save, in a pistol round and beside a teammate who has an AWP, no bot buys one. The bot needs the money for the AWP, its
@@ -536,7 +578,11 @@ from the recorded throws (docs/measures/2026-12-22-grenades.md). A bot buys and 
   counts where it stands and where its run takes it. The bot looks at this once more at the release, with the step of the
   engine. A teammate waits for the burst of an HE on its way (`waitsForBurst`). Two throws of one kind go 350 units or 6 s
   apart.
-- **The smoke grenade** is open: no rule of the team uses the cloud yet.
+- **The smoke of a rush** (2026-12-23; `throws.js smokeAim`). In the first 18 s of a rush a T throws its smoke at the line between a
+  post of the site and a way in that the post watches, 260 units from the post. Of the fan it takes the throw whose cloud
+  cuts the most of these lines. The recorded smokes of a rush lie 260 units from a post and 291 from a way in, 5 s before the
+  Ts are at the site. A quarter of the bots buy a smoke for a rush (`buy.js RUSH_SMOKE`). In all other rounds the smoke
+  grenade is open.
 
 ### 7.2 The flight and the lineups (`grenades.js`), an option
 
@@ -556,6 +602,6 @@ from the recorded throws (docs/measures/2026-12-22-grenades.md). A bot buys and 
 ## 8. What the brain does not do yet
 
 - It does not shoot a vent or a window open on its way.
-- It drops no gun for a teammate (audit of 2026-12-22, E3) and throws no smoke grenade (section 7.1).
+- It drops no gun for a teammate (audit of 2026-12-22, E3) and throws a smoke grenade only in a rush (section 7.1).
 - The Ts choose their site at the start and do not change it for what they learn (T16).
 - Maps with no bomb: the bots hold and look about.

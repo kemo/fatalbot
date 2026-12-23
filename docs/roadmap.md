@@ -957,6 +957,8 @@ The measure of the two changes of the core is in `docs/measures/2026-11-13-death
 | 0.6 of the moving fights on the full run | G1 down 6.8 points | the range of the players' run shots |
 | A jump at a post to catch up the count | the first death a CT in 68% | none: stays out |
 | Mined CT setups | 20 of 48 against 31 | D4, items 3 and 4 |
+| CT posts at a corner, and floors behind it (2026-12-23, three forms) | Ts +5 to +9 points, de_inferno 45% to 64-67% | a look out of the corner at the right moment: a sound, a call |
+| A CT waits for the next one before a planted bomb (2026-12-23, two forms) | 2 CTs against 2 Ts: 38.3% against 39.0% | none: the CTs come 1.4 s apart now |
 
 ## 12. Small faults that can go at any time
 
@@ -985,3 +987,6 @@ The measure of the two changes of the core is in `docs/measures/2026-11-13-death
 5. **B3.** The scoreboard's "BOT": does it stay? Answered on 2026-11-16: "BOT" for a bot, the ping for a
    person (section 1b).
 6. **C1.** The data on this machine: a copy from the server, or a new build from the demos?
+7. **The drift of the aim.** Answered on 2026-12-23: half (`drift: 0.5`). The wander of the crosshair goes 16% of the way from the
+   old hand to the players' (43% with 1), and fatalbot wins 61.3% against recorded teams (55.9% with 1, 65.0% with none)
+   (`docs/measures/2026-12-23-situations.md`).

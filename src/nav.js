@@ -9,22 +9,42 @@ export const WALK = 0;
 export const DROP = 1;
 export const JUMP = 2;
 export const LADDER = 3;
+// A walk that only a ducked player fits: a window, a hole in a wall, the room under a wagon (duckLinks).
+export const DUCK = 4;
 const CELL = 32;
 // What an edge of each kind costs over its length, in units of walk. A jump is dear: for 1.3 s after it the game
 // slows the run (the jump stamina of pm_shared), which costs about 0.7 s, the time of 180 units. csbih-player's
 // search prices it at 48 and so takes more jumps.
-const KIND_COST = [0, 16, 180, 32];
+// A ducked walk goes at a third of the speed: over the 130 to 160 units of such a link it costs 1.2 s more.
+const KIND_COST = [0, 16, 180, 32, 300];
+// The ducked links: across up to DUCK_REACH units, up or down by DUCK_RISE at most, where the way round is longer
+// than DUCK_ROUND. The search of a way round ends at DUCK_SEARCH floors: a longer one counts as none.
+const DUCK_REACH = 160;
+const DUCK_RISE = 40;
+const DUCK_ROUND = 600;
+const DUCK_SEARCH = 6000;
+const STEP_UP = 18;
+// A player stands on a floor with a normal of 0.7 at least (pm_shared): a rise of 1.02 for one unit of run. The graphs hold
+// some walks up a steeper slope, at the side of a slanted wall, and a bot slides back down there: they are closed.
+const STAND_NORMAL = 0.7;
+const STEEP = 1.02;
 
 /**
  * The graph of the brain from the arrays of the map (spec 02): {count, xyz, offsets, to, kinds}. The arrays are
- * shared with the host and never written.
+ * shared with the host and never written. With `ports`, the graph gets the ducked links too.
  */
-export function navOf(raw) {
+export function navOf(raw, ports = null) {
   // One graph for one level, however many brains play on it: what is worked out once (the places, the sites, the
   // floods) serves them all. The key is the host's own array.
   const known = graphs.get(raw.xyz);
   if (known) return known;
-  const nav = index(raw);
+  let nav = index(raw);
+  if (ports) {
+    const steep = steepFloors(nav, ports);
+    nav.steep = steep;
+    const links = duckLinks(nav, ports);
+    if (links.length) nav = Object.assign(index(withLinks(raw, links)), { steep });
+  }
   graphs.set(raw.xyz, nav);
   return nav;
 }
@@ -40,10 +60,88 @@ function index(raw) {
     if (list) list.push(i);
     else cells.set(key, [i]);
   }
-  return { count, xyz, offsets, to, kinds, cells, search: null, steps: null, floods: null, floodStack: null, parts: null, main: null, pits: null, dists: null, distsTo: null, runs: undefined, places: null, sites: null };
+  return { count, xyz, offsets, to, kinds, cells, steep: null, search: null, steps: null, floods: null, floodStack: null, parts: null, main: null, pits: null, dists: null, distsTo: null, runs: undefined, places: null, sites: null };
+}
+
+/** 1 for each floor of the graph on a slope that is too steep to stand on: a walk up to it slides back. */
+function steepFloors(nav, ports) {
+  const steep = new Uint8Array(nav.count);
+  const out = { fraction: 1, startSolid: false, end: [0, 0, 0], normal: [0, 0, 1] };
+  for (let i = 0; i < nav.count; i++) {
+    const p = nodePoint(nav, i);
+    if (ports.traceLine(p, [p[0], p[1], p[2] - 64], out) < 1 && out.normal[2] > 0 && out.normal[2] < STAND_NORMAL) steep[i] = 1;
+  }
+  return steep;
+}
+
+/**
+ * The links that only a ducked player walks: [[from, to]]. From each floor at an edge of the graph the ducked box goes
+ * straight along an axis, a step up at most, to the first floor beyond the gap. Only between floors of the main part of
+ * the graph with a long way round, but one that is there: such a link opens a way of the map and not a shelf.
+ */
+function duckLinks(nav, ports) {
+  const { count, xyz, offsets } = nav;
+  const parts = navParts(nav);
+  const main = mainPart(nav);
+  const links = [];
+  for (let i = 0; i < count; i++) {
+    if (parts[i] !== main || offsets[i + 1] - offsets[i] >= 8) continue;
+    const [x, y, z] = nodePoint(nav, i);
+    for (const [dx, dy] of [[1, 0], [0, 1], [-1, 0], [0, -1]]) {
+      for (let r = CELL * 2; r <= DUCK_REACH; r += CELL) {
+        const list = nav.cells.get(cellKey(x + dx * r, y + dy * r));
+        const next = list?.find((n) => parts[n] === main && Math.abs(xyz[n * 3 + 2] - z) <= DUCK_RISE && ducksOver(ports, [x, y, z], nodePoint(nav, n)));
+        if (next === undefined) continue;
+        // A crate behind a window can have no way up: then only the other direction has a way round.
+        const round = wayRound(nav, i, next);
+        if (round > DUCK_ROUND && (round < Infinity || wayRound(nav, next, i) < Infinity)) links.push([i, next]);
+        break;
+      }
+    }
+  }
+  return links;
+}
+
+/** True when the ducked box goes straight from the floor of `a` to that of `b`, a step up at most, and a standing one does not. */
+function ducksOver(ports, a, b) {
+  const low = STEP_UP - 1;
+  for (const lift of [2, STEP_UP]) {
+    const z = Math.max(a[2], b[2]) + lift;
+    const from = [a[0], a[1], z - STEP_UP];
+    const over = [b[0], b[1], z - STEP_UP];
+    if (z - a[2] > STEP_UP * 2 || ports.traceHull([a[0], a[1], a[2] - low], from, true) < 1 || ports.traceHull(from, over, true) < 1) continue;
+    if (ports.traceHull(over, [b[0], b[1], b[2] - low], true) < 1) continue;
+    return ports.traceHull([a[0], a[1], z], [b[0], b[1], z], false) < 1;
+  }
+  return false;
+}
+
+/** The length of the way of the graph between two floors, Infinity with none within DUCK_SEARCH floors. */
+function wayRound(nav, from, to) {
+  const path = findPath(nav, from, to, DUCK_SEARCH);
+  if (!path) return Infinity;
+  let length = 0;
+  for (let i = 1; i < path.length; i++) length += hypot(...path[i].point.map((v, k) => v - path[i - 1].point[k]));
+  return length;
+}
+
+/** The arrays of a graph with the ducked links added: new arrays, for the host's own stay as they are. */
+function withLinks({ count, xyz, offsets, to, kinds }, links) {
+  const more = new Map();
+  for (const [from, next] of links) more.set(from, [...(more.get(from) ?? []), next]);
+  const out = { count, xyz, offsets: new Int32Array(count + 1), to: new Int32Array(to.length + links.length), kinds: new Uint8Array(to.length + links.length) };
+  let at = 0;
+  for (let i = 0; i < count; i++) {
+    for (let e = offsets[i]; e < offsets[i + 1]; e++, at++) [out.to[at], out.kinds[at]] = [to[e], kinds[e]];
+    for (const next of more.get(i) ?? []) [out.to[at], out.kinds[at++]] = [next, DUCK];
+    out.offsets[i + 1] = at;
+  }
+  return out;
 }
 
 const cellKey = (x, y) => Math.floor(x / CELL + 0.5) * 65536 + Math.floor(y / CELL + 0.5);
+/** The floors of the graph in the cell that holds a level point. */
+export const floorsAt = (nav, x, y) => nav.cells.get(cellKey(x, y)) ?? [];
 export const nodePoint = (nav, i) => [nav.xyz[i * 3], nav.xyz[i * 3 + 1], nav.xyz[i * 3 + 2]];
 
 /**
@@ -251,7 +349,9 @@ function stepsOf(nav) {
     for (let e = offsets[a]; e < offsets[a + 1]; e++) {
       const b = to[e];
       const narrow = 8 - (offsets[b + 1] - offsets[b]);
-      steps[e] = hypot(xyz[a * 3] - xyz[b * 3], xyz[a * 3 + 1] - xyz[b * 3 + 1], xyz[a * 3 + 2] - xyz[b * 3 + 2]) * (1 + Math.max(0, narrow) * 0.08);
+      const run = hypot(xyz[a * 3] - xyz[b * 3], xyz[a * 3 + 1] - xyz[b * 3 + 1]);
+      const rise = xyz[b * 3 + 2] - xyz[a * 3 + 2];
+      steps[e] = nav.kinds[e] === WALK && (rise > run * STEEP || (rise > 1 && nav.steep?.[b])) ? Infinity : hypot(run, rise) * (1 + Math.max(0, narrow) * 0.08);
     }
   }
   return (nav.steps = steps);

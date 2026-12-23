@@ -4,7 +4,7 @@
 import { PI, RAD, atan2, cos, exp, eyeOf, forwardOf, hypot, max, min, sin, toward } from './geometry.js';
 import { hand, startHand } from './aim.js';
 import { approachPoint } from './watch.js';
-import { dodge, fightStep, reloadStep } from './moves.js';
+import { boltStep, dodge, fightStep, reloadStep } from './moves.js';
 import { NO_SCOPE, WEAPONS, aimedRestOf, bestGun, cycleOf, drawOf, fightGun, isGun, isMelee, isPistol, isSniper, loadedPistol, reloadOf, stillSpeedOf } from './weapons.js';
 
 // A bullet flies along the aim plus the punch this many times (contract.js Own.punch).
@@ -47,6 +47,8 @@ const SCOPE_REST = [0.08, 0.16];
 // After the bolt the game brings the scope back itself. The bot presses for the scope only when the scope is
 // still off this long (s) after the bolt: a press at the same moment turns the scope on to its second level.
 const BOLT_BACK = 0.05;
+// The step behind cover after a shot of a rifle with a bolt ends this long (s) before the bolt does: the way back.
+const BOLT_PEEK = 0.35;
 // The rest of an automatic sniper rifle between two aimed shots (weapons.js aimedRestOf), times this.
 const AIMED_SPREAD = [1, 1.25];
 // After its last shot at an enemy that fell or left its sight, a player steps out of the line of that fight for
@@ -267,6 +269,7 @@ export function fight(c, cmd) {
     if (dodge(c, cmd, left)) cmd.jump = true;
     return true;
   }
+  if (boltCover(c, cmd, [o[0], o[1], headZ])) return true;
   if (time - s.seenAt > IN_SIGHT) return false;
   if (isMelee(gun)) return knifeFight(c, cmd, gun, want, off);
   // The body's half width at that distance, in degrees: aim inside it and fire.
@@ -316,6 +319,14 @@ export function fight(c, cmd) {
   if (wallInLine(c, eye, cmd, want.distance)) return true;
   cmd.attack = w?.auto ? true : c.tick % 2 === 0;
   return true;
+}
+
+/** Behind cover while the bolt of the rifle works, from `threat` or from the enemy of the last shot (moves.js boltStep). */
+export function boltCover(c, cmd, threat = null) {
+  const { me, s, time } = c;
+  if (threat) s.boltFrom = threat;
+  if (!isSniper(me.weapon) || !s.boltFrom || time >= (s.boltUntil ?? 0) - BOLT_PEEK) return false;
+  return boltStep(c, cmd, s.boltFrom);
 }
 
 /** The points of the body at `o` (offsets of BODY_UP and BODY_SIDE) with a clear line from `eye`. */
