@@ -57,8 +57,10 @@ const LONG_POST_LATEST = 2;
 // A way is longer than the straight line by this much.
 const PATH_STRETCH = 1.3;
 const RUN_SPEED = 240;
-// No gun lets a player run faster than this (the Scout; the knife 250).
+// No gun lets a player run faster than this (the Scout; the knife 250). A way over the floors of the graph is up to 8% longer than
+// the run that cuts its corners.
 const FASTEST = 260;
+const GRID_LONGER = 1.08;
 // A place of a formation that a teammate stands on: this near it is there.
 const NEAR_ENOUGH = 160;
 // A T of a plan goes at the latest with this much of the round clock left over its way to the site (the plant and
@@ -599,6 +601,14 @@ function objective(c) {
  */
 const defuseNeeds = (way, kit) => (kit ? DEFUSE_TIME.kit : DEFUSE_TIME.bare) + (way > DEFUSE_NEAR ? DEFUSE_START + (way - DEFUSE_NEAR) / RUN_SPEED : 0);
 
+/** The shortest run from `o` to the bomb at `point` (units): by the graph, and never under the straight line. */
+function shortestRun({ nav }, o, point) {
+  const to = nearestNode(nav, over(point), 4, 96);
+  const from = nearestNode(nav, o, 3, 48);
+  const way = to >= 0 && from >= 0 ? distancesTo(nav, to)[from] / GRID_LONGER : 0;
+  return Math.max(flat(o, point), way < Infinity ? way : 0);
+}
+
 /** A CT after the plant: to the bomb and defuse it, guard the defuser, look for the bomb, or run when it is too late. */
 function retake(c, bomb) {
   const { me, own, s, time, brain } = c;
@@ -612,9 +622,9 @@ function retake(c, bomb) {
   const alone = c.team.enemiesLived && !c.enemyCount;
   if (alone && bomb.defuser !== me.id) {
     const helped = bomb.defuser !== null;
-    // A bot gives its own defuse up only where the fastest straight run comes too late.
-    const late = helped ? defuseEnd(c, bomb, true) > bomb.explodeAt : left < seconds + Math.max(0, (bomb.point ? flat(o, bomb.point) : 0) - DEFUSE_NEAR) / FASTEST;
-    if (late && bomb.point) return { kind: 'goto', task: 'escape', point: fleeSpot(c, bomb) };
+    // A bot gives its own defuse up only where the fastest run comes too late.
+    const late = bomb.point && (helped ? defuseEnd(c, bomb, true) > bomb.explodeAt : left < seconds + Math.max(0, shortestRun(brain, o, bomb.point) - DEFUSE_NEAR) / FASTEST);
+    if (late) return { kind: 'goto', task: 'escape', point: fleeSpot(c, bomb) };
     if (helped) return freeGoal(c);
   }
   // In retakes there is no next round to save a gun for: the CTs always play the retake (brain.retake).
@@ -637,7 +647,7 @@ function retake(c, bomb) {
   const near = mine || distance(o, bomb.point) <= DEFUSE_NEAR;
   // A guard stays while the defuse beside it can end in time: that defuse counts, not its own.
   const guards = ends !== null && !mine && toBomb < GUARD * 2;
-  if (!mine && !(guards && ends <= bomb.explodeAt) && left < defuseNeeds(near ? 0 : toBomb * PATH_STRETCH, own.kit) && !brain.retake) return { kind: 'goto', task: 'escape', point: fleeSpot(c, bomb) };
+  if (!mine && !alone && !(guards && ends <= bomb.explodeAt) && left < defuseNeeds(near ? 0 : toBomb * PATH_STRETCH, own.kit) && !brain.retake) return { kind: 'goto', task: 'escape', point: fleeSpot(c, bomb) };
   // One CT gets the defuse. The others near the bomb guard its way, but with no T left all of them run for it.
   // One that comes by a way of its own (walk.js splitWay) ends that way first. A guard keeps the wide limit: its post can lie
   // GUARD_FAR from the bomb.
