@@ -63,7 +63,7 @@ that a CT could end. Two searches with random places in the sites of the four ma
 
 ## The money of the CTs in the call of a rush
 
-The Ts guess it from what every player sees (`plan.js`). In three matches of bots: in the 11 rounds that the Ts call poor, at most three CTs can
+The Ts guess it from the rounds that the CTs won and lost (`rush.js`). In three matches of bots: in the 11 rounds that the Ts call poor, at most three CTs can
 buy a rifle in 82%; in the 45 other rounds in 36%.
 
 ## Open
