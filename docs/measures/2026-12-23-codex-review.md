@@ -59,7 +59,9 @@ The owner's rule of 2026-12-23: the other CTs are free, and they run from a bomb
 that a CT could end. Two searches with random places in the sites of the four maps, with and without a kit:
 
 - One CT with 0.08 s more than it needs (`b51d64b`): no defuse given up in 4,260 cases. The form of `599ae6d` gave up 23 of 144.
-- Two CTs, one with a kit: the last rule (`10e6de7`) wins 7 defuses and loses 1 of 1,157 cases against the rule before it.
+- Two CTs, one with a kit, 0.6 s to 6.6 s more than that one needs: against `b51d64b` the last rule wins 12 defuses and loses 2 of 1,209 cases.
+  96.7% of them end in a defuse on de_dust2, 95% to 99% on the other maps. Not repaired: two CTs that push against each other at the
+  ledge of site A (de_dust2), where neither gets to the bomb in time.
 
 ## The money of the CTs in the call of a rush
 

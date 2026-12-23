@@ -147,15 +147,21 @@ test('with all Ts dead a CT with no kit leaves the bomb to one with a kit when i
   const CASES = [
     { cts: [[-1824, 2464, 68], [-1216, 2368, 44]], bomb: [-1568, 2752, 0.03], explodeAt: 12.15, retake: false },
     { cts: [[-1504, 2336, 36], [-864, 2112, -60]], bomb: [-1536, 2560, 0.03], explodeAt: 10.82, retake: true },
+    // The CT with no kit is at the bomb when the last T dies.
+    { cts: [[1216, 2400, 132], [1152, 2432, 132]], runs: [[0, -230, 0], [103, -206, 0]], yaws: [-90, -60], bomb: [1216, 2304, 128.03125], explodeAt: 10.5, dies: 30, retake: false },
   ];
-  for (const { cts, bomb, explodeAt, retake } of CASES) {
+  for (const { cts, runs = [], yaws = [], bomb, explodeAt, dies = 0, retake } of CASES) {
     const { world, host, brain, players } = session(1, cts, { retake });
     players[1].kit = true;
+    for (const [i, p] of players.entries()) {
+      p.yaw = yaws[i] ?? p.yaw;
+      p.body.velocity = runs[i] ?? p.body.velocity;
+    }
     world.bomb = { state: 'planted', origin: bomb, explodeAt, plantedAt: 0, busy: null };
     host.heard([{ type: 'planted', at: bomb }]);
     let defuser = null;
     const told = play(world, 13, (i) => {
-      if (i === 0) Object.assign(world.players.get(9), { alive: false, health: 0, diedAt: world.time });
+      if (i === dies) Object.assign(world.players.get(9), { alive: false, health: 0, diedAt: world.time });
       defuser = brain.now.bomb?.defuser ?? defuser;
     });
     assert.deepEqual([told.at(-1), defuser], ['defused', 2], `${explodeAt} s`);
