@@ -11,7 +11,7 @@ import { THREAT_RANGE, census, listen, look, track } from './senses.js';
 import { lookAt } from './aim.js';
 import { noiseAim, restLook, viewOpen } from './watch.js';
 import { giveUp, leaveLadder, makeWay, restStuck, walkTo } from './walk.js';
-import { boltCover, fight, refills, scopeClock, seeAgain, startFight } from './fight.js';
+import { boltCover, countShots, fight, refills, scopeClock, seeAgain, startFight } from './fight.js';
 import { duckTap, flinch, idleJump, jumpOut, openAngle, sideStep } from './moves.js';
 import { decide, forgetGoal, tradersOf } from './tactics.js';
 import { buyList } from './buy.js';
@@ -282,6 +282,7 @@ function command(c) {
   const { me, own, s, time, frame } = c;
   c.searchAt = searchCount(c.brain.nav);
   restStuck(c);
+  countShots(c);
   if (c.every(LOOK_EVERY)) look(c);
   track(c);
   if (s.fresh) {
