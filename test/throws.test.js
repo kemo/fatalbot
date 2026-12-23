@@ -266,6 +266,49 @@ test('no HE leaves the hand for a place where it hurts its thrower', { skip }, (
   assert.ok(thrown >= 9, `${thrown} of 48 throw`);
 });
 
+test('a server that answers late: the team hears of each throw, and the thrower keeps out of its own burst', { skip }, () => {
+  let thrown = 0;
+  let wrong = 0;
+  for (const lag of [3, 4]) {
+    for (let seed = 1; seed <= 56; seed++) {
+      const { throws, bursts, bot } = answer({ seed, nades: ['hegrenade'], seconds: 7, lag, at: () => (seed === 23 ? [{ id: 2, team: 'CT', origin: [-1664, 2048, 36] }] : []) });
+      // A throw near the end of the time has no burst yet.
+      const done = throws.filter((t) => t.at < 5);
+      assert.equal(done.length, bursts.length, `seed ${seed}, lag ${lag}`);
+      if (!bursts.length) continue;
+      thrown++;
+      // The bot runs on until the server answers, so an edge can turn a few grenades away.
+      if (dist(bursts[0].at, throws[0].point) > 200) wrong++;
+      assert.ok(bot.health > 85, `seed ${seed}, lag ${lag}: ${bot.health} health left`);
+    }
+  }
+  assert.ok(thrown >= 12, `${thrown} throws`);
+  assert.ok(wrong <= thrown * 0.1, `${wrong} of ${thrown} throws went to another place than the team knows`);
+});
+
+test('a bot that dies just after the key went up: the team hears of the place of the throw and of the body', { skip }, () => {
+  let died = 0;
+  for (let seed = 1; seed <= 24; seed++) {
+    let body = null;
+    const { throws } = answer({
+      seed, nades: ['hegrenade'], seconds: 7, lag: 3,
+      at: () => [{ id: 2, team: 'CT', origin: level.rules.spawns.find((s) => s.side === 'CT').origin, bot: true }],
+      each(world, bot, enemy, ports, host) {
+        if (body || (host.brain.bots.get(1).s.throw?.letAt ?? null) === null) return;
+        bot.alive = false;
+        bot.health = 0;
+        bot.diedAt = world.time;
+        body = [...bot.body.origin];
+      },
+    });
+    if (!body) continue;
+    died++;
+    assert.equal(throws.length, 2, `seed ${seed}`);
+    assert.ok(throws.some((t) => dist(t.point, body) < 60), `seed ${seed}: beside the body`);
+  }
+  assert.ok(died >= 4, `${died} died`);
+});
+
 test('a thrower that runs after its own HE stops before the burst', { skip }, () => {
   const { bursts, bot } = answer({ seed: 54, nades: ['hegrenade'], seconds: 7, lag: 3 });
   assert.equal(bursts.length, 1);

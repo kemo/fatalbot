@@ -285,10 +285,16 @@ function flew({ own, s, team, time, bot }) {
   return true;
 }
 
-/** A bot that dies with the key down and the pin out drops the grenade live; one that just let go threw it. The team hears of both. */
+/**
+ * A bot that dies with the pin out drops the grenade live: the team hears of it. When the key went up a moment ago, nobody
+ * knows whether the game had the throw before the death: the team hears of both places.
+ */
 export function dropThrow(bot, team, origin, time) {
   const t = bot.s.throw;
-  if (t && t.pin !== null) tell(team, bot.id, t, justLet(t, time) ? t.aim.point : [...origin], time);
+  if (t && t.pin !== null) {
+    tell(team, bot.id, t, [...origin], time);
+    if (justLet(t, time)) tell(team, bot.id, t, t.aim.point, time);
+  }
   bot.s.throw = null;
 }
 
@@ -329,6 +335,14 @@ export function runThrow(c, cmd, free) {
   s.throw ??= choose(c);
   const t = s.throw;
   if (!t) return false;
+  // The key went up and the game did not answer yet: nothing takes this throw back, and the view stays on it (flew).
+  if (t.letAt !== null) {
+    if (!justLet(t, time)) return end(c, REST_FAILED);
+    cmd.attack = cmd.attack2 = cmd.reload = false;
+    if (t.stands) cmd.forward = cmd.side = 0;
+    turnView(me, cmd, t.aim.yaw, t.aim.pitch, dt);
+    return true;
+  }
   // The grenade is gone and the bot did not let it go, or an enemy came near before the pin was out.
   if (count(own, t.key) < t.count || (t.pin === null && danger(c))) return end(c, REST_FAILED);
   cmd.attack = cmd.attack2 = cmd.reload = false;
