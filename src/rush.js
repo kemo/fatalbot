@@ -3,7 +3,7 @@
 // near the site at most 6 s after the pure run to it. The owner asked for the call by the buy, the round and the score.
 
 import { RUN, runsOf, siteMid } from './sites.js';
-import { nearestNode } from './nav.js';
+import { distancesFrom, nearestNode } from './nav.js';
 import { exp } from './geometry.js';
 
 // By the buy: a round of pistols in the middle of a half, the first round of a half, a force buy, a full buy.
@@ -46,12 +46,16 @@ export function rushChance({ buy, foePoor, lead, lost }) {
 
 /** The site of a rush, drawn by how late the Ts are there after the CTs, or -1 when the Ts can reach none. */
 export function rushSite(brain, random) {
+  const { nav, spawnMid } = brain;
   const runs = runsOf(brain);
+  // With no floor at the spawn of the CTs there are no runs: the Ts still need a way of their own.
+  const from = !runs && spawnMid.T ? nearestNode(nav, spawnMid.T, 8, 200) : -1;
+  const ways = from >= 0 ? distancesFrom(nav, from) : runs?.T;
   const late = brain.map.bombSites.map((site) => {
-    const n = runs ? nearestNode(brain.nav, siteMid(site), 8, 200) : -1;
+    const n = ways ? nearestNode(nav, siteMid(site), 8, 200) : -1;
     if (n < 0) return 0;
-    if (runs.T[n] === Infinity) return null;
-    return runs.CT[n] === Infinity ? 0 : (runs.T[n] - runs.CT[n]) / RUN;
+    if (ways[n] === Infinity) return null;
+    return !runs || runs.CT[n] === Infinity ? 0 : (runs.T[n] - runs.CT[n]) / RUN;
   });
   const least = Math.min(...late.filter((x) => x !== null));
   const weights = late.map((x) => (x === null ? 0 : exp(-(x - least) / LATE)));

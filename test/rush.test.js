@@ -143,6 +143,13 @@ test('a rush goes to a site that the Ts can reach', () => {
     const brain = createBrain({ map: twoFloors(flatMap({ sites: order, size: 96, spawns: [-1200, 1400] }), 256), ports: flatPorts(), seed: 1 });
     for (const pick of [0, 0.3, 0.7, 0.99]) assert.equal(rushSite(brain, () => pick), order.indexOf(low), `pick ${pick}`);
   }
+  // With no spawn of the CTs on the graph too.
+  for (const order of [[low, high], [high, low]]) {
+    const map = twoFloors(flatMap({ sites: order, size: 96, spawns: [-1200, 1400] }), 256);
+    map.spawns = map.spawns.filter((s) => s.team === 'T');
+    const brain = createBrain({ map, ports: flatPorts(), seed: 1 });
+    for (const pick of [0, 0.3, 0.7, 0.99]) assert.equal(rushSite(brain, () => pick), order.indexOf(low), `no CT spawn, pick ${pick}`);
+  }
   const none = createBrain({ map: twoFloors(flatMap({ sites: [high], size: 96, spawns: [-1200, 1400] }), 256), ports: flatPorts(), seed: 1 });
   assert.equal(rushSite(none, () => 0.5), -1);
 });
