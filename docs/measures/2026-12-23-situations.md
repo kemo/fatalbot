@@ -172,3 +172,56 @@ The bots stood as the players do (a wall within 50 units in 41% of the holds, pl
 and they lost more. The players know when to look out from behind the corner; the bots step out by a drawn time. So the look
 out of a corner must come first (on a sound, a call or a second of the round), and the place after it.
 
+### The AWP player and the smoke
+
+- The T with the AWP waits alone: its nearest teammate is at 263 units (210 before, players 442). 8 matches each (seeds 5 and 6).
+  Halves with money on three maps: the Ts won 43% of 360 rounds, 47% without it: no sure change (error 3.7).
+- A long post 600 units from the posts of the teammates did not move the CT with the AWP away (648 units, 700 before) and went
+  back.
+- After a miss the line to the enemy is gone after 1 s in 28% (T) and 33% (CT), before 0% and 5%; the players 66% and 68%. Dead within
+  2 s of a miss: T 39%, CT 30% (before 50% and 43%, the players 26% and 21%). The step needs cover within reach, and the bots
+  stand further from a corner than the players.
+- The smoke of a rush: 0.5 smokes in a rush (96 rushes; the players 0.3 to 0.8 with a low buy), 7.0 s before the third T is at the
+  site (the players 4.9 s with a low buy, 3.0 s with a full buy), and none in another round. Halves with money: the Ts won
+  46% of 480 rounds, 47% of 480 without it. The smoke gains no rounds. It stays because the owner asked for it.
+
+## The gates of the last build
+
+`4b78f90` against `9c15b58`, the head of the spectator branch. Each gate of an arena has the same maps and seeds for both builds.
+
+| Gate | Command | Before | Now |
+| --- | --- | ---: | ---: |
+| G1, recorded teams | `tools/demo-arena.js`, as above, 1,482 rounds | 64.0% | 55.9%: -8.0 (1.5) |
+| T, CT | | 65.9%, 62.1% | 57.4%, 54.5% |
+| G1, reference bots | `tools/arena.js --a fatal --b ref --maps <map> --rounds 8 --seeds <1 to 8> --sides both`, 512 rounds | 71.3% | 52.7%: -18.6 (3.5) |
+| T, CT | | 73.8%, 68.8% | 61.3%, 44.1% |
+| G2, the Ts in self play | `tools/arena.js --a fatal --b fatal --maps <map> --rounds 12 --seeds <1 to 4>`, 192 rounds | 44.3% | 49.5% |
+| G3, at a wall and stuck | the same | 0.1%, 0.2% | 0.2%, 0.2% |
+| G4, the plants | the same | 49.0% | 51.0% (players 44%) |
+| G5, ten bots a tick | the same | 0.27 ms | 0.16 ms (the load of the computer differs) |
+
+G1 against the reference bots is only 1.2 errors over its limit of 50%. The parts of its loss, paired by map and seed:
+
+| Step | All | T | CT |
+| --- | ---: | ---: | ---: |
+| The save, the step behind cover, the ducked links (`61f2a09`) | -0.8 (2.5) | -1.2 (2.5) | -0.4 (4.1) |
+| The plant that no event told, two ways to the bomb (`cc08d30`) | -2.9 (3.2) | 0.8 (4.3) | -6.6 (4.0) |
+| The rush: the same build with its chances at zero, then with them | -0.8 (1.5) | -1.6 (3.1) | 0.0 |
+| The drift of the crosshair, the AWP without a partner, the smoke (`4b78f90`) | -11.9 (4.3) | -6.3 (6.2) | -17.6 (5.7) |
+
+The build with the drift alone (`9bcee47`) has 50.4% of 256 rounds, the build before it 64.5% on the same seeds. So the drift is the
+one sure loss. The reference bots have no drift.
+
+### Half of the drift
+
+The number `drift` of the profile (`src/brain.js`) scales it. With 0.5 for 1 in the last build:
+
+| | No drift (`bba94ff`) | 0.5 | 1 | Players |
+| --- | ---: | ---: | ---: | ---: |
+| Recorded teams, 1,482 rounds | 65.0% | 61.3% | 55.9% | |
+| Reference bots, seeds 1 to 4, 256 rounds (error 3.1) | 64.5% | 70.3% | 50.8% | |
+| The move of the error in 0.4 s, 600 to 900 units (degrees) | 0.68 | 0.76 | 0.89 | 1.17 |
+| The error to the side 0.5 s before a kill, 600 to 1,000 units | 0.67 | 0.73 | 0.83 | 1.11 |
+| The same 0.05 s before the kill | 0.46 | 0.48 | 0.60 | 0.52 |
+
+The owner asked for an aim that is never locked, and 1 is nearer to the players. So 1 stays until the owner decides.
