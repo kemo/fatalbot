@@ -3,7 +3,7 @@
 fatalbot is a bot for Counter-Strike 1.6. One brain plays in two hosts:
 
 - **csbih**: the game core of `../csbih-player` (`src/shared/game/`), in the browser and in Node.
-- **goldsrc**: a real CS 1.6 server (HLDS or ReHLDS). Not built yet. See `hosts/goldsrc/README.md`.
+- **goldsrc**: a real CS 1.6 server (HLDS or ReHLDS). The AMXX plugin uses a local Node service. See `hosts/goldsrc/README.md`.
 
 The specifications are in [docs/specs/](docs/specs/README.md). The code is the authority: when a spec and the code
 disagree, fix the spec.
@@ -45,8 +45,7 @@ disagree, fix the spec.
 ## Boundaries
 
 - Change files only inside this repository. `../csbih-player` and `../csbih` are read-only from here.
-- Make no network request without the owner's word. The GoldSrc host needs fetched headers: that is an open owner
-  decision (README, "Open decisions").
+- Make no network request without the owner's word. The server repository supplies the AMXX headers.
 
 ## Workflow
 

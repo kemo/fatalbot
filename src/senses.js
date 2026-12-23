@@ -111,6 +111,10 @@ export function census(frame) {
   return out;
 }
 
+/** The side that makes a plan can read its own team and the scoreboard. */
+export const teamPlayers = (brain, side) => brain.census[side].players;
+export const aliveCount = (brain, side) => brain.census[side].alive;
+
 // A planted bomb this far from the one that the Ts know is another one (units). The C4 itself falls to the floor.
 const NEW_PLANT = 100;
 

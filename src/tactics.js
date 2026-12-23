@@ -4,7 +4,7 @@
 // where the bomb lies looks for it.
 
 import { PI, abs, clamp, cos, distance, exp, eyeOf, flat, hypot, sin, toward, turn } from './geometry.js';
-import { PLANT_RANGE, bombFor, carrierOf, nearestMate, seenDrops } from './senses.js';
+import { PLANT_RANGE, bombFor, carrierOf, nearestMate, seenDrops, teamPlayers } from './senses.js';
 import { WEAPONS, bestGun, isPrimary, isPistol, isSniper } from './weapons.js';
 import { distancesTo, findPath, nearestNode, nodePoint, reaches, searchFree } from './nav.js';
 import { approachPoint } from './watch.js';
@@ -1090,7 +1090,7 @@ export function tradersOf(brain, side, death) {
   if (!death.point) return [];
   const carrier = side === 'T' ? carrierOf(brain) : null;
   const near = [];
-  for (const p of brain.census[side].players) {
+  for (const p of teamPlayers(brain, side)) {
     if (!p.alive || !p.own || p.id === death.victim || p.id === carrier || p.health < HURT) continue;
     const bot = brain.bots.get(p.id);
     const s = bot?.s;
@@ -1208,7 +1208,7 @@ export function huntersOf({ me, brain, time }, point) {
   for (const [id, bot] of brain.bots) {
     const { task, loot } = bot.s ?? {};
     if (id === me.id || bot.side !== brain.bots.get(me.id).side || loot || task?.kind !== 'hunt' || time >= task.until) continue;
-    if (brain.census.byId.get(id)?.alive && distance(task.point, point) < SAME_CONTACT) n++;
+    if (teamPlayers(brain, bot.side).some((p) => p.id === id && p.alive) && distance(task.point, point) < SAME_CONTACT) n++;
   }
   return n;
 }
