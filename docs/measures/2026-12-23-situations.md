@@ -127,6 +127,8 @@ The error is the standard error of the difference or of the share.
 | All of these and the rush (`bba94ff`) | +0.5 (1.4) against `61f2a09` | |
 
 - The first two CTs come to the bomb from more than 45 degrees apart in 31% of the retakes; the recorded ones in 39%.
+- These shares are against the Ts of fatalbot. Against the reference bots the CTs won 43% of 137 rounds with a plant before the last
+  two of these builds and 36% of 146 after them (paired over all rounds of the CTs: -6.6, error 4.0). So the gain is not sure there.
 - With two CTs against two Ts, more of the plants of a retake were found in time: 1 bomb of 480 exploded, before 64.
 
 ### The rush
@@ -178,9 +180,18 @@ out of a corner must come first (on a sound, a call or a second of the round), a
   Halves with money on three maps: the Ts won 43% of 360 rounds, 47% without it: no sure change (error 3.7).
 - A long post 600 units from the posts of the teammates did not move the CT with the AWP away (648 units, 700 before) and went
   back.
-- After a miss the line to the enemy is gone after 1 s in 28% (T) and 33% (CT), before 0% and 5%; the players 66% and 68%. Dead within
-  2 s of a miss: T 39%, CT 30% (before 50% and 43%, the players 26% and 21%). The step needs cover within reach, and the bots
-  stand further from a corner than the players.
+- After a miss with the AWP, by the build (T, CT; the count of misses):
+
+| | Players | Before | `9bcee47` | The T alone, the long post | `4b78f90` |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| The line is gone after 1 s | 66%, 68% | 0%, 5% | 28%, 33% | 27%, 25% | 25%, 39% |
+| Dead within 2 s | 26%, 21% | 50%, 43% | 39%, 30% | 36%, 38% | 22%, 45% |
+| Misses | 323, 437 | | 83, 33 | 80, 37 | 27, 33 |
+
+  The line breaks more often than before. The deaths of the T fell; those of the CT did not fall for sure. The step needs cover
+  within reach, and the bots stand further from a corner than the players.
+- In self play 7 of 183 shots through the scope had no enemy in a clear line (2 of 353 before). Each came 0.01 to 0.12 s after the last
+  clear line: a late shot, not one through a wall at a remembered place.
 - The smoke of a rush: 0.5 smokes in a rush (96 rushes; the players 0.3 to 0.8 with a low buy), 7.0 s before the third T is at the
   site (the players 4.9 s with a low buy, 3.0 s with a full buy), and none in another round. Halves with money: the Ts won
   46% of 480 rounds, 47% of 480 without it. The smoke gains no rounds. It stays because the owner asked for it.
@@ -200,7 +211,8 @@ out of a corner must come first (on a sound, a call or a second of the round), a
 | G4, the plants | the same | 49.0% | 51.0% (players 44%) |
 | G5, ten bots a tick | the same | 0.27 ms | 0.16 ms (the load of the computer differs) |
 
-G1 against the reference bots is only 1.2 errors over its limit of 50%. The parts of its loss, paired by map and seed:
+G1 against the reference bots is only 1.2 errors over its limit of 50%, and as the CTs fatalbot loses to them. The numbers of "before" come
+from the same brain with the arena of PR 8 (`src/` is equal, and the arena plays the same match). The parts of its loss, paired by map and seed:
 
 | Step | All | T | CT |
 | --- | ---: | ---: | ---: |
@@ -219,9 +231,11 @@ The number `drift` of the profile (`src/brain.js`) scales it. With 0.5 for 1 in 
 | | No drift (`bba94ff`) | 0.5 | 1 | Players |
 | --- | ---: | ---: | ---: | ---: |
 | Recorded teams, 1,482 rounds | 65.0% | 61.3% | 55.9% | |
-| Reference bots, seeds 1 to 4, 256 rounds (error 3.1) | 64.5% | 70.3% | 50.8% | |
+| Reference bots, seeds 1 to 8, 512 rounds (error 2.2) | 64.6% | 68.0% | 52.7% | |
+| As the CTs there | 61.7% | 62.1% | 44.1% | |
 | The move of the error in 0.4 s, 600 to 900 units (degrees) | 0.68 | 0.76 | 0.89 | 1.17 |
 | The error to the side 0.5 s before a kill, 600 to 1,000 units | 0.67 | 0.73 | 0.83 | 1.11 |
 | The same 0.05 s before the kill | 0.46 | 0.48 | 0.60 | 0.52 |
 
+So the loss against the reference bots comes with the second half of the drift (-15.2, error 4.0).
 The owner asked for an aim that is never locked, and 1 is nearer to the players. So 1 stays until the owner decides.
