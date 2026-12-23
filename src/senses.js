@@ -184,7 +184,7 @@ export function listen(brain, frame) {
   if (bomb?.state === 'planted' && frame.round.phase === 'live') {
     // Another place, or a later end: another bomb.
     const known = teams.T.bomb?.state === 'planted';
-    if (!known || distance(bomb.origin, teams.T.bomb.point) > NEW_PLANT || bomb.explodeAt > (brain.bombEnds ?? Infinity) + 1) plantTold(brain, bomb.origin, time);
+    if (!known || distance(bomb.origin, teams.T.bomb.point) > NEW_PLANT || bomb.explodeAt > (brain.bombEnds ?? Infinity) + 0.1) plantTold(brain, bomb.origin, time);
     brain.bombEnds = bomb.explodeAt;
   } else brain.bombEnds = null;
   // The HUD gives a direction at the hit, even between looks. Keep that direction once.

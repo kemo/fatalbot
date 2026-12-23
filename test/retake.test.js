@@ -2,8 +2,10 @@
 // attack for a plant that nobody saw.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { csbihMissing, loadCore, loadLevel } from '../hosts/csbih/load.js';
+import { pathToFileURL } from 'node:url';
+import { csbihMissing, csbihRoot, loadCore, loadLevel } from '../hosts/csbih/load.js';
 import { csbihHost } from '../hosts/csbih/adapter.js';
+import { flatMap } from './support/flat-host.js';
 
 const skip = csbihMissing('de_dust2') ?? false;
 const core = skip ? null : await loadCore();
@@ -101,6 +103,44 @@ test('with all Ts dead the others keep away from a bomb that goes off, and are f
       if (end === 'exploded') assert.ok(far > 1000, `${name}: ${far.toFixed(0)} units from the bomb`);
     }
   }
+});
+
+test('with all Ts dead a CT does not give up a defuse that a run with the knife ends in time', { skip }, async () => {
+  const { boxLevel } = await import(pathToFileURL(`${csbihRoot()}/test/support/boxes.js`).href);
+  const { nav } = flatMap({ size: 102 });
+  const rules = { spawns: [], bombTargets: [{ mins: [1400, -100, 0], maxs: [1580, 100, 72] }] };
+  const world = new core.world.World(boxLevel([[[-4000, -4000, -64], [4000, 4000, 0]]]), { rules, seed: 1, nav });
+  const host = csbihHost(core, world, { map: 'de_x', nav, rules }, { seed: 1, retake: true });
+  const ct = world.addPlayer({ id: 1, team: 'CT', origin: [-1500, 0, 36.03125], yaw: 0, weapon: 'knife', weapons: ['knife', 'm4a1'], controller: host.controller(1, { profile: { jumpRate: 0 } }) });
+  // A teammate that sees the bomb, and the last T: both die at once.
+  const others = [world.addPlayer({ id: 2, team: 'CT', origin: [1500, 500, 36], weapon: 'm4a1', controller: host.controller(2) }), world.addPlayer({ id: 9, team: 'T', origin: [-1550, 1000, 36] })];
+  ct.kit = true;
+  ct.body.velocity = [250, 0, 0];
+  ct.body.onGround = true;
+  world.freezeUntil = 0;
+  world.bomb = { state: 'planted', origin: [1500, 0, 0], explodeAt: 17.25, plantedAt: 0, busy: null };
+  const told = play(world, 18, (i) => { if (i === 8) for (const p of others) Object.assign(p, { alive: false, health: 0, diedAt: world.time }); });
+  assert.equal(told.at(-1), 'defused');
+});
+
+test('with all Ts dead a defuse that stops and starts again too late sends the others away', { skip }, () => {
+  const at = [1152, 2600, 96];
+  const { world, brain, players } = session(1, [[1152, 2640, 132], [1216, 2304, 164]], { retake: true });
+  const [person, bot] = players;
+  let use = true;
+  person.controller = { command: () => ({ yaw: -90, pitch: 70, forward: 0, side: 0, jump: false, duck: false, attack: false, use }) };
+  person.kit = false;
+  bot.kit = false;
+  world.bomb = { state: 'planted', origin: at, explodeAt: 11.8, plantedAt: 0, busy: null };
+  let goal = null;
+  const told = play(world, 11, (i) => {
+    if (i === 8) Object.assign(world.players.get(9), { alive: false, health: 0, diedAt: world.time });
+    use = i < 200 || i > 330;
+    if (i > 400) goal = brain.debug(2).goal;
+  });
+  assert.deepEqual(told, ['defusing', 'defuse-stop', 'defusing']);
+  assert.equal(goal, 'escape');
+  assert.ok(Math.hypot(bot.body.origin[0] - at[0], bot.body.origin[1] - at[1]) > 1000);
 });
 
 test('the CT that guards a defuse keeps to it on the way to its post', { skip }, () => {

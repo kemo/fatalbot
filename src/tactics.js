@@ -57,6 +57,8 @@ const LONG_POST_LATEST = 2;
 // A way is longer than the straight line by this much.
 const PATH_STRETCH = 1.3;
 const RUN_SPEED = 240;
+// No gun lets a player run faster than this (the Scout; the knife 250).
+const FASTEST = 260;
 // A place of a formation that a teammate stands on: this near it is there.
 const NEAR_ENOUGH = 160;
 // A T of a plan goes at the latest with this much of the round clock left over its way to the site (the plant and
@@ -603,12 +605,15 @@ function retake(c, bomb) {
   const o = me.origin;
   const left = (bomb.explodeAt ?? Infinity) - time;
   const seconds = own.kit ? DEFUSE_TIME.kit : DEFUSE_TIME.bare;
+  // Asked in each tick: a defuse that stops and starts again has a new end.
+  const ends = defuseEnd(c, bomb);
   // With no T left alive there is nobody to guard the bomb from (the owner's rule of 2026-12-23): while a teammate defuses in time,
   // the time of the others is free. From a bomb that can go off they run.
   const alone = c.team.enemiesLived && !c.enemyCount;
   if (alone && bomb.defuser !== me.id) {
     const helped = bomb.defuser !== null;
-    const late = helped ? defuseEnd(c, bomb, true) > bomb.explodeAt : left < seconds + Math.max(0, (bomb.point ? flat(o, bomb.point) : 0) - DEFUSE_NEAR) / RUN_SPEED;
+    // A bot gives its own defuse up only where the fastest straight run comes too late.
+    const late = helped ? defuseEnd(c, bomb, true) > bomb.explodeAt : left < seconds + Math.max(0, (bomb.point ? flat(o, bomb.point) : 0) - DEFUSE_NEAR) / FASTEST;
     if (late && bomb.point) return { kind: 'goto', task: 'escape', point: fleeSpot(c, bomb) };
     if (helped) return freeGoal(c);
   }
@@ -631,7 +636,6 @@ function retake(c, bomb) {
   const mine = bomb.defuser === me.id;
   const near = mine || distance(o, bomb.point) <= DEFUSE_NEAR;
   // A guard stays while the defuse beside it can end in time: that defuse counts, not its own.
-  const ends = defuseEnd(c, bomb);
   const guards = ends !== null && !mine && toBomb < GUARD * 2;
   if (!mine && !(guards && ends <= bomb.explodeAt) && left < defuseNeeds(near ? 0 : toBomb * PATH_STRETCH, own.kit) && !brain.retake) return { kind: 'goto', task: 'escape', point: fleeSpot(c, bomb) };
   // One CT gets the defuse. The others near the bomb guard its way, but with no T left all of them run for it.
