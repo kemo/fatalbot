@@ -1,0 +1,152 @@
+// The throws on the run (throws.js) in the real game core, on de_dust2: the front of the ways in, the answer to a call,
+// the gun that comes back for a fight, and a team that keeps out of its own HE.
+
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { csbihMissing, loadCore, loadLevel } from '../hosts/csbih/load.js';
+import { csbihHost } from '../hosts/csbih/adapter.js';
+import { runMatch, referenceKind } from '../hosts/csbih/arena.js';
+import { fatalKind } from '../hosts/csbih/kind.js';
+import { siteInfo, waysIn } from '../src/sites.js';
+import { nearestNode, nodePoint } from '../src/nav.js';
+import { solveThrow } from '../src/grenades.js';
+import { yawTo } from '../src/geometry.js';
+
+const MAP = 'de_dust2';
+const skip = csbihMissing(MAP) ?? false;
+const core = skip ? null : await loadCore();
+const level = skip ? null : loadLevel(core, MAP);
+const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+const EYE = 17;
+
+/** Posts with a place out of their sight that a throw from a stand reaches: [{post, place}]. */
+function standsOf() {
+  const { brain } = csbihHost(core, new core.world.World(level.hulls, { seed: 1, nav: level.nav, rules: level.rules }), level, { seed: 1 });
+  const { nav, ports } = brain;
+  const out = [];
+  for (const k of [0, 1]) {
+    const { posts, ways } = siteInfo(brain, k);
+    for (const { point: post } of posts.filter((p) => !p.late)) {
+      const eye = [post[0], post[1], post[2] + EYE];
+      const place = ways.flatMap((w) => w.floors.map((f) => f.point)).find((p) => {
+        const d = Math.hypot(p[0] - post[0], p[1] - post[1]);
+        return d > 650 && d < 1000 && ports.traceLine(eye, [p[0], p[1], p[2] + EYE]) < 1 && solveThrow(ports, 'he', eye, p, yawTo(eye, p)).miss < 120;
+      });
+      if (place) out.push({ post, place: nodePoint(nav, nearestNode(nav, place, 4, 96)) });
+    }
+  }
+  return out;
+}
+const stands = skip ? [] : standsOf();
+
+/**
+ * A CT with an M4A1 and `nades` at a post, and an enemy that a teammate calls behind a corner. `at` puts
+ * more players into the world: (place of the call) -> [{id, team, origin}]. Runs `seconds`; `each(world, bot, enemy, ports)` sees each tick.
+ */
+function answer({ seed, nades, seconds = 6, at = () => [], each = () => {} }) {
+  const world = new core.world.World(level.hulls, { seed, nav: level.nav, rules: level.rules });
+  const host = csbihHost(core, world, level, { seed });
+  const { ports } = host.brain;
+  const { post, place } = stands[seed % stands.length];
+  world.addPlayer({ id: 1, team: 'CT', origin: post, yaw: 0, weapon: 'm4a1', weapons: ['knife', 'm4a1', 'usp', ...nades], controller: host.controller(1) });
+  // An enemy far away keeps the round alive.
+  world.addPlayer({ id: 9, team: 'T', origin: level.rules.spawns.find((s) => s.side === 'T').origin, controller: null });
+  for (const p of at(place)) world.addPlayer({ controller: null, ...p });
+  const bursts = [];
+  const spare = world.players.get(9);
+  for (let i = 0; i < seconds * 100; i++) {
+    if (i % 50 === 0) host.brain.teams.CT.call(9, place, 0, world.time);
+    world.step();
+    each(world, world.players.get(1), spare, ports);
+    for (const e of world.events) if (e.type === 'burst') bursts.push(e);
+    world.events.length = 0;
+  }
+  return { bursts, place, bot: world.players.get(1), world };
+}
+
+test('the ways of the attackers have a front, where a defender is as early as the attacker', { skip }, () => {
+  const { brain } = csbihHost(core, new core.world.World(level.hulls, { seed: 1, nav: level.nav, rules: level.rules }), level, { seed: 1 });
+  for (const k of [0, 1]) {
+    const ways = waysIn(brain, k);
+    assert.equal(ways.length, siteInfo(brain, k).entries.length);
+    for (const { floors, front } of ways) {
+      assert.ok(front > 5 && front < floors[floors.length - 1].at, `front at ${front.toFixed(1)} s`);
+      for (let i = 1; i < floors.length; i++) assert.ok(floors[i].at > floors[i - 1].at);
+    }
+  }
+});
+
+test('a bot answers a call with an HE that goes off near the place, and its rifle comes back', { skip }, () => {
+  let thrown = 0;
+  let near = 0;
+  for (let seed = 1; seed <= 16; seed++) {
+    const { bursts, place, bot } = answer({ seed, nades: ['hegrenade'], seconds: 9 });
+    if (!bursts.length) continue;
+    thrown++;
+    assert.equal(bursts[0].kind, 'he');
+    if (dist(bursts[0].at, place) < 300) near++;
+    assert.equal(bot.weapon, 'm4a1');
+  }
+  assert.ok(thrown >= 3, `${thrown} of 16 throw`);
+  // A bounce off an edge can take one far away.
+  assert.ok(near >= thrown * 0.6, `${near} of ${thrown} go off near the call`);
+});
+
+test('no HE goes to a place where a teammate stands', { skip }, () => {
+  for (let seed = 1; seed <= 16; seed++) {
+    const { bursts } = answer({ seed, nades: ['hegrenade'], seconds: 9, at: (place) => [{ id: 2, team: 'CT', origin: place }] });
+    assert.equal(bursts.length, 0, `seed ${seed}`);
+  }
+});
+
+test('no flashbang goes off in sight of a teammate near it', { skip }, () => {
+  const { brain } = csbihHost(core, new core.world.World(level.hulls, { seed: 1, nav: level.nav, rules: level.rules }), level, { seed: 1 });
+  const line = (a, b) => brain.ports.traceLine([a[0], a[1], a[2] + 2], [b[0], b[1], b[2] + EYE]) >= 1;
+  const floors = [0, 1].flatMap((k) => siteInfo(brain, k).ways.flatMap((w) => w.floors.map((f) => f.point)));
+  // A teammate in sight of the place, too far away for the rule of the distance alone.
+  const mateOf = (place) => floors.find((p) => dist(p, place) > 550 && dist(p, place) < 750 && line(place, p));
+  const blinds = (e, mate) => dist(e.at, mate) < 1000 && line(e.at, mate);
+  let alone = 0;
+  let beside = 0;
+  for (let seed = 1; seed <= 32; seed++) {
+    const free = answer({ seed, nades: ['flashbang'], seconds: 6 });
+    const mate = mateOf(free.place);
+    if (!mate) continue;
+    alone += free.bursts.filter((e) => blinds(e, mate)).length;
+    beside += answer({ seed, nades: ['flashbang'], seconds: 6, at: () => [{ id: 2, team: 'CT', origin: mate }] }).bursts.filter((e) => blinds(e, mate)).length;
+  }
+  assert.ok(alone >= 3, `${alone} flashbangs go off in sight of the empty place`);
+  assert.ok(beside <= alone * 0.4, `${beside} of ${alone} with a teammate there`);
+});
+
+test('an enemy in sight takes the grenade out of the hand', { skip }, () => {
+  let seen = 0;
+  for (let seed = 1; seed <= 12; seed++) {
+    let since = null;
+    let back = null;
+    const { bursts } = answer({
+      seed, nades: ['hegrenade'], seconds: 7,
+      each(world, bot, enemy, ports) {
+        const yaw = (bot.yaw * Math.PI) / 180;
+        const o = bot.body.origin;
+        // The enemy comes into the middle of the bot's view, where no wall is.
+        if (since === null && bot.weapon === 'hegrenade' && ports.traceLine([o[0], o[1], o[2] + EYE], [o[0] + Math.cos(yaw) * 230, o[1] + Math.sin(yaw) * 230, o[2] + 2]) >= 1) {
+          enemy.body.origin = [o[0] + Math.cos(yaw) * 200, o[1] + Math.sin(yaw) * 200, o[2] + 2];
+          enemy.health = 10000;
+          since = world.time;
+        }
+        if (since !== null && back === null && bot.weapon === 'm4a1') back = world.time - since;
+      },
+    });
+    if (since === null) continue;
+    seen++;
+    assert.ok(back !== null && back < 1.2, `seed ${seed}: the rifle is back after ${back?.toFixed(2)} s`);
+    assert.equal(bursts.length, 0, `seed ${seed}: no throw`);
+  }
+  assert.ok(seen >= 3, `${seen} of 12 had the grenade in the hand`);
+});
+
+test('in a match the bots buy grenades and throw them, most of them on the move', { skip }, () => {
+  const m = runMatch({ core, level, sides: { T: fatalKind(core, level), CT: referenceKind(core) }, seed: 3, rounds: 6 });
+  assert.ok(m.measure.fatal.throws >= 6, `${m.measure.fatal.throws} throws in 6 rounds`);
+});

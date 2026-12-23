@@ -16,6 +16,7 @@ import { duckTap, flinch, idleJump, jumpOut, openAngle, sideStep } from './moves
 import { decide, forgetGoal, tradersOf } from './tactics.js';
 import { buyList } from './buy.js';
 import { flashToAvoid, lineupThrow } from './grenades.js';
+import { runThrow, waitsForBurst } from './throws.js';
 import { giveRoom, initiative, linksOf } from './roles.js';
 import { planRound, updatePlan } from './plan.js';
 import { steerRoute } from './route.js';
@@ -98,6 +99,8 @@ const ALERT_SECONDS = 8;
 // The tasks that the round waits for, and the seconds of the round clock under which every run is one.
 const HURRY = new Set(['fetch', 'search', 'escape', 'stop-defuse', 'guard', 'lineup', 'pickup', 'loot']);
 const HURRY_CLOCK = 30;
+// The tasks with no throw on the run: the hands or the seconds are for something else.
+const NO_THROW = new Set(['escape', 'trade', 'fetch', 'loot', 'stop-defuse']);
 // The tasks that go for the place of an enemy.
 const ANGLED = new Set(['hunt', 'trade']);
 // A bot buys this long after the round's start, as a hand goes through the menu.
@@ -413,7 +416,9 @@ function command(c) {
     cmd.jump = false;
   }
   // At the place of a lineup the throw takes the keys and the view.
-  const throwing = goal.task === 'lineup' && !fighting && lineupThrow(c, cmd);
+  if (!fighting && !bound && waitsForBurst(c)) cmd.forward = cmd.side = 0;
+  const free = !fighting && !bound && !angle && !c.free && !knives && !NO_THROW.has(goal.task);
+  const throwing = goal.task === 'lineup' ? !fighting && lineupThrow(c, cmd) : runThrow(c, cmd, free);
   // A grenade in the hand with no throw to make: back to the gun.
   if (!throwing && !fighting && goal.kind !== 'plant' && isGrenade(cmd.weapon ?? me.weapon)) cmd.weapon = bestGun(own);
   // A flashbang of the team is in the air and the eye sees where it goes off: the view turns away from it, as a

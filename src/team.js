@@ -55,6 +55,8 @@ export class Team {
     this.taken = new Map();
     // The lineups of the map that a bot of the team took this round (grenades.js), by their index.
     this.thrown = new Set();
+    // The throws on the run of the team: [{kind, point, at, why}] (throws.js).
+    this.throws = [];
     // The flashbangs of the team in the air: [{point, until, by}] (grenades.js).
     this.flashes = [];
     // The teammates asked to make way: bot id -> {dir, until, to} (walk.js makeWay).

@@ -15,6 +15,8 @@ const ENTRY_APART = 400;
 const ENTRY_DETOUR = 2.2;
 // The floors this near a found way in are closed for the next search, so that it finds another way.
 const ENTRY_CLOSE = 320;
+// The route of an attacker is kept as floors this far apart (waysIn).
+const WAY_STEP = 100;
 // A post lies within this of the site's middle; so many floors are tried; so many posts are kept, this far apart.
 const POST_REACH = 800;
 const POST_TRIES = 220;
@@ -30,7 +32,7 @@ const EYE = 17;
 // and to aim. A defender that still runs when the attackers come is shot in the open.
 const POST_LEAD = 0.5;
 // The run of a player with a rifle, units a second (tactics.js RUN_SPEED).
-const RUN = 240;
+export const RUN = 240;
 // An attacker counts for a post from this near; every so many floors are asked for a line to a post. A longer
 // reach and a longer lead take away the forward posts of a site, and those posts keep the attackers out of it
 // (docs/measures/2026-11-11-night.md).
@@ -117,14 +119,39 @@ export function siteInfo(brain, k) {
   if (cache[k]) return cache[k];
   const site = brain.map.bombSites[k];
   const mid = siteMid(site);
-  const entries = entriesOf(brain, mid, brain.spawnMid.T);
+  const ways = [];
+  const entries = entriesOf(brain, mid, brain.spawnMid.T, ways);
   const retake = entriesOf(brain, mid, brain.spawnMid.CT);
-  cache[k] = { mid, entries, retake, ...postsOf(brain, mid, entries) };
+  cache[k] = { mid, entries, retake, ways, ...postsOf(brain, mid, entries) };
   return cache[k];
 }
 
-/** Where the routes from one team's spawn come within ENTRY_DISTANCE of the site. */
-function entriesOf(brain, mid, start) {
+/**
+ * The routes of an attacker from its spawn to the site by each way in: [{floors, front}]. `floors` lie WAY_STEP apart:
+ * [{point, at}], with the second of the run at which the attacker is there. `front` is the second at which the attacker
+ * gets to the first floor that a defender can hold before it: there the teams meet.
+ */
+export const waysIn = (brain, k) => siteInfo(brain, k).ways;
+
+function timedWay(brain, path) {
+  const runs = runsOf(brain);
+  const floors = [];
+  let front = null;
+  let run = 0;
+  let next = 0;
+  for (let i = 0; i < path.length; i++) {
+    if (i) run += distance(path[i - 1].point, path[i].point);
+    if (run < next) continue;
+    const node = nearestNode(brain.nav, path[i].point, 4, 96);
+    if (front === null && runs && node >= 0 && runs.CT[node] <= run) front = run / RUN;
+    floors.push({ point: path[i].point, at: run / RUN });
+    next = run + WAY_STEP;
+  }
+  return { floors, front: front ?? run / RUN };
+}
+
+/** Where the routes from one team's spawn come within ENTRY_DISTANCE of the site. `ways` takes the route of each. */
+function entriesOf(brain, mid, start, ways = null) {
   const { nav } = brain;
   if (!start) return [];
   const from = nearestNode(nav, start, 8, 200);
@@ -144,7 +171,10 @@ function entriesOf(brain, mid, start) {
     let entry = null;
     for (let i = path.length - 1; i >= 0 && !entry; i--) if (flat(path[i].point, mid) >= ENTRY_DISTANCE) entry = path[i].point;
     if (!entry) break;
-    if (!found.some((e) => flat(e, entry) < ENTRY_APART)) found.push(entry);
+    if (!found.some((e) => flat(e, entry) < ENTRY_APART)) {
+      found.push(entry);
+      ways?.push(timedWay(brain, path));
+    }
     for (let i = 0; i < nav.count; i++) {
       if (hypot(nav.xyz[i * 3] - entry[0], nav.xyz[i * 3 + 1] - entry[1]) < ENTRY_CLOSE && abs(nav.xyz[i * 3 + 2] - entry[2]) < 160) closed[i] = 1;
     }
