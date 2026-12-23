@@ -59,6 +59,8 @@ export function goldsrcHost(core, level, { seed = 1, onRound = () => {}, retake 
   let lastTime = null;
   let lastPhase = null;
   let round = 0;
+  let received = 0;
+  const buys = new Map();
   let bombBefore = null;
   // The round now, for the record of its end: its start, the side of the bots, and the most humans in it.
   let record = null;
@@ -100,19 +102,25 @@ export function goldsrcHost(core, level, { seed = 1, onRound = () => {}, retake 
   }
 
   function roundBook(d, f, phase) {
-    if (phase === 'freeze' && lastPhase !== 'freeze') {
-      round++;
-      const side = d.players.find((p) => d.own.has(p.id))?.team ?? null;
-      record = { map: level.map, round, start: f.time, side, bots: d.own.size, zbots: f.zbots, humans: f.humans };
-    }
+    const numbered = f.round !== undefined;
+    const changed = numbered ? round !== f.round : phase === 'freeze' && lastPhase !== 'freeze';
     if (record) {
       record.humans = Math.max(record.humans, f.humans);
       record.zbots = Math.max(record.zbots, f.zbots);
     }
     for (const end of d.ends) {
-      if (!record) continue;
+      if (!record || (end.round !== undefined && record.round !== end.round)) continue;
       onRound({ ...record, end: f.time, winner: end.winner, reason: end.reason, won: end.winner && record.side ? end.winner === record.side : null, score: f.score });
       record = null;
+    }
+    if (changed || (lastPhase === null && phase === 'freeze')) {
+      round = numbered ? f.round : round + 1;
+      smokes = [];
+      bombBefore = null;
+      buys.clear();
+      reloading.clear();
+      const side = d.players.find((p) => d.own.has(p.id))?.team ?? null;
+      record = { map: level.map, round, start: f.time, side, bots: d.own.size, zbots: f.zbots, humans: f.humans };
     }
     lastPhase = phase;
   }
@@ -127,10 +135,12 @@ export function goldsrcHost(core, level, { seed = 1, onRound = () => {}, retake 
 
     /** One datagram of the plugin; returns the datagram of the commands. */
     take(text) {
-      const d = readDatagram(text);
+      const d = readDatagram(text, received);
       const f = d.frame;
       if (!f) return '';
       const time = f.time;
+      if (f.round !== undefined && (f.round < round || (lastTime !== null && time <= lastTime))) return '';
+      const ack = d.received ? `A ${d.received}` : '';
       const dt = lastTime === null || time <= lastTime ? FIRST_DT : time - lastTime;
       lastTime = time;
       roundBook(d, f, f.phase);
@@ -143,9 +153,13 @@ export function goldsrcHost(core, level, { seed = 1, onRound = () => {}, retake 
       }
       for (const id of [...mine]) if (!d.own.has(id)) {
         mine.delete(id);
+        buys.delete(id);
         brain.leave(id);
       }
-      if (!mine.size) return '';
+      if (!mine.size) {
+        received = d.received ?? received;
+        return ack;
+      }
       const players = d.players.map((p) => ({
         id: p.id, team: p.team, alive: p.alive, origin: p.origin, velocity: p.velocity, yaw: p.yaw, pitch: p.pitch, eye: p.eye,
         ducked: p.ducked, onGround: p.onGround, onLadder: p.onLadder, health: p.health, weapon: p.weapon, silenced: p.silenced,
@@ -155,18 +169,29 @@ export function goldsrcHost(core, level, { seed = 1, onRound = () => {}, retake 
       brain.frame({
         time,
         dt,
-        round: { number: Math.max(1, round), phase: f.phase, timeLeft: Math.max(0, f.timeLeft), c4Timer: f.c4Timer, knives: false, score: f.score },
+        round: { number: round, phase: f.phase, timeLeft: Math.max(0, f.timeLeft), c4Timer: f.c4Timer, knives: false, score: f.score },
         players,
         bomb: b && b.state ? { state: b.state, carrier: b.carrier, origin: b.origin, explodeAt: b.explodeAt, defuser: b.defuser, arming: b.arming } : null,
         smokes: smokes.map((s) => ({ origin: s.origin, radius: SMOKE_RADIUS })),
         events: evs,
       });
-      const lines = [];
+      const lines = ack ? [ack] : [];
       for (const p of players) {
         if (!mine.has(p.id)) continue;
         const cmd = brain.think(p.id);
-        lines.push(commandLine(p.id, cmd, maxSpeedOf(cmd.weapon ?? p.weapon)));
+        // A numbered plugin applies a buy only once per bot and round. Retry two lost replies.
+        if (f.round !== undefined) {
+          if (cmd.buy?.length) buys.set(p.id, { list: cmd.buy, left: 3 });
+          const buy = buys.get(p.id);
+          if (buy) {
+            if (p.own.canBuy) cmd.buy = buy.list;
+            if (--buy.left === 0 || !p.own.canBuy) buys.delete(p.id);
+          }
+        }
+        const line = commandLine(p.id, cmd, maxSpeedOf(cmd.weapon ?? p.weapon));
+        lines.push(f.round === undefined ? line : `${line} ${round}`);
       }
+      received = d.received ?? received;
       return lines.join('\n');
     },
   };

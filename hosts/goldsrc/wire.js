@@ -4,19 +4,20 @@
 //
 // Plugin to service, one datagram a frame:
 //   M <map> <session>                              the map, and a number that is new at each start of a map
-//   F <time> <phase f|l|o> <timeLeft> <scoreT> <scoreCT> <c4Timer> <buyUntil> <humans> <zbots>
+//   F <time> <phase f|l|o> <timeLeft> <scoreT> <scoreCT> <c4Timer> <buyUntil> <humans> <zbots> [round]
 //   P <id> <team 1|2> <alive> <x> <y> <z> <vx> <vy> <vz> <yaw> <pitch> <eye> <ducked> <onGround> <onLadder>
 //     <health> <weapon> <silenced> <shots> <reloading>
 //   O <id> <money> <armor> <helmet> <kit> <punchPitch> <punchYaw> <fov> <blindUntil> <stamina> <hurtAt> <hurtBy>
 //     <weapons: name:clip:reserve,... or ->
 //   B <state carried|dropped|planted|defused|exploded> <carrier> <x> <y> <z> <explodeAt> <defuser> <arming>
+//   E <sequence> <round> <K, H, S or R line>       sent until the service answers A <sequence>
 //   K <killer> <victim> <weapon>                   a kill of the feed since the frame before (killer 0: the world)
 //   H <victim> <attacker> <weapon>                 a hit since the frame before
 //   S <x> <y> <z>                                  a smoke grenade burst since the frame before
 //   R <winner T|CT|-> <reason>                     the end of a round since the frame before
 //
 // Service to plugin, one datagram a frame:
-//   C <id> <yaw> <pitch> <forward> <side> <buttons> <weapon|-> <drop 0|1> <buy,list|->
+//   C <id> <yaw> <pitch> <forward> <side> <buttons> <weapon|-> <drop 0|1> <buy,list|-> [round]
 
 // The buttons of GoldSrc (in_buttons.h).
 export const IN = { attack: 1, jump: 2, duck: 4, use: 32, attack2: 2048, reload: 8192, walk: 4096 };
@@ -53,10 +54,25 @@ const idOf = (w) => (w === '-' || w === '0' ? null : num(w));
  * One datagram of the plugin as plain data: {map, frame, players, own, bomb, kills, hits, smokes, ends}.
  * `frame` is null when the datagram has no F line. Unknown lines are skipped, so the plugin can send more.
  */
-export function readDatagram(text) {
+export function readDatagram(text, received = 0) {
   const out = { map: null, session: null, frame: null, players: [], own: new Map(), bomb: null, kills: [], hits: [], smokes: [], ends: [] };
   for (const line of text.split('\n')) {
-    const w = line.trim().split(/\s+/);
+    let w = line.trim().split(/\s+/);
+    let eventRound;
+    if (w[0] === 'E') {
+      const id = num(w[1]);
+      if (!Number.isSafeInteger(id) || id <= 0 || !['K', 'H', 'S', 'R'].includes(w[3])) continue;
+      // Repeat an acknowledgement lost on the return path without replaying the event.
+      if (id <= received) {
+        out.received = received;
+        continue;
+      }
+      out.received = received = id;
+      // An old round end may still close its record. Its hits and grenades must not enter the new round.
+      eventRound = num(w[2]);
+      if (eventRound !== out.frame?.round && w[3] !== 'R') continue;
+      w = w.slice(3);
+    }
     switch (w[0]) {
       case 'M':
         out.map = w[1];
@@ -66,6 +82,7 @@ export function readDatagram(text) {
         out.frame = {
           time: num(w[1]), phase: PHASES[w[2]] ?? 'live', timeLeft: num(w[3]), score: { T: num(w[4]), CT: num(w[5]) },
           c4Timer: num(w[6]), buyUntil: num(w[7]), humans: num(w[8]), zbots: num(w[9]),
+          ...(w[10] !== undefined && { round: num(w[10]) }),
         };
         break;
       case 'P':
@@ -108,7 +125,7 @@ export function readDatagram(text) {
         out.smokes.push([num(w[1]), num(w[2]), num(w[3])]);
         break;
       case 'R':
-        out.ends.push({ winner: w[1] === 'T' || w[1] === 'CT' ? w[1] : null, reason: w[2] ?? '' });
+        out.ends.push({ ...(eventRound !== undefined && { round: eventRound }), winner: w[1] === 'T' || w[1] === 'CT' ? w[1] : null, reason: w[2] ?? '' });
         break;
       default:
         break;

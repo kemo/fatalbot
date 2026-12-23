@@ -125,3 +125,53 @@ test('the summary of the server rounds counts only the rounds of five bots a sid
   assert.deepEqual([row('all', 'all').rounds, row('all', 'all').won], [3, 2]);
   assert.equal(rows.at(-1).map, 'all');
 });
+
+test('a lost event packet and a lost reply recover without a second hit, smoke or round end', { skip }, async () => {
+  const csbih = await loadCore();
+  const rounds = [];
+  const host = goldsrcHost({ hull: csbih.hull, nav: csbih.nav, bomb: { bombSites } }, loadLevel(csbih, 'de_dust2'), { onRound: (r) => rounds.push(r) });
+  const frame = (time, round) => `F ${time} l 70 0 0 35 15 0 5 ${round}\n`;
+  host.take(frame(1, 6));
+  // Frame 1.01 is lost. The next two frames carry the same events until the answer arrives.
+  const events = 'E 1 6 H 2 1 ak47\nE 2 6 K 1 2 ak47\nE 3 6 S 1 2 3\nE 4 6 R T bomb';
+  const d = readDatagram(frame(1.02, 6) + events);
+  assert.deepEqual([d.hits.length, d.kills.length, d.smokes.length, d.ends.length], [1, 1, 1, 1]);
+  const repeat = readDatagram(frame(1.03, 6) + events, d.received);
+  assert.deepEqual([repeat.hits.length, repeat.kills.length, repeat.smokes.length, repeat.ends.length], [0, 0, 0, 0]);
+  assert.equal(host.take(frame(1.02, 6) + events), 'A 4');
+  assert.equal(host.take(frame(1.03, 6) + events), 'A 4');
+  assert.equal(rounds.length, 1);
+  assert.equal(rounds[0].round, 6);
+  const fresh = readDatagram(frame(1.04, 7) + events);
+  assert.equal(fresh.smokes.length, 0);
+  host.take(frame(1.04, 7));
+  assert.equal(host.round, 7);
+  assert.equal(host.take(frame(1.01, 6) + events), '');
+  assert.equal(host.round, 7);
+});
+
+test('a service start during play gives the next round a new buy, also without a freeze', { skip }, async () => {
+  const csbih = await loadCore();
+  for (const numbered of [false, true]) {
+    const core = { hull: csbih.hull, nav: csbih.nav, bomb: { bombSites } };
+    const host = goldsrcHost(core, loadLevel(csbih, 'de_dust2'), { seed: 7 });
+    const spawn = host.map.spawns.find((s) => s.team === 'CT');
+    const frame = (t, phase, round) => [
+      `F ${t} ${phase} 100 0 0 35 ${round === 1 ? 0 : 50} 0 5${numbered ? ' ' + round : ''}`,
+      `P 1 2 1 ${spawn.origin.join(' ')} 0 0 0 0 0 17 0 1 0 100 usp 0 0 0`,
+      'O 1 16000 0 0 0 0 0 90 0 0 0 - usp:12:24,knife:0:0',
+    ].join('\n');
+    host.take(frame(1, 'l', 1));
+    host.take(frame(2, 'o', 1));
+    const before = host.brain.round;
+    const buys = [];
+    for (let i = 0; i < 300; i++) {
+      const reply = host.take(frame(3 + i / 100, numbered ? 'l' : 'f', 2));
+      const list = reply.split(' ')[9];
+      if (list !== '-') buys.push(list);
+    }
+    assert.notEqual(host.brain.round, before);
+    assert.equal(buys.length, numbered ? 3 : 1);
+    assert.ok(buys.every((list) => list === buys[0] && list.includes('secammo')));
+  }
+});

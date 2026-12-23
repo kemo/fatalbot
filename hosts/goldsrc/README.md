@@ -35,6 +35,15 @@ human, so `bot_quota 10` with `bot_quota_mode fill` gives five zBots against fiv
   `FATALBOT_RETAKE=1`: each round starts with the bomb planted and nobody buys, so a CT never saves and never runs
   from the blast. A service plays one game at a time: a second game server needs a service of its own.
 
+## Round and event delivery
+
+Install the service before the matching plugin. The service can also read earlier frames without a round number.
+In that case a frame in a live round before the first freeze has round number 0. The numbered plugin counts
+every round restart, also when the freeze time is zero. Each event has a sequence number and a round. The
+plugin keeps up to 128 events and sends the oldest first until the service confirms them. On a longer outage
+new events replace the oldest ones. State and commands still travel each frame. A buy goes in three consecutive
+commands while the bot can buy. The plugin takes it once for that bot and round.
+
 ## The levels
 
 The service reads `hull.bin`, `nav.bin` and `play.json` of each map from csbih-player's build (`FATALBOT_LEVELS`,
