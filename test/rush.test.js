@@ -121,3 +121,16 @@ test('the first round of a half is known by the money, also after the sides chan
   m.step(200, [], { number: 16, score: { T: 5, CT: 10 } });
   assert.deepEqual([m.brain.half.round, m.brain.half.row.T], [1, 0]);
 });
+
+test('the Ts do not know the money of the CTs: with one brain for both teams it changes nothing for them', () => {
+  const plays = (money) => {
+    const m = start(1, { money: 800 });
+    m.brain.join(6);
+    const ct = player(6, 'CT', [1400, 0, 36], { own: true, weapon: 'usp' });
+    Object.assign(ct.own, { money, weapons: { usp: { clip: 12, reserve: 24 }, knife: {} } });
+    const out = [];
+    for (let number = 1; number <= 8; number++) out.push(JSON.stringify([m.step(number * 100, [ct], { number, score: { T: 0, CT: number - 1 } }), m.brain.half, m.brain.teams.T.plan.rush ?? null]));
+    return out;
+  };
+  assert.deepEqual(plays(900), plays(800));
+});

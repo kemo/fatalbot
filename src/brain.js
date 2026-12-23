@@ -117,10 +117,13 @@ function midOf(spawns, team) {
   return [0, 1, 2].map((k) => own.reduce((n, s) => n + s.origin[k], 0) / own.length);
 }
 
-/** Counts the round of the half and the lost rounds in a row. In the first round of a half no bot has more than the start money. */
+/**
+ * Counts the round of the half and the lost rounds in a row, for the call of a rush. In the first round of a half no bot has more
+ * than the start money. Only the Ts count: they do not know the money of the CTs.
+ */
 function countRound(brain) {
   const { half } = brain;
-  const own = [...brain.census.byId.values()].filter((p) => p.own);
+  const own = brain.census.T.players.filter((p) => p.own);
   if (own.length && own.every((p) => p.own.money <= START_MONEY && !Object.keys(p.own.weapons).some(isPrimary))) brain.half = { round: 1, row: { T: 0, CT: 0 }, won: null };
   else {
     const { won } = half;
