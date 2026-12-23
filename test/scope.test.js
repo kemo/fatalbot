@@ -86,11 +86,12 @@ test('a far enemy: no shot of a sniper rifle before the scope is up and the cros
       const up = scopeUp(zoom);
       assert.ok(first.tick - up >= eye, `${gun}, seed ${seed}: the scope was up for ${first.tick - up} ticks before the shot, the eye needs ${eye}`);
       assert.ok(first.tick - saw <= 90, `${gun}, seed ${seed}: the first shot comes within 0.9 s of the first sight (${first.tick - saw} ticks)`);
-      // The body is 0.8 degrees wide to each side at 1000 units, and the aim takes 0.5 degrees more.
-      assert.ok(first.off <= 1.4, `${gun}, seed ${seed}: the crosshair is on the enemy at the shot (${first.off.toFixed(2)} degrees off)`);
+      // The body is 0.8 degrees wide to each side at 1000 units, and the aim takes 0.5 degrees more. The point of the aim
+      // lies up to 8 units (0.4 degrees) beside the middle.
+      assert.ok(first.off <= 1.7, `${gun}, seed ${seed}: the crosshair is on the enemy at the shot (${first.off.toFixed(2)} degrees off)`);
       // At rest on the enemy: the crosshair lay on the body for the 0.08 s before the shot.
       const before = views.slice(first.tick - 8, first.tick + 1).map((view) => Math.abs(turn(view - BEARING)));
-      assert.ok(Math.max(...before) <= 1.4, `${gun}, seed ${seed}: the crosshair lay on the enemy before the shot (${Math.max(...before).toFixed(2)} degrees off at most in 0.08 s)`);
+      assert.ok(Math.max(...before) <= 1.7, `${gun}, seed ${seed}: the crosshair lay on the enemy before the shot (${Math.max(...before).toFixed(2)} degrees off at most in 0.08 s)`);
     }
   }
 });

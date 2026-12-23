@@ -34,6 +34,8 @@ export const DEFAULT_PROFILE = {
   // The hand in a fight (aim.js hand): its tremor in degrees, and a factor on the time of its moves.
   tremor: 0.15,
   handTime: 1,
+  // A factor on the slow drift of the crosshair to the side in a fight (aim.js).
+  drift: 1,
   // The part of the recoil that the bot pulls back down, 0 to 1.
   recoilControl: 0.6,
   // The part of the aim that goes to the head and not the chest.

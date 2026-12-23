@@ -147,6 +147,12 @@ Ported from `bot.js aimAt`, `hand` and `fight`, where the numbers were fitted to
   near, a scope that was up went off through its second level. The game core has no delay of the accuracy after
   the scope goes up: the spread reads only whether the scope is up (csbih-player `weapons.js`, `combat.js`).
   The measures are in docs/measures/2026-12-03-rulings.md.
+- **New (2026-12-23): the drift of the crosshair** (`aim.js hand`, the ruling of the owner: the aim goes for the stomach or the head
+  and is never locked). In a fight a slow wander to the side lies on the wanted point: a spread of 1 degree at 750 units,
+  more on a near enemy (the power 0.6), half of that through a scope. The hand follows it and does not feel it. The eye sees
+  it: with the crosshair off the body the trigger waits. The recorded players' error moves 1.17 degrees in 0.4 s at 600 to
+  900 units, the hand before 0.68, now 1.00. The time off the body before a kill with a rifle is 59% to 64%, the players' 59%
+  to 67%, before 44% to 46%. The lag behind a running enemy was right before: 0.06 s for both.
 - **Measured against the players of 520 demos** (`tools/players.js`, docs/measures/2026-11-10-players-aim.md):
   the share of the kills with a shot to the head (41 to 44%, the players 42.1%), the crosshair error at the first
   sight and at the first shot, the time to the first shot and the turn before it lie inside the spread of the

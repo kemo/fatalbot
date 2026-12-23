@@ -239,7 +239,7 @@ test('a spray climbs by the part of one punch that the profile does not take bac
       const { players, run } = arena(seed, [], [
         { id: 1, team: 'CT', origin: [0, 0, 37], yaw: 0, weapon: 'ak47', bot: true },
         { id: 2, team: 'T', origin: [300, 0, 37], yaw: 180, weapon: 'glock18', bot: false },
-      ], { profile: { ...STAND, recoilControl, headAim: 1, tremor: 0, burstNear: 12 }, boxes: false });
+      ], { profile: { ...STAND, recoilControl, headAim: 1, tremor: 0, drift: 0, burstNear: 12 }, boxes: false });
       const [me, enemy] = players;
       run(400, (e, p) => {
         if (e.player !== 1 || e.weapon !== 'ak47') return;
