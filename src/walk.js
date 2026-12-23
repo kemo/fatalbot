@@ -117,6 +117,8 @@ const DANGER_STEP = 40;
 
 // The duck starts this far before a ducked link of the way: the box is down 0.4 s later, at the speed of a ducked walk.
 const DUCK_LEAD = 40;
+// The heights at which the ducked box can pass over a sill in the gap: a low top edge stops a full jump.
+const GAP_LIFTS = [24, 30, 36];
 
 // The ways of the CTs to a planted bomb part: over the last SPLIT_LAST units of the way (but for the SPLIT_FREE at its
 // end), each floor within SPLIT_WIDE units of the way of the first group costs SPLIT_STEP more for the second one. A way that
@@ -264,7 +266,11 @@ export function walkTo(c, cmd, point, facing, share = false) {
   if (gap >= 0 && (gap === s.pathIndex || hypot(path[gap - 1].point[0] - o[0], path[gap - 1].point[1] - o[1]) < DUCK_LEAD)) {
     cmd.duck = true;
     cmd.walk = false;
-    stuckCheck(c, cmd, false, dx / distance, dy / distance);
+    // A sill that a step does not climb holds the ducked box up: a jump takes it over.
+    if (me.onGround && me.ducked && own.stamina <= 0 && slowFor(c, cmd) > HELD_UP && ledgeAhead(c, dx / distance, dy / distance, GAP_LIFTS)) cmd.jump = true;
+    // The landing on the sill slows the box for a second: it is not stuck.
+    if (own.stamina > 0) s.stuckSince = null;
+    else stuckCheck(c, cmd, false, dx / distance, dy / distance);
     return true;
   }
   // A long straight run with nothing to fear: a jump, or a chain of bunny hops, as the player's habit has it.
@@ -781,7 +787,7 @@ export function lookAhead(path, from, o) {
  * True when the box of the bot, lifted a step, is still blocked a little ahead (dx, dy), and lifted a jump is not:
  * a ledge that the movement does not climb by itself.
  */
-function ledgeAhead(c, dx, dy) {
+function ledgeAhead(c, dx, dy, lifts = [JUMP_CLEARS]) {
   const { me, brain } = c;
   const { ports } = brain;
   const o = me.origin;
@@ -791,7 +797,7 @@ function ledgeAhead(c, dx, dy) {
     const top = [tr.end[0], tr.end[1], tr.end[2]];
     return ports.traceHull(top, [top[0] + dx * LEDGE_AHEAD, top[1] + dy * LEDGE_AHEAD, top[2]], me.ducked) >= 1;
   };
-  return !at(STEP) && at(JUMP_CLEARS);
+  return !at(STEP) && lifts.some(at);
 }
 
 /**

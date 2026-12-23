@@ -70,3 +70,21 @@ test('a walk up a slope that is too steep to stand on is closed: the way to the 
   }
   assert.ok(path.some((n) => n.kind === JUMP));
 });
+
+test('a bot goes out of B through the window too: it jumps over the sill that a ducked walk does not climb', { skip: skipOf('de_dust2') }, () => {
+  for (const from of [[-1376, 2656, 164], [-1376, 2688, 164]]) {
+    const { world, host, nav } = session('de_dust2');
+    const ct = world.addPlayer({ id: 1, team: 'CT', origin: from, yaw: 0, weapon: 'm4a1', weapons: ['knife'], controller: host.controller(1) });
+    world.addPlayer({ id: 2, team: 'T', origin: [-600, -700, 200] });
+    world.freezeUntil = 0;
+    const post = { point: nodePoint(nav, nearestNode(nav, [-1216, 2656, 180], 2, 30)), site: 0, watch: null };
+    let out = null;
+    for (let i = 0; i < 500 && out === null; i++) {
+      host.brain.teams.CT.plan?.posts.set(1, post);
+      world.step();
+      if (ct.body.origin[0] > -1280) out = world.time;
+    }
+    assert.ok(out !== null && ct.body.origin[1] > 2600, `from ${from}: at ${ct.body.origin.map(Math.round)}`);
+    assert.ok(out < 4, `from ${from}: outside after ${out.toFixed(1)} s`);
+  }
+});
