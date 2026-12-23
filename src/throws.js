@@ -60,6 +60,8 @@ const SMOKE_CUTS = 100;
 const SMOKE_LATEST = 18;
 const REST = 1.5;
 const REST_FAILED = 3;
+// The count of the grenades shows a throw this long after the key went up at most (s): a real server answers some frames later.
+const LET_SECONDS = 0.3;
 // The view turns to the throw at most this fast (degrees a second), and lets go this close to it (degrees).
 const TURN = 300;
 const ON_VIEW = 1.5;
@@ -243,7 +245,7 @@ function danger({ me, own, s, team, time }) {
 /** True while the gun in the hand has no round to fire or loads: a grenade would end the reload. */
 const loads = ({ me, own }) => own.reloading || (own.weapons[me.weapon]?.clip === 0 && own.weapons[me.weapon].reserve > 0);
 
-/** A throw to make now, or null: {kind, key (its weapon), aim (aimFor), since, pin, count (in the pocket)}. */
+/** A throw to make now, or null: {kind, key (its weapon), aim (aimFor), since, pin, letAt (the key went up), count (in the pocket)}. */
 function choose(c) {
   const { own, s, team, time, random } = c;
   if (time < (s.throwAt ?? 0) || !c.every(LOOK_EVERY)) return null;
@@ -252,7 +254,7 @@ function choose(c) {
   const kind = kinds[Math.floor(random() * kinds.length)];
   const key = WEAPON_OF[kind];
   const aim = aimFor(c, kind, drawOf(key) + PIN);
-  return aim && { kind, key, aim, since: time, pin: null, count: count(own, key) };
+  return aim && { kind, key, aim, since: time, pin: null, letAt: null, count: count(own, key) };
 }
 
 /** True when the next step of this bot goes into the burst of an HE of its team: it waits for the burst, as on the call. */
@@ -265,6 +267,29 @@ export function waitsForBurst(c) {
     const d = distance(o, t.point);
     return d > NEAR_MATE.he - 40 && distance(next, t.point) < NEAR_MATE.he && distance(next, t.point) < d;
   });
+}
+
+/** Tells the team of a grenade that the bot `id` let go at `time`, or that fell from its hand: it goes off at `point`. */
+function tell(team, id, { kind, aim }, point, time) {
+  team.throws.push({ kind, point, at: time, why: aim.why });
+  if (kind === 'flash') team.flashes.push({ point, until: time + FUSE + 0.2, by: id });
+}
+
+const justLet = (t, time) => t.letAt !== null && time - t.letAt <= LET_SECONDS;
+
+/** The key went up a moment ago: true once the count shows the throw, and the team hears of it. In a fight too. */
+function flew({ own, s, team, time, bot }) {
+  const t = s.throw;
+  if (!justLet(t, time) || count(own, t.key) >= t.count) return false;
+  tell(team, bot.id, t, t.aim.point, time);
+  return true;
+}
+
+/** A bot that dies with the key down and the pin out drops the grenade live; one that just let go threw it. The team hears of both. */
+export function dropThrow(bot, team, origin, time) {
+  const t = bot.s.throw;
+  if (t && t.pin !== null) tell(team, bot.id, t, justLet(t, time) ? t.aim.point : [...origin], time);
+  bot.s.throw = null;
 }
 
 /** The end of a throw: the gun comes back (brain.js), and the bot looks for no other one for `rest` seconds. */
@@ -296,19 +321,16 @@ function turnView(me, cmd, yaw, pitch, dt) {
  * the grenade holds the bot's hand. `free`: no fight, no bomb and no other task has the hands.
  */
 export function runThrow(c, cmd, free) {
-  const { me, own, s, team, time, dt, brain, bot } = c;
-  if (s.throw && !free) return end(c, REST_FAILED);
+  const { me, own, s, time, dt, brain } = c;
+  if (s.throw && flew(c)) return end(c, REST);
+  // A fight takes the hand at once. A key that went up a moment ago can still be a throw.
+  if (s.throw && !free) return justLet(s.throw, time) ? false : end(c, REST_FAILED);
   if (!free || s.liveAt === undefined) return false;
   s.throw ??= choose(c);
   const t = s.throw;
   if (!t) return false;
-  if (count(own, t.key) < t.count) {
-    team.throws.push({ kind: t.kind, point: t.aim.point, at: time, why: t.aim.why });
-    if (t.kind === 'flash') team.flashes.push({ point: t.aim.point, until: time + FUSE + 0.2, by: bot.id });
-    return end(c, REST);
-  }
-  // An enemy came near before the pin was out.
-  if (t.pin === null && danger(c)) return end(c, REST_FAILED);
+  // The grenade is gone and the bot did not let it go, or an enemy came near before the pin was out.
+  if (count(own, t.key) < t.count || (t.pin === null && danger(c))) return end(c, REST_FAILED);
   cmd.attack = cmd.attack2 = cmd.reload = false;
   if (me.weapon !== t.key) {
     cmd.weapon = t.key;
@@ -350,5 +372,6 @@ export function runThrow(c, cmd, free) {
     }
   }
   cmd.attack = held < PRESS || !ready;
+  if (!cmd.attack) t.letAt = time;
   return true;
 }

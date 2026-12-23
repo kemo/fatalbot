@@ -16,7 +16,7 @@ import { duckTap, flinch, idleJump, jumpOut, openAngle, sideStep } from './moves
 import { decide, forgetGoal, tradersOf } from './tactics.js';
 import { buyList } from './buy.js';
 import { flashToAvoid, lineupThrow } from './grenades.js';
-import { runThrow, waitsForBurst } from './throws.js';
+import { dropThrow, runThrow, waitsForBurst } from './throws.js';
 import { giveRoom, initiative, linksOf } from './roles.js';
 import { planRound, updatePlan } from './plan.js';
 import { steerRoute } from './route.js';
@@ -203,6 +203,10 @@ export function createBrain({ map, ports, seed = 1, retake = false }) {
         }
       }
         for (const side of ['T', 'CT']) if (brain.census[side === 'T' ? 'CT' : 'T'].alive > 0) brain.teams[side].enemiesLived = true;
+      for (const bot of brain.bots.values()) {
+        const me = bot.s.throw ? brain.census.byId.get(bot.id) : null;
+        if (me && !me.alive) dropThrow(bot, brain.teams[me.team], me.origin, frame.time);
+      }
       listen(brain, frame);
       // The teammates that go for the trade of a new death are chosen once (tactics.js tradersOf).
       for (const side of ['T', 'CT']) for (const death of brain.teams[side].fallen) death.traders ??= tradersOf(brain, side, death);

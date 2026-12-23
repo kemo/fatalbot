@@ -186,6 +186,41 @@ test('danger during the draw brings the gun back before the pin comes out', { sk
   }
 });
 
+test('the team hears of a throw when a fight starts at once after it', { skip }, () => {
+  const fight = (world, bot, enemy, host) => {
+    const { s } = host.brain.bots.get(1);
+    s.target = { id: 9, origin: [...enemy.body.origin], velocity: [0, 0, 0], eye: EYE, ducked: false };
+    s.lastSeen = [...enemy.body.origin];
+    s.seenAt = world.time;
+  };
+  for (const { seed, throws } of during(12, { seconds: 9 }, fight, (bot, world) => world.events.some((e) => e.type === 'throw'))) assert.equal(throws.length, 1, `seed ${seed}`);
+});
+
+test('a grenade that is gone without a throw is no throw of the team', { skip }, () => {
+  for (const nade of ['hegrenade', 'flashbang']) {
+    const gone = (world, bot) => {
+      bot.guns.delete(nade);
+      bot.weapon = 'm4a1';
+    };
+    for (const { seed, throws, flashes } of during(12, { seconds: 7, nades: [nade] }, gone)) assert.deepEqual([throws, flashes], [[], []], `${nade}, seed ${seed}`);
+  }
+});
+
+test('the team hears of the grenade that falls from a bot that dies with the pin out, and only of that one', { skip }, () => {
+  const die = (world, bot) => {
+    bot.alive = false;
+    bot.health = 0;
+    bot.diedAt = world.time;
+  };
+  // Another bot of the team lives on, far away: the brain hears of the round through it.
+  const at = () => [{ id: 2, team: 'CT', origin: level.rules.spawns.find((s) => s.side === 'CT').origin, bot: true }];
+  for (const { seed, throws, bot } of during(12, { seconds: 7, at }, die, pinOut)) {
+    assert.equal(throws.length, 1, `seed ${seed}`);
+    assert.ok(dist(throws[0].point, bot.body.origin) < 60, `seed ${seed}: beside the body`);
+  }
+  for (const { seed, throws } of during(12, { seconds: 7, at }, die)) assert.equal(throws.length, 0, `seed ${seed}: the pin was in`);
+});
+
 test('a bot fills its empty rifle before it draws a grenade', { skip }, () => {
   let thrown = 0;
   for (let seed = 1; seed <= 20; seed++) {
