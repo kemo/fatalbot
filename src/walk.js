@@ -3,7 +3,7 @@
 // which holds the fixes of many stuck bots; the traces go through the ports.
 
 import { PI, RAD, abs, atan2, cos, hypot, max, min, sign, sin } from './geometry.js';
-import { DUCK, JUMP, LADDER, WALK, findPath, floorsAt, navParts, nearestNode, nodePoint, pathLength, searchFree, waysTo } from './nav.js';
+import { DUCK, duckHeights, JUMP, LADDER, WALK, findPath, floorsAt, navParts, nearestNode, nodePoint, pathLength, searchFree, waysTo } from './nav.js';
 import { lookAt } from './aim.js';
 import { restLook, runView } from './watch.js';
 import { WEAPONS, bestGun, drawOf, maxSpeedOf } from './weapons.js';
@@ -117,8 +117,6 @@ const DANGER_STEP = 40;
 
 // The duck starts this far before a ducked link of the way: the box is down 0.4 s later, at the speed of a ducked walk.
 const DUCK_LEAD = 40;
-// The heights at which the ducked box can pass over a sill in the gap: a low top edge stops a full jump.
-const GAP_LIFTS = [24, 30, 36];
 
 // The ways of the CTs to a planted bomb part: over the last SPLIT_LAST units of the way (but for the SPLIT_FREE at its
 // end), each floor within SPLIT_WIDE units of the way of the first group costs SPLIT_STEP more for the second one. A way that
@@ -266,8 +264,9 @@ export function walkTo(c, cmd, point, facing, share = false) {
   if (gap >= 0 && (gap === s.pathIndex || hypot(path[gap - 1].point[0] - o[0], path[gap - 1].point[1] - o[1]) < DUCK_LEAD)) {
     cmd.duck = true;
     cmd.walk = false;
-    // A sill that a step does not climb holds the ducked box up: a jump takes it over.
-    if (me.onGround && me.ducked && own.stamina <= 0 && slowFor(c, cmd) > HELD_UP && ledgeAhead(c, dx / distance, dy / distance, GAP_LIFTS)) cmd.jump = true;
+    // A sill that a step does not climb holds the ducked box up: a jump takes it over, at a height at which the gap is free.
+    const lifts = duckHeights(path[max(0, gap - 1)].point, path[gap].point).map((z) => z - o[2]).filter((z) => z > STEP);
+    if (me.onGround && me.ducked && own.stamina <= 0 && slowFor(c, cmd) > HELD_UP && ledgeAhead(c, dx / distance, dy / distance, lifts)) cmd.jump = true;
     // The landing on the sill slows the box for a second: it is not stuck.
     if (own.stamina > 0) s.stuckSince = null;
     else stuckCheck(c, cmd, false, dx / distance, dy / distance);
