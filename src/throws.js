@@ -280,9 +280,15 @@ function tell(team, id, { kind, aim }, point, time) {
 const justLet = (t, time) => t.letAt !== null && time - t.letAt <= LET_SECONDS;
 
 /** The key went up a moment ago: true once the count shows the throw, and the team hears of it. In a fight too. */
-function flew({ own, s, team, time, bot }) {
+function flew({ me, own, s, team, time, dt, bot, brain }) {
   const t = s.throw;
   if (!justLet(t, time) || count(own, t.key) >= t.count) return false;
+  // A server that answered late threw from a place further on: the bot looks again where it goes.
+  if (time - t.letAt > dt * 1.5) {
+    const eye = eyeOf(me);
+    const now = throwOf([eye[0] - me.velocity[0] * dt, eye[1] - me.velocity[1] * dt, eye[2]], me.yaw, me.pitch, me.velocity);
+    t.aim.point = [...flight(brain.ports, t.kind, now.from, now.velocity).point];
+  }
   tell(team, bot.id, t, t.aim.point, time);
   return true;
 }
@@ -383,7 +389,9 @@ export function runThrow(c, cmd, free) {
     let struck = false;
     const strikes = (at) => { struck ||= mates.some((p) => p.alive && p.id !== me.id && flat(p.origin, at) < STRIKES[0] && abs(p.origin[2] - at[2]) < STRIKES[1]); };
     const { point } = flight(brain.ports, t.kind, now.from, now.velocity, undefined, strikes);
-    ready = !struck && distance(point, t.aim.point) <= DRIFT && (t.kind !== 'he' || distance(point, me.origin) >= NEAR_MATE.he);
+    // The bot stops before its own burst (waitsForBurst): the place where it can stand counts too.
+    const stop = [me.origin[0] + me.velocity[0] * WAIT_AHEAD, me.origin[1] + me.velocity[1] * WAIT_AHEAD, me.origin[2]];
+    ready = !struck && distance(point, t.aim.point) <= DRIFT && (t.kind !== 'he' || Math.min(distance(point, me.origin), distance(point, stop)) >= NEAR_MATE.he);
     if (ready) {
       t.aim.point = [...point];
       if (!fits(c, t.kind, point)) return end(c, REST_FAILED);

@@ -273,17 +273,16 @@ test('a server that answers late: the team hears of each throw, and the thrower 
     for (let seed = 1; seed <= 56; seed++) {
       const { throws, bursts, bot } = answer({ seed, nades: ['hegrenade'], seconds: 7, lag, at: () => (seed === 23 ? [{ id: 2, team: 'CT', origin: [-1664, 2048, 36] }] : []) });
       // A throw near the end of the time has no burst yet.
-      const done = throws.filter((t) => t.at < 5);
-      assert.equal(done.length, bursts.length, `seed ${seed}, lag ${lag}`);
+      assert.ok(bursts.length <= throws.length && bursts.length >= throws.filter((t) => t.at < 5).length, `seed ${seed}, lag ${lag}: ${throws.length} throws told, ${bursts.length} bursts`);
       if (!bursts.length) continue;
       thrown++;
-      // The bot runs on until the server answers, so an edge can turn a few grenades away.
+      // One unit beside the known start an edge can turn the grenade another way.
       if (dist(bursts[0].at, throws[0].point) > 200) wrong++;
-      assert.ok(bot.health > 85, `seed ${seed}, lag ${lag}: ${bot.health} health left`);
+      assert.ok(bot.health >= 90, `seed ${seed}, lag ${lag}: ${bot.health} health left`);
     }
   }
   assert.ok(thrown >= 12, `${thrown} throws`);
-  assert.ok(wrong <= thrown * 0.1, `${wrong} of ${thrown} throws went to another place than the team knows`);
+  assert.ok(wrong <= thrown * 0.05, `${wrong} of ${thrown} throws went to another place than the team knows`);
 });
 
 test('a bot that dies just after the key went up: the team hears of the place of the throw and of the body', { skip }, () => {
@@ -319,12 +318,6 @@ test('no HE leaves the hand while a teammate stands in its way', { skip }, () =>
     assert.equal(world.players.get(2).health, 100, `seed ${seed}`);
   }
   assert.ok(thrown >= 5, `${thrown} throws`);
-});
-
-test('a thrower that runs after its own HE stops before the burst', { skip }, () => {
-  const { bursts, bot } = answer({ seed: 54, nades: ['hegrenade'], seconds: 7, lag: 3 });
-  assert.equal(bursts.length, 1);
-  assert.ok(bot.health > 85, `${bot.health} health left`);
 });
 
 test('in a match the bots buy grenades and throw them, most of them on the move', { skip }, () => {

@@ -398,7 +398,8 @@ New. The reference bots have no team plan.
   150 to 450 units from the bomb with a line to it, with cover from a fresh call or a way in, 180 units from the other guards.
   Each guard watches another one. A guard stays while the defuse beside it can end in time.
 - **With no T alive** (the ruling of the owner of 2026-12-23) nobody guards: all run for the bomb until a defuse starts. While it can
-  end in time the others are free, and from a bomb that can go off they run (`tactics.js retake`). The kit of a person is not
+  end in time the others are free, and from a bomb that can go off they run (`tactics.js retake`). A CT gives its own defuse up
+  only where the fastest straight run comes too late. The kit of a person is not
   known, so with the time for the short defuse only they run too.
 - **New (2026-12-23): two ways to a planted bomb** (`walk.js splitWay`). The CTs form two groups: a CT leaves the short way only
   while more of the CTs before it are on that way than off it. The CT that gets the defuse is before all others, for a kit on the
@@ -596,7 +597,8 @@ from the recorded throws (docs/measures/2026-12-22-grenades.md). A bot buys and 
   and puts it away after 1.2 s. After the key went up nothing takes the throw back.
 - **What the team hears.** Each throw, once the count shows it after the key went up (`flew`, 0.3 s at most for a real server), in
   a fight too; and the live grenade that falls from a bot that dies with the pin out (`dropThrow`). When the bot dies in the time
-  before the server answers, the team hears of both places.
+  before the server answers, the team hears of both places. When the server answers late, the bot flies the throw again from where it
+  is then, for the grenade left further on.
 - **The own team.** No HE goes off within 380 units of a teammate, and no flashbang within 1,100 units in its sight. A teammate
   counts where it stands and where its run takes it. The bot looks at this once more at the release, with the step of the
   engine. A bot waits for the burst of an HE of its team on its way, its own HE too (`waitsForBurst`). Two throws of one kind go
