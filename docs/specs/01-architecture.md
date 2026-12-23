@@ -201,6 +201,8 @@ The brain takes data as plain objects. The tools that mine the demos stay in csb
 2. Built: the motor, ported from `bot.js` of csbih-player behind the ports (the walk with its stuck and ladder
    rules, the hand, the fight), the senses, the team's knowledge, and the bomb (plant, defuse, guard, posts, escape).
 3. Built: the demo arena (section 4.1, test 1), and the watch of its rounds in the player (`tools/watch.js`).
+   Built: the watch of whole matches between two fatalbot teams (`tools/spectate.js`), played by the same `runMatch`
+   as the gates, with a change of sides and the money of the game.
 4. Built: the feet (moves.js): the stop before the shots, the hops. To come: the peek, the jiggle at an angle.
 5. Built: the first team layer for the CTs: posts, anchors, a rotation (spec 03, section 6). Built as an option:
    the plans mined from the demos, as formations and their timing (spec 03, section 6.1). To come: the execute

@@ -810,9 +810,11 @@ export function referenceKind(core, { views = null, lineups = [] } = {}) {
  * kind is {name, round(world, player, match), attach?(world, {seed})}. `facts: true` also returns the places of
  * the players in each round, as strategies.js roundFacts gives them for a recorded match (`facts`). `aimStats`
  * (load.js loadAimStats) also returns the engagements of the kills by kind (`aim`); the measure reads the players
- * from outside, so the match is the same with it and without it.
+ * from outside, so the match is the same with it and without it. `record` (record.js Recorder) takes the match as a
+ * timeline, also from outside. `first` gives the id of the first player of each side: a team that changes sides
+ * between two matches keeps its ids. `until(score)` ends the match after a round, before `rounds` are played.
  */
-export function runMatch({ core, level, sides, seed = 1, rounds = 12, options = {}, facts = false, aimStats = null }) {
+export function runMatch({ core, level, sides, seed = 1, rounds = 12, options = {}, facts = false, aimStats = null, record = null, first = { T: 1, CT: 6 }, until = null }) {
   const { World } = core.world;
   const { Match } = core.match;
   // The doors of the level where its file has them: a match does not depend on the matches before it.
@@ -820,12 +822,11 @@ export function runMatch({ core, level, sides, seed = 1, rounds = 12, options = 
   const world = new World(level.hulls, { seed, nav: level.nav, rules: level.rules });
   world.bodyOf = body;
   const kindOf = new Map();
-  let id = 0;
   for (const side of ['T', 'CT']) {
     const spawns = level.rules.spawns.filter((s) => s.side === side);
     if (spawns.length < 5) throw new Error(`${level.map} has ${spawns.length} spawns for ${side}.`);
     for (let i = 0; i < 5; i++) {
-      id++;
+      const id = first[side] + i;
       world.addPlayer({ id, name: `${side}${i + 1}`, team: side, origin: spawns[i].origin, yaw: spawns[i].yaw ?? 0 });
       kindOf.set(id, sides[side]);
     }
@@ -856,6 +857,7 @@ export function runMatch({ core, level, sides, seed = 1, rounds = 12, options = 
     const events = world.events.slice(from);
     g.events(events);
     sampler?.events(events);
+    record?.tick(world, events, match.options.roundTime);
     for (const e of events) {
       if (e.type === 'round' && e.phase === 'start') round = { number: e.number, planted: false, kills: { T: 0, CT: 0 } };
       else if (e.type === 'round' && e.phase === 'end') played.push({ number: e.number, winner: e.winner, reason: e.reason, seconds: world.time - match.liveAt, planted: round.planted, kills: round.kills });
@@ -867,11 +869,13 @@ export function runMatch({ core, level, sides, seed = 1, rounds = 12, options = 
       }
     }
     world.events.length = 0;
+    if (until && match.result && until(match.score)) match.options.last = match.number;
     g.sample(match.result === null && world.time >= world.freezeUntil);
     sampler?.sample(match.result === null && world.time >= world.freezeUntil);
     if (match.result === null && world.time - match.liveAt > (match.options.roundTime ?? 105) + ROUND_LIMIT) throw new Error(`Round ${match.number} on ${level.map} (seed ${seed}) does not end.`);
   }
   g.finish();
+  record?.close(world, 1);
   return { map: level.map, seed, sides: { T: sides.T.name, CT: sides.CT.name }, score: { ...match.score }, rounds: played, measure: g.measure, spells: g.spells, stands: g.stands, ticks, stepMs, ...(sampler ? { facts: sampler.rounds } : {}), ...(aimStats ? { aim: g.engagements() } : {}) };
 }
 

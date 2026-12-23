@@ -14,6 +14,7 @@
   },
   "scripts": {
     "test": "node --test test/*.test.js",
-    "arena": "node tools/arena.js"
+    "arena": "node tools/arena.js",
+    "spectate": "node tools/spectate.js"
   }
 }
