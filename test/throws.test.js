@@ -150,3 +150,42 @@ test('in a match the bots buy grenades and throw them, most of them on the move'
   const m = runMatch({ core, level, sides: { T: fatalKind(core, level), CT: referenceKind(core) }, seed: 3, rounds: 6 });
   assert.ok(m.measure.fatal.throws >= 6, `${m.measure.fatal.throws} throws in 6 rounds`);
 });
+
+test('in a rush a T throws its smoke between a post and a way in of the site, and in no other round', { skip }, () => {
+  /** The smokes of four Ts, each with one, in the first 20 s: [{point (where it lies), t}]. */
+  const smokesOf = (seed, rush) => {
+    const world = new core.world.World(level.hulls, { seed, nav: level.nav, rules: level.rules });
+    const host = csbihHost(core, world, level, { seed });
+    const [ts, cts] = ['T', 'CT'].map((side) => level.rules.spawns.filter((s) => s.side === side));
+    for (let id = 1; id <= 4; id++) world.addPlayer({ id, team: 'T', origin: ts[id].origin, yaw: 0, weapon: 'glock18', weapons: ['knife', 'glock18', 'smokegrenade'], controller: host.controller(id) });
+    world.addPlayer({ id: 9, team: 'CT', origin: cts[0].origin, controller: null });
+    world.freezeUntil = 0;
+    const smokes = new Map();
+    for (let i = 0; i < 2000; i++) {
+      world.step();
+      // The call of the team is not the matter here.
+      if (i === 0) host.brain.teams.T.plan = { site: 1, goAt: 0, te: null, spots: null, rush };
+      for (const g of world.grenades) if (g.kind === 'smoke' && g.burst !== null) smokes.set(g, { point: [...g.pos], t: world.time });
+    }
+    return { smokes: [...smokes.values()], info: siteInfo(host.brain, 1) };
+  };
+  let thrown = 0;
+  let cuts = 0;
+  for (let seed = 1; seed <= 5; seed++) {
+    const { smokes, info } = smokesOf(seed, true);
+    for (const { point } of smokes) {
+      thrown++;
+      // The nearest line from a post to a way in that it watches.
+      const off = Math.min(...info.posts.flatMap((post) => info.entries.filter((_, i) => post.sees[i]).map((b) => {
+        const a = post.point;
+        const [x, y] = [b[0] - a[0], b[1] - a[1]];
+        const part = Math.max(0, Math.min(1, ((point[0] - a[0]) * x + (point[1] - a[1]) * y) / (x * x + y * y)));
+        return Math.hypot(a[0] + x * part - point[0], a[1] + y * part - point[1]);
+      })));
+      if (off < 140) cuts++;
+    }
+  }
+  assert.ok(thrown >= 4, `${thrown} smokes in 5 rushes`);
+  assert.ok(cuts >= 0.8 * thrown, `${cuts} of ${thrown} smokes cut a line`);
+  assert.equal(smokesOf(1, false).smokes.length, 0);
+});

@@ -26,6 +26,8 @@ const FORCE = 0.4;
 // save, and 0.5 in one of the first round of a half (docs/measures/2026-12-23-situations.md).
 const RUSH_FLASH = 0.3;
 const RUSH_FLASH_FIRST = 0.1;
+// The chance that a bot buys a smoke for a rush: 0.3 to 0.8 of them in a rush of a recorded team with a low buy.
+const RUSH_SMOKE = 0.25;
 
 /** The money for a gun with its ammo and a vest. */
 const kit = (key) => WEAPONS[key].price + AMMO_FILL + EQUIPMENT.vest;
@@ -88,6 +90,7 @@ export function buyList(c) {
   const list = [];
   // A grenade is bought for a throw: the kinds that a bot throws on its run, and those of the lineups of its side.
   const throws = new Set([...THROWN, ...grenadesOf(brain, side)]);
+  const smokes = Boolean(c.team.plan?.rush) && random() < RUSH_SMOKE;
   const price = (key) => {
     if (key === 'vest') return armor >= 100 ? null : EQUIPMENT.vest;
     if (key === 'vesthelm') return armor >= 100 ? (helmet ? null : 350) : helmet ? EQUIPMENT.vest : EQUIPMENT.vesthelm;
@@ -127,12 +130,14 @@ export function buyList(c) {
       else buy('vest');
       buy('defuser');
       for (const nade of ['flashbang', 'hegrenade', 'smokegrenade', 'flashbang']) if (throws.has(nade)) buy(nade);
+      if (smokes) buy('smokegrenade');
     }
     list.push('secammo');
     return list;
   }
   // No gun. In a rush some of the team bring a flashbang before all else.
   if (c.team.plan?.rush && throws.has('flashbang') && random() < (c.brain.half.round === 1 ? RUSH_FLASH_FIRST : RUSH_FLASH)) buy('flashbang');
+  if (smokes) buy('smokegrenade');
   // With the money for both in a round that is no save: a vest and a better pistol.
   if (spends && money >= EQUIPMENT.vest + WEAPONS.deagle.price) {
     buy('vest');

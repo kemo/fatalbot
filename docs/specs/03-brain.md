@@ -578,7 +578,11 @@ from the recorded throws (docs/measures/2026-12-22-grenades.md). A bot buys and 
   counts where it stands and where its run takes it. The bot looks at this once more at the release, with the step of the
   engine. A teammate waits for the burst of an HE on its way (`waitsForBurst`). Two throws of one kind go 350 units or 6 s
   apart.
-- **The smoke grenade** is open: no rule of the team uses the cloud yet.
+- **The smoke of a rush** (2026-12-23; `throws.js smokeAim`). In the first 18 s of a rush a T throws its smoke at the line between a
+  post of the site and a way in that the post watches, 260 units from the post. Of the fan it takes the throw whose cloud
+  cuts the most of these lines. The recorded smokes of a rush lie 260 units from a post and 291 from a way in, 5 s before the
+  Ts are at the site. A quarter of the bots buy a smoke for a rush (`buy.js RUSH_SMOKE`). In all other rounds the smoke
+  grenade is open.
 
 ### 7.2 The flight and the lineups (`grenades.js`), an option
 
@@ -598,6 +602,6 @@ from the recorded throws (docs/measures/2026-12-22-grenades.md). A bot buys and 
 ## 8. What the brain does not do yet
 
 - It does not shoot a vent or a window open on its way.
-- It drops no gun for a teammate (audit of 2026-12-22, E3) and throws no smoke grenade (section 7.1).
+- It drops no gun for a teammate (audit of 2026-12-22, E3) and throws a smoke grenade only in a rush (section 7.1).
 - The Ts choose their site at the start and do not change it for what they learn (T16).
 - Maps with no bomb: the bots hold and look about.
