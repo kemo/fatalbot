@@ -143,6 +143,25 @@ test('with all Ts dead a CT near the bomb starts a defuse that just ends in time
   }
 });
 
+test('with all Ts dead a CT with no kit leaves the bomb to one with a kit when its own defuse can come too late', { skip }, () => {
+  const CASES = [
+    { cts: [[-1824, 2464, 68], [-1216, 2368, 44]], bomb: [-1568, 2752, 0.03], explodeAt: 12.15, retake: false },
+    { cts: [[-1504, 2336, 36], [-864, 2112, -60]], bomb: [-1536, 2560, 0.03], explodeAt: 10.82, retake: true },
+  ];
+  for (const { cts, bomb, explodeAt, retake } of CASES) {
+    const { world, host, brain, players } = session(1, cts, { retake });
+    players[1].kit = true;
+    world.bomb = { state: 'planted', origin: bomb, explodeAt, plantedAt: 0, busy: null };
+    host.heard([{ type: 'planted', at: bomb }]);
+    let defuser = null;
+    const told = play(world, 13, (i) => {
+      if (i === 0) Object.assign(world.players.get(9), { alive: false, health: 0, diedAt: world.time });
+      defuser = brain.now.bomb?.defuser ?? defuser;
+    });
+    assert.deepEqual([told.at(-1), defuser], ['defused', 2], `${explodeAt} s`);
+  }
+});
+
 test('with all Ts dead a defuse that stops and starts again too late sends the others away', { skip }, () => {
   const at = [1152, 2600, 96];
   const { world, brain, players } = session(1, [[1152, 2640, 132], [1216, 2304, 164]], { retake: true });

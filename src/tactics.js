@@ -638,12 +638,16 @@ function retake(c, bomb) {
   const near = mine || distance(o, bomb.point) <= DEFUSE_NEAR;
   // A guard stays while the defuse beside it can end in time: that defuse counts, not its own.
   const guards = ends !== null && !mine && toBomb < GUARD * 2;
-  if (!mine && !alone && !(guards && ends <= bomb.explodeAt) && left < defuseNeeds(near ? 0 : toBomb * PATH_STRETCH, own.kit) && !brain.retake) return { kind: 'goto', task: 'escape', point: fleeSpot(c, bomb) };
-  // One CT gets the defuse. The others near the bomb guard its way, but with no T left all of them run for it.
+  const tight = left < defuseNeeds(near ? 0 : toBomb * PATH_STRETCH, own.kit);
+  if (!mine && !alone && !(guards && ends <= bomb.explodeAt) && tight && !brain.retake) return { kind: 'goto', task: 'escape', point: fleeSpot(c, bomb) };
+  // With no T left all CTs run for the bomb. But one that may come too late does not take it from one that ends sooner.
+  const other = bomb.defuser === null && ![null, me.id].includes(first);
+  if (alone && other && tight) return freeGoal(c);
+  // One CT gets the defuse. The others near the bomb guard its way.
   // One that comes by a way of its own (walk.js splitWay) ends that way first. A guard keeps the wide limit: its post can lie
   // GUARD_FAR from the bomb.
   const nearBy = GUARD * (c.team.ways.get(c.bot.id)?.apart && !s.guard ? 1 : 2);
-  const waits = bomb.defuser === null && !alone && toBomb < nearBy && ![null, me.id].includes(first);
+  const waits = other && !alone && toBomb < nearBy;
   if ((guards && toBomb < nearBy) || waits) {
     const { at, watch } = guardPost(c, bomb.point);
     const there = flat(at, o) < 32;

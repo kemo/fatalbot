@@ -399,7 +399,7 @@ New. The reference bots have no team plan.
   Each guard watches another one. A guard stays while the defuse beside it can end in time.
 - **With no T alive** (the ruling of the owner of 2026-12-23) nobody guards: all run for the bomb until a defuse starts. While it can
   end in time the others are free, and from a bomb that can go off they run (`tactics.js retake`). A CT gives its own defuse up
-  only where the fastest straight run comes too late. The kit of a person is not
+  only where the fastest straight run comes too late. One whose defuse can come too late leaves the bomb to a CT that ends sooner. The kit of a person is not
   known, so with the time for the short defuse only they run too.
 - **New (2026-12-23): two ways to a planted bomb** (`walk.js splitWay`). The CTs form two groups: a CT leaves the short way only
   while more of the CTs before it are on that way than off it. The CT that gets the defuse is before all others, for a kit on the
