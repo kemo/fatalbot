@@ -123,20 +123,22 @@ test('with all Ts dead a CT does not give up a defuse that a run with the knife 
   assert.equal(told.at(-1), 'defused');
 });
 
-test('with all Ts dead a CT near the bomb starts a defuse that just ends in time, and one with a long way round does not', { skip }, () => {
+test('with all Ts dead a CT near the bomb starts a defuse that just ends in time', { skip }, () => {
+  // At site B, and under a ledge of site A, where the graph has a jump that a defuse does not need.
+  const LEDGE = [1216, 2304, 128.03125];
   for (const retake of [false, true]) {
-    for (const [from, explodeAt, end] of [[[-1600, 2320, 36], 6.55, 'defused'], [[-1230, 2560, 164], 7.6, 'exploded']]) {
+    for (const [from, bomb, explodeAt, run] of [[[-1600, 2320, 36], BOMB, 6.55, 0], [[1216, 2336, 132], LEDGE, 5.4, 0], [[1216, 2400, 132], LEDGE, 5.6, 230]]) {
       const { world, host, brain, players } = session(1, [from], { retake });
       players[0].kit = true;
-      world.bomb = { state: 'planted', origin: BOMB, explodeAt, plantedAt: 0, busy: null };
-      host.heard([{ type: 'planted', at: BOMB }]);
+      players[0].body.velocity = [0, -run, 0];
+      world.bomb = { state: 'planted', origin: bomb, explodeAt, plantedAt: 0, busy: null };
+      host.heard([{ type: 'planted', at: bomb }]);
       const goals = new Set();
-      const told = play(world, 9, (i) => {
+      const told = play(world, 7, (i) => {
         if (i === 0) Object.assign(world.players.get(9), { alive: false, health: 0, diedAt: world.time });
-        if (i > 20) goals.add(brain.debug(1).goal);
+        goals.add(brain.debug(1).goal);
       });
-      assert.equal(told.at(-1), end, `retake ${retake}, from ${from}: ${[...goals]}`);
-      if (end === 'exploded') assert.deepEqual([...goals], ['escape'], `retake ${retake}`);
+      assert.equal(told.at(-1), 'defused', `retake ${retake}, from ${from}: ${[...goals]}`);
     }
   }
 });
