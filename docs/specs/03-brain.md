@@ -148,12 +148,12 @@ Ported from `bot.js aimAt`, `hand` and `fight`, where the numbers were fitted to
   the scope goes up: the spread reads only whether the scope is up (csbih-player `weapons.js`, `combat.js`).
   The measures are in docs/measures/2026-12-03-rulings.md.
 - **New (2026-12-23): the drift of the crosshair** (`aim.js hand`, the ruling of the owner: the aim goes for the stomach or the head
-  and is never locked). In a fight a slow wander to the side lies on the wanted point: a spread of 1 degree at 750 units,
-  more on a near enemy (the power 0.6), half of that through a scope. The hand follows it and does not feel it. The eye sees
+  and is never locked). In a fight a slow wander to the side lies on the wanted point: a spread of 0.5 degrees at 750 units,
+  more on a near enemy (the power 0.6), half of that through a scope. The number `drift` of the profile scales it: 0.5, the
+  choice of the owner (1 is nearer to the players and loses 5 rounds of 100 more against recorded teams). The hand follows it and does not feel it. The eye sees
   it: with the crosshair off the body the trigger waits. Within 0.25 s of a shot the drift falls to 0.4 of itself: the
-  recorded players' error at 600 to 1,000 units is 1.1 degrees 0.5 s before a kill and 0.52 at the kill, the bots' 0.83 and 0.60
-  (before the drift 0.67 and 0.46). The time off the body before a kill with a rifle is 51% to 56%, the players' 59% to 67%,
-  before 44% to 46%. The lag behind a running enemy was right before: 0.06 s for both.
+  recorded players' error at 600 to 1,000 units is 1.1 degrees 0.5 s before a kill and 0.52 at the kill, the bots' 0.73 and 0.48
+  (0.67 and 0.46 with no drift, 0.83 and 0.60 with `drift: 1`). The lag behind a running enemy was right before: 0.06 s for both.
 - **Measured against the players of 520 demos** (`tools/players.js`, docs/measures/2026-11-10-players-aim.md):
   the share of the kills with a shot to the head (41 to 44%, the players 42.1%), the crosshair error at the first
   sight and at the first shot, the time to the first shot and the turn before it lie inside the spread of the

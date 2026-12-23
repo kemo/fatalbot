@@ -987,7 +987,6 @@ The measure of the two changes of the core is in `docs/measures/2026-11-13-death
 5. **B3.** The scoreboard's "BOT": does it stay? Answered on 2026-11-16: "BOT" for a bot, the ping for a
    person (section 1b).
 6. **C1.** The data on this machine: a copy from the server, or a new build from the demos?
-7. **The drift of the aim** (2026-12-23). With `drift: 1` the wander of the crosshair goes 43% of the way from the old hand to the
-   players', and fatalbot wins 55.9% against recorded teams (65.0% with none) and 52.7% against the reference bots (64.6%). With 0.5 it
-   goes 16% of the way and wins 61.3% and 68.0%. Which one? 1 stays until the owner decides
+7. **The drift of the aim.** Answered on 2026-12-23: half (`drift: 0.5`). The wander of the crosshair goes 16% of the way from the
+   old hand to the players' (43% with 1), and fatalbot wins 61.3% against recorded teams (55.9% with 1, 65.0% with none)
    (`docs/measures/2026-12-23-situations.md`).

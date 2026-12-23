@@ -6,7 +6,7 @@ import { hand, startHand } from '../src/aim.js';
 import { seeded } from '../src/random.js';
 
 /** The error of the view to the side (degrees) in each tick of a fight of `seconds` with an enemy that stands. */
-function fightWith({ distance = 750, drift = 1, zoom = 0, fires = false, seconds = 60, seed = 1 } = {}) {
+function fightWith({ distance = 750, drift = DEFAULT_PROFILE.drift, zoom = 0, fires = false, seconds = 60, seed = 1 } = {}) {
   const me = { yaw: 20, pitch: 5, velocity: [0, 0, 0], onGround: true };
   const c = { me, own: { zoom }, s: {}, skill: { ...DEFAULT_PROFILE, drift }, time: 0, dt: 0.01, random: seeded(seed) };
   startHand(c);
@@ -29,7 +29,7 @@ const step = (a, n) => spread(a.slice(n).map((x, i) => x - a[i]));
 test('the crosshair drifts about an enemy that stands, on and off its body, and is never locked', () => {
   const errors = fightWith();
   const s = spread(errors);
-  assert.ok(s > 0.8 && s < 1.5, `the spread to the side: ${s.toFixed(2)}`);
+  assert.ok(s > 0.35 && s < 0.75, `the spread to the side: ${s.toFixed(2)}`);
   assert.ok(spread(fightWith({ drift: 0 })) < 0.5 * s, 'the drift makes the most of it');
   // Half of a second in one place would be a lock.
   let longest = 0;
