@@ -63,6 +63,19 @@ test('with the time for one try the CT with the kit has the short way, whoever m
   }
 });
 
+test('the order of the commands does not change the end of a retake', { skip }, () => {
+  const [a, b] = [[-284, 2150, -92], [-204, 2110, -92]];
+  const ends = [[1, 2], [2, 1]].map((ids) => {
+    const { world, host } = session(1, ids[0] === 1 ? [a, b] : [b, a], { ids, retake: true });
+    world.players.get(1).kit = true;
+    world.bomb = { state: 'planted', origin: BOMB, explodeAt: 12, plantedAt: 0, busy: null };
+    host.heard([{ type: 'planted', at: BOMB }]);
+    return [play(world, 13).at(-1), world.time.toFixed(2)];
+  });
+  assert.equal(ends[0][0], 'defused');
+  assert.deepEqual(ends[0], ends[1]);
+});
+
 test('the CT that guards a defuse keeps to it on the way to its post', { skip }, () => {
   const at = [-1664, 2752, 0];
   for (let seed = 1; seed <= 3; seed++) {

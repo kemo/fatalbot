@@ -276,8 +276,9 @@ export function walkTo(c, cmd, point, facing, share = false) {
   // A long straight run with nothing to fear: a jump, or a chain of bunny hops, as the player's habit has it.
   if (facing && calm && !cmd.walk && hop(c, cmd, path, target, run, distance, kind)) return true;
   if (!me.onGround) {
-    // In the air toward a higher place: the legs come up (the duck jump), as players cleared a crate.
-    if (target[2] > o[2] + 10) cmd.duck = true;
+    // In the air toward a higher place: the legs come up (the duck jump), as players cleared a crate. Not while the bot waits for
+    // its way: then the target is the far end of it.
+    if (target[2] > o[2] + 10 && !(nav && s.pathKey !== key)) cmd.duck = true;
     return true;
   }
   const fresh = own.stamina <= 0;
