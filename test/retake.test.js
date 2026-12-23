@@ -50,6 +50,23 @@ function play(world, seconds, each = () => {}) {
   return told;
 }
 
+test('the CT that guards a defuse keeps to it on the way to its post', { skip }, () => {
+  const at = [-1664, 2752, 0];
+  for (let seed = 1; seed <= 3; seed++) {
+    const { world, host, brain } = session(seed, [[-620, 2150, -92], [-540, 2110, -92]]);
+    world.players.get(1).kit = true;
+    world.bomb = { state: 'planted', origin: at, explodeAt: 30, plantedAt: 0, busy: null };
+    host.heard([{ type: 'planted', at }]);
+    const goals = [];
+    play(world, 31, () => {
+      const { goal } = brain.debug(2);
+      if (goals.at(-1) !== goal) goals.push(goal);
+    });
+    assert.ok(goals.includes('guard'), `seed ${seed}: ${goals}`);
+    assert.ok(goals.length <= 4, `seed ${seed}: ${goals.length} tasks`);
+  }
+});
+
 test('a flashbang of a teammate does not turn a defuser away from the bomb', { skip }, () => {
   const at = [1152, 2600, 96];
   let thrown = 0;

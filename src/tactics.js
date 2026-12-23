@@ -626,8 +626,9 @@ function retake(c, bomb) {
   const guards = ends !== null && !mine && toBomb < GUARD * 2;
   if (!mine && !(guards && ends <= bomb.explodeAt) && left < defuseNeeds(near ? 0 : toBomb * PATH_STRETCH, own.kit) && !brain.retake) return { kind: 'goto', task: 'escape', point: fleeSpot(c, bomb) };
   // One CT gets the defuse. The others near the bomb guard its way, but with no T left all of them run for it.
-  // One that comes by a way of its own (walk.js splitWay) ends that way first.
-  const nearBy = GUARD * (c.team.ways.get(c.bot.id)?.apart ? 1 : 2);
+  // One that comes by a way of its own (walk.js splitWay) ends that way first. A guard keeps the wide limit: its post can lie
+  // GUARD_FAR from the bomb.
+  const nearBy = GUARD * (c.team.ways.get(c.bot.id)?.apart && !s.guard ? 1 : 2);
   const waits = bomb.defuser === null && !alone && toBomb < nearBy && ![null, me.id].includes(defuserOf(c, bomb.point, left));
   if ((guards && toBomb < nearBy) || waits) {
     const { at, watch } = guardPost(c, bomb.point);
