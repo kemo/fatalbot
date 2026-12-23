@@ -309,6 +309,18 @@ test('a bot that dies just after the key went up: the team hears of the place of
   assert.ok(died >= 4, `${died} died`);
 });
 
+test('no HE leaves the hand while a teammate stands in its way', { skip }, () => {
+  const at = () => [{ id: 2, team: 'CT', origin: [-1664, 2048, 36] }];
+  let thrown = 0;
+  for (let seed = 1; seed <= 60; seed++) {
+    const { bursts, world } = answer({ seed, nades: ['hegrenade'], seconds: 7, at });
+    if (!bursts.length) continue;
+    thrown++;
+    assert.equal(world.players.get(2).health, 100, `seed ${seed}`);
+  }
+  assert.ok(thrown >= 5, `${thrown} throws`);
+});
+
 test('a thrower that runs after its own HE stops before the burst', { skip }, () => {
   const { bursts, bot } = answer({ seed: 54, nades: ['hegrenade'], seconds: 7, lag: 3 });
   assert.equal(bursts.length, 1);

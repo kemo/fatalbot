@@ -42,6 +42,8 @@ const FLASH_REACH = 800;
 const FLASH_MATE = 1100;
 // The throw from the bot's place at the release may go off this far from the burst that it chose (units).
 const DRIFT = 160;
+// A grenade that passes this near the middle of a teammate's box strikes it and falls short (units, level and up).
+const STRIKES = [24, 40];
 // Two throws of one kind of a team go to places this far apart, or this long apart (s).
 const APART = 350;
 const AGAIN = 6;
@@ -327,7 +329,7 @@ function turnView(me, cmd, yaw, pitch, dt) {
  * the grenade holds the bot's hand. `free`: no fight, no bomb and no other task has the hands.
  */
 export function runThrow(c, cmd, free) {
-  const { me, own, s, time, dt, brain } = c;
+  const { me, own, s, time, dt, brain, mates } = c;
   if (s.throw && flew(c)) return end(c, REST);
   // A fight takes the hand at once. A key that went up a moment ago can still be a throw.
   if (s.throw && !free) return justLet(s.throw, time) ? false : end(c, REST_FAILED);
@@ -378,8 +380,10 @@ export function runThrow(c, cmd, free) {
   if (ready) {
     // The search flies with coarse steps, and an edge can turn the real flight away. The last look takes the step of the engine.
     const now = throwOf(eyeOf(me), me.yaw, me.pitch, me.velocity);
-    const { point } = flight(brain.ports, t.kind, now.from, now.velocity);
-    ready = distance(point, t.aim.point) <= DRIFT && (t.kind !== 'he' || distance(point, me.origin) >= NEAR_MATE.he);
+    let struck = false;
+    const strikes = (at) => { struck ||= mates.some((p) => p.alive && p.id !== me.id && flat(p.origin, at) < STRIKES[0] && abs(p.origin[2] - at[2]) < STRIKES[1]); };
+    const { point } = flight(brain.ports, t.kind, now.from, now.velocity, undefined, strikes);
+    ready = !struck && distance(point, t.aim.point) <= DRIFT && (t.kind !== 'he' || distance(point, me.origin) >= NEAR_MATE.he);
     if (ready) {
       t.aim.point = [...point];
       if (!fits(c, t.kind, point)) return end(c, REST_FAILED);
