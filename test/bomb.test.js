@@ -102,3 +102,74 @@ test('the gates of a bomb are every way to it, also the long one, and they lie a
   for (const a of gates) for (const b of gates) assert.ok(a === b || flat(a, b) >= 250);
   assert.deepEqual(gatesOf(brain, [600, 0, 0]).map((g) => g.point), gates);
 });
+
+test('after a plant the Ts share the angles: one watches the bomb, no two take one gate, and their places cover most gates', () => {
+  const at = [-200, 0, 0];
+  const ids = [1, 2, 3, 4];
+  const ports = flatPorts({ half: HALF });
+  const brain = createBrain({ map: flatMap({ size: 80, sites: [{ mins: [-300, -100, 0], maxs: [-100, 100, 72] }], spawns: [-1100, 1100], wall: HALF }), ports, seed: 5 });
+  for (const id of ids) brain.join(id);
+  const places = new Map(ids.map((id) => [id, [-300 + id * 40, id * 40, 36]]));
+  runAll(brain, ids, 1000, () => [...ids.map((id) => player(id, 'T', places.get(id), { own: true })), player(9, 'CT', [1200, 0, 36])],
+    (tick) => ({ bomb: { state: 'planted', origin: at, explodeAt: 45, defuser: null }, events: tick === 1 ? [{ type: 'planted', at }] : [] }),
+    () => {
+      for (const id of ids) {
+        const { point } = brain.debug(id);
+        const o = places.get(id);
+        const d = point ? flat(point, o) : 0;
+        if (d > 3) for (const k of [0, 1]) o[k] += ((point[k] - o[k]) / d) * 2.4;
+      }
+    });
+  const { taken } = brain.teams.T;
+  assert.equal([...taken.get('watch').values()].filter((p) => flat(p, at) < 1).length, 1, 'one T watches the bomb');
+  const claims = [...taken.get('angles').values()].flat();
+  assert.equal(new Set(claims).size, claims.length, 'no gate has two Ts');
+  const gates = gatesOf(brain, at).map((g) => g.point);
+  const eye = (p) => [p[0], p[1], 53];
+  const seen = gates.filter((g) => ids.some((id) => ports.traceLine(eye(places.get(id)), eye(g)) >= 1));
+  assert.ok(seen.length >= gates.length * 0.9, `${seen.length} of ${gates.length} gates in line`);
+});
+
+test('a T whose angles need more than one view turns from one to the next, and its main one has most of the time', () => {
+  const at = [-200, 0, 0];
+  const brain = createBrain({ map: flatMap({ size: 80, sites: [{ mins: [-300, -100, 0], maxs: [-100, 100, 72] }], spawns: [-1100, 1100], wall: HALF }), ports: flatPorts({ half: HALF }), seed: 5 });
+  brain.join(1);
+  const looks = new Map();
+  let longest = 0;
+  let same = null;
+  runAll(brain, [1], 2400, () => [player(1, 'T', brain.bots.get(1).s?.post?.spot ?? [-200, 200, 36], { own: true }), player(9, 'CT', [1200, 0, 36])],
+    (tick) => ({ bomb: { state: 'planted', origin: at, explodeAt: 60, defuser: null }, events: tick === 1 ? [{ type: 'planted', at }] : [] }),
+    () => {
+      const v = brain.bots.get(1).s.postView;
+      if (!v) return;
+      looks.set(v.at.join(), (looks.get(v.at.join()) ?? 0) + 1);
+      same = same?.at === v.at.join() ? { at: same.at, n: same.n + 1 } : { at: v.at.join(), n: 1 };
+      longest = Math.max(longest, same.n);
+    });
+  const main = looks.get(at.join()) ?? 0;
+  const all = [...looks.values()].reduce((n, x) => n + x, 0);
+  assert.ok(looks.size >= 3, `${looks.size} views`);
+  assert.ok(main > all * 0.5 && main < all * 0.9, `the bomb has ${main} of ${all} looks`);
+  // Two spells on the main view follow each other when the bot takes a new post.
+  assert.ok(longest <= 620, `one view for ${longest / 100} s`);
+});
+
+test('the views of a post and the side step of moves.js openAngle have their own states', () => {
+  const at = [-200, 0, 0];
+  for (let seed = 1; seed <= 4; seed++) {
+    const brain = createBrain({ map: flatMap({ size: 80, sites: [{ mins: [-300, -100, 0], maxs: [-100, 100, 72] }], spawns: [-1100, 1100], wall: HALF }), ports: flatPorts({ half: HALF }), seed });
+    brain.join(1);
+    let place = [-200, 200, 36];
+    let turns = 0;
+    // A CT runs behind the wall, then it dies: the T is free and runs about.
+    runAll(brain, [1], 1500, (tick) => {
+      place = brain.bots.get(1).s?.post?.spot ?? place;
+      return [player(1, 'T', place, { own: true }), player(9, 'CT', [500, 100 - (tick % 40) * 2.5, 36], { velocity: [0, -250, 0], alive: tick < 900 })];
+    }, (tick) => ({ bomb: { state: 'planted', origin: at, explodeAt: 60, defuser: null }, events: tick === 1 ? [{ type: 'planted', at }] : [] }), () => {
+      const { angle, postView } = brain.bots.get(1).s;
+      if (postView && flat(postView.at, at) > 1) turns++;
+      if (angle) assert.ok(Array.isArray(angle.to), `seed ${seed}: the state of the side step`);
+    });
+    assert.ok(turns > 0, `seed ${seed}: the T turned from the bomb`);
+  }
+});

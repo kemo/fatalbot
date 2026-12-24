@@ -67,6 +67,9 @@ const GATE_WAY = 800;
 const GATE_APART = 250;
 const GATE_RISE = 96;
 const GATE_DETOUR = 2.5;
+// A gate nearer than this to a player is no angle that it watches. A bit mask holds at most GATES_MOST gates.
+const GATE_NEAR = 240;
+const GATES_MOST = 30;
 // So many places of a bomb are kept for a level and a side.
 const GATES_KEPT = 32;
 
@@ -214,13 +217,29 @@ export function gatesOf(brain, point, side = 'CT') {
   rim.sort((a, b) => from[a] - from[b] || a - b);
   const gates = [];
   for (const i of rim) {
-    if (from[i] > from[rim[0]] * GATE_DETOUR + GATE_WAY) break;
+    if (gates.length === GATES_MOST || from[i] > from[rim[0]] * GATE_DETOUR + GATE_WAY) break;
     const p = nodePoint(nav, i);
     if (!gates.some((g) => flat(g.point, p) < GATE_APART && abs(g.point[2] - p[2]) < GATE_RISE)) gates.push({ point: p, way: from[i] });
   }
   if (known.size >= GATES_KEPT) known.clear();
   known.set(bomb, gates);
   return gates;
+}
+
+/** The gates that a player at the floor `node` has a clear line to, as a bit mask (bit k for gate k). Found once for each floor. */
+export function gatesSeen(brain, gates, node) {
+  const { nav, ports } = brain;
+  const seen = (gates.seen ??= new Map());
+  let mask = seen.get(node);
+  if (mask === undefined) {
+    const p = nodePoint(nav, node);
+    mask = 0;
+    gates.forEach((g, k) => {
+      if (flat(g.point, p) >= GATE_NEAR && ports.traceLine(eyeAt(p), eyeAt(g.point)) >= 1) mask |= 1 << k;
+    });
+    seen.set(node, mask);
+  }
+  return mask;
 }
 
 /** Where the routes from one team's spawn come within ENTRY_DISTANCE of the site. `ways` takes the route of each. */

@@ -69,7 +69,7 @@ After spec 12 of csbih-player (the official CS bot's states, a commander as in K
 |-------|------|---------|--------|
 | Senses | 20 a second | what each bot sees and hears | `senses.js` |
 | Team | the plan at the round's start and 1 a second; what the team knows on each look and event | the plan of the round (the site, the posts, the rotation), what the team knows | `plan.js`, `team.js` |
-| Tactics | each tick | the task of the bot, its place, where it looks | `tactics.js`, `sites.js`, `route.js` |
+| Tactics | each tick | the task of the bot, its place, where it looks | `tactics.js`, `camp.js`, `sites.js`, `route.js` |
 | Motor | each tick | the walk, the aim, the trigger | `walk.js`, `moves.js`, `watch.js`, `aim.js`, `fight.js` |
 
 - The senses are the only reader of the raw state of an enemy (AGENTS.md, "Fair play").

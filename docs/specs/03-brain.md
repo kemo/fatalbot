@@ -332,7 +332,7 @@ round a teammate, the jump of a stuck bot, the island of the graph.
 ## 5. Tactics (`tactics.js`, `watch.js`)
 
 Ported from `bot.js decide` and `tactics.js`: the plant, the defuse with its count of the seconds, the guard of a
-defuser, the posts of the Ts after the plant (a floor 300 to 1,200 units from the bomb that sees it), the escape
+defuser, the posts of the Ts after the plant (a floor 300 to 1,200 units from the bomb, section 6.1b), the escape
 from the blast, the hunt, the ambush and the cover.
 
 - **New:** at rest a bot looks at the point where an enemy comes into sight on its way from the enemy's side
@@ -505,15 +505,23 @@ them to the brain as `map.plans` (spec 02). With them:
   its feet when a sign of that enemy is under 2 s old and within 700 units, on its own floor or in its sight. The floors about a cover are out of the
   enemy's sight; the floors about a post after the plant see what the post watches and have
   cover: nearly that of the post, or 0.8 of 2 (`tactics.js STEP_COVER`).
-- After a plant, keep one T on the plant view at each refresh. The other Ts share routes from CT
-  spawn and the most recent CT call. They need no line to the bomb: the recorded Ts have one in 16% to 19% of
-  their time after a plant (docs/measures/2026-12-22-audit.md). Rate a position within 300 units of any approach lower for
-  every view. Keep the next step clear of these approaches. Release all three reservations when
-  the bot leaves the post. Test the back and both sides
-  for nearby cover. Prefer posts at least 250 units apart. Reserve the next steps too, with 180 units
-  between steps. Keep the view of the assigned place, the plant or an entrance. A lone T or a T with at most
-  30 health gives cover more weight. It steps as the others do: the recorded Ts that are hurt or alone stand for 6 s or
-  more in 0% to 7% of their time. Only the last T with at most 30 health stays at its post between contacts.
+- **New (2026-12-24): the angles after a plant** (`sites.js gatesOf`, `tactics.js postPlant`; the owner: the Ts cover as many
+  angles as possible). A gate is a floor at which a CT comes within 800 units of the bomb by its way. The search goes out from the
+  bomb, so it finds each way in and not only the shortest ones from the CT spawn. Two gates lie 250 units apart.
+  - One T watches the bomb at each refresh. The others need no line to it: the recorded Ts have one in 16% to 19% of their time
+    after a plant (docs/measures/2026-12-22-audit.md).
+  - Each T takes the post that adds the most to the gates that its team has in line. A gate that no teammate has counts in full, one
+    that a teammate has 15%. A gate with a short way from the CT spawn counts more, and so does the gate of the freshest CT call.
+  - A view holds the gates within 40 degrees of it. The main view is the one that holds the most. A T whose gates need more than one
+    view turns from one to the next: 1.5 to 3 s on the main one, 0.6 to 1.4 s on each other one.
+  - Each refresh (2 s) tries 80 other floors. A T leaves its post only for one that is worth clearly more. A T that will not move
+    again tries 320 floors at once.
+  - A position within 300 units of a gate is rated lower for every view, and the next step keeps clear of the gates too.
+  - The posts lie at least 250 units apart when there is room, and the next steps 180 units. All reservations end when the bot
+    leaves the post. The cover behind and at both sides counts. A lone T or a T with at most 30 health gives it more
+    weight, and 40% of the weight to its angles: each angle that it sees also sees it.
+  - A lone or hurt T steps as the others do: the recorded ones stand for 6 s or more in 0% to 7% of their time. Only the last T with
+    at most 30 health stays at its post between contacts.
 - **New (2026-12-24): the camp about a dropped bomb** (`camp.js`; the owner: CTs that saw it know of it and camp around the
   corners). Up to 60% of the living CTs come, those with the shortest way, from up to 2,500 units. Of the recorded CTs 50% to 60%
   are within 1,000 units of the bomb 5 to 20 s after the sight. The others keep the sites.

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { csbihMissing, loadCore, loadLevel } from '../hosts/csbih/load.js';
 import { csbihHost } from '../hosts/csbih/adapter.js';
 import { flat } from '../src/geometry.js';
-import { siteInfo } from '../src/sites.js';
+import { gatesOf, siteInfo } from '../src/sites.js';
 import { searchCount } from '../src/nav.js';
 import { noiseAim } from '../src/watch.js';
 
@@ -219,7 +219,10 @@ test('post views use the CT routes, while the original site entries still start 
   const site = siteInfo(brain, brain.teams.T.bomb.site);
   assert.ok(site.entries.some((p) => flat(p, [-1792, 2080]) < 1));
   const views = brain.teams.T.takenBy('watch');
-  assert.ok(views.some((p) => flat(p, [-1760, 2048]) < 1));
+  // Each view is the bomb or a gate of the CTs (sites.js gatesOf), and the short way of the CTs has a T.
+  const gates = gatesOf(brain, [-1571, 2521, 0]).map((g) => g.point);
+  assert.ok(views.every((p) => gates.includes(p) || flat(p, [-1571, 2521]) < 1));
+  assert.ok(views.includes(gates[0]));
   assert.ok(views.every((p) => flat(p, [-1792, 2080]) > 1));
 });
 
