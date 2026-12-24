@@ -30,6 +30,7 @@ node tools/compare.js before/*.json -- after/*.json   # two sets of runs side by
 node tools/arena.js --a fatal --b old@../other-tree   # this brain against the brain of another tree of this repository
 node tools/strategies.js --report docs/strategies.md   # the strategies of every recorded match, by map
 node tools/players.js                                  # the aim of the recorded players, with spread and error
+node tools/bomb-play.js --who players --map de_dust2      # the play about the bomb: the CTs at a dropped C4, the angles of the Ts after a plant
 node tools/rounds.js --kinds fatal --by-map            # the shape of the rounds and the buys: the recorded matches beside the bots
 ```
 

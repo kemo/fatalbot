@@ -4,7 +4,7 @@
 // the posts later (spec 01, section 6).
 
 import { PI, abs, cos, distance, flat, hypot, min, sin, yawTo, turn } from './geometry.js';
-import { WALK, distancesFrom, findPath, nearestNode, nodePoint, pathLength, reaches } from './nav.js';
+import { WALK, distancesFrom, distancesTo, findPath, nearestNode, nodePoint, pathLength, reaches } from './nav.js';
 
 // A way in is named by the point of the attackers' path this far from the site's middle.
 const ENTRY_DISTANCE = 650;
@@ -60,6 +60,15 @@ const SPOT_APART = 48;
 const LONG_SIGHT = 800;
 const LONG_MOST = 1600;
 const LONG_STEP = 3;
+
+// The gates of a bomb: the floors at which a player comes within GATE_WAY of it by its way (units). Two gates lie GATE_APART or
+// more from each other, or GATE_RISE in height. A gate whose way from the spawn is over GATE_DETOUR times the shortest is none.
+const GATE_WAY = 800;
+const GATE_APART = 250;
+const GATE_RISE = 96;
+const GATE_DETOUR = 2.5;
+// So many places of a bomb are kept for a level and a side.
+const GATES_KEPT = 32;
 
 const eyeAt = (p) => [p[0], p[1], p[2] + EYE];
 
@@ -148,6 +157,57 @@ function timedWay(brain, path) {
     next = run + WAY_STEP;
   }
   return { floors, front: front ?? run / RUN };
+}
+
+/**
+ * The gates of a bomb at `point` for the players of `side`: [{point, way}], every angle from which they can come to it, the shortest
+ * way from their spawn first (`way`, units). The search goes out from the bomb and not in from the spawn, so it finds also the ways
+ * that no shortest path takes. A floor that only a way past the bomb leads to is no gate.
+ */
+export function gatesOf(brain, point, side = 'CT') {
+  const { nav } = brain;
+  const bomb = nearestNode(nav, [point[0], point[1], point[2] + 36], 4, 96);
+  const start = brain.spawnMid[side] ? nearestNode(nav, brain.spawnMid[side], 8, 200) : -1;
+  if (bomb < 0 || start < 0) return [];
+  const known = ((nav.gates ??= {})[side] ??= new Map());
+  if (known.has(bomb)) return known.get(bomb);
+  const ways = distancesTo(nav, bomb);
+  const from = distancesFrom(nav, start);
+  const inside = (i) => ways[i] < GATE_WAY;
+  // From the spawn over the floors outside: a spawn within the reach of the bomb starts at the nearest floor out of it.
+  let first = start;
+  if (inside(start)) {
+    first = -1;
+    for (let i = 0; i < nav.count; i++) if (!inside(i) && ways[i] < Infinity && from[i] < Infinity && (first < 0 || from[i] < from[first])) first = i;
+  }
+  const rim = [];
+  if (first >= 0) {
+    const seen = new Uint8Array(nav.count);
+    seen[first] = 1;
+    for (const stack = [first]; stack.length; ) {
+      const at = stack.pop();
+      let edge = false;
+      for (let e = nav.offsets[at]; e < nav.offsets[at + 1]; e++) {
+        const next = nav.to[e];
+        if (inside(next)) edge = true;
+        else if (!seen[next]) {
+          seen[next] = 1;
+          stack.push(next);
+        }
+      }
+      if (edge) rim.push(at);
+    }
+  }
+  rim.sort((a, b) => from[a] - from[b] || a - b);
+  const gates = [];
+  for (const i of rim) {
+    if (from[i] > from[rim[0]] * GATE_DETOUR + GATE_WAY) break;
+    const p = nodePoint(nav, i);
+    if (!gates.some((g) => flat(g.point, p) < GATE_APART && abs(g.point[2] - p[2]) < GATE_RISE)) gates.push({ point: p, way: from[i] });
+  }
+  if (known.size >= GATES_KEPT) known.clear();
+  known.set(bomb, gates);
+  return gates;
 }
 
 /** Where the routes from one team's spawn come within ENTRY_DISTANCE of the site. `ways` takes the route of each. */
