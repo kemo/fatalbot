@@ -51,7 +51,8 @@ export class Team {
     // The CTs about a dropped bomb: {key (its place), bomb, scan, at (the time of the choice), ids (of the CTs that come, in order),
     // posts (bot id -> post), left (the corners that a bot did not get to)} (camp.js).
     this.camp = null;
-    // The Ts about a planted bomb: {key (its place), bomb, gates, points, scan, who, queue, next, guard, called} (angles.js).
+    // The Ts about a planted bomb: {key (its place), bomb, gates, points, scan, who, queue, next, guard, called,
+    // left (the posts that a bot did not get to)} (angles.js).
     this.hold = null;
     // The sites that a CT checked after a plant and found empty.
     this.noBomb = new Set();

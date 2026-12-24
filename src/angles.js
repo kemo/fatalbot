@@ -24,6 +24,8 @@ const GUARD_KEPT = 400;
 const GATE_ROOM = 300;
 const MATE_ROOM = 250;
 const STEP_ROOM = 180;
+// A post that a T did not get to is closed for the floors this near it (units).
+const LEFT_ROOM = 90;
 // A gate that no teammate covers is worth ANGLE, times the part that its way from the CT spawn has of the shortest; one that a
 // teammate covers, COVERED of that. The gate where the team expects the CTs counts CALLED more. A hurt or lone T has HURT_ANGLE of it: each angle that it sees also sees it, and its cover comes first.
 const ANGLE = 1.5;
@@ -68,12 +70,15 @@ export function planPosts(brain) {
     // The recorded Ts step as often when they are hurt or alone. Only the last T with little health keeps still.
     return [{ p, bot, hurt: p.health <= HURT || alive === 1, still: p.health <= HURT && alive === 1 }];
   });
-  if (!ts.length) return;
+  if (!ts.length) {
+    if (team.hold) team.hold.who = null;
+    return;
+  }
   const key = team.bomb.point.map(round).join();
   if (team.hold?.key !== key) {
     const gates = gatesOf(brain, team.bomb.point);
     const points = gates.map((g) => g.point);
-    team.hold = { key, bomb: [...team.bomb.point], gates, points, scan: startScan(brain, team.bomb.point, points, { near: POST_NEAR, far: POST_FAR, rise: POST_RISE }), who: null, queue: [], next: -Infinity, guard: null, called: null };
+    team.hold = { key, bomb: [...team.bomb.point], gates, points, scan: startScan(brain, team.bomb.point, points, { near: POST_NEAR, far: POST_FAR, rise: POST_RISE }), who: null, queue: [], next: -Infinity, guard: null, called: null, left: [] };
   }
   const { hold } = team;
   scanOn(brain, hold.scan);
@@ -86,9 +91,17 @@ export function planPosts(brain) {
     hold.queue = inOrder(brain, hold, ts);
     hold.called = calledGate(brain, hold);
   }
+  // A T without a post comes before one that has a post already, and the one that watches the bomb before all.
+  const bare = ts.filter((t) => t.bot.s.post?.key !== hold.key).map((t) => t.p.id);
+  if (bare.length) hold.queue = [...new Set([...bare.filter((x) => x === hold.guard), ...hold.queue.filter((x) => bare.includes(x)), ...bare, ...hold.queue])];
   const id = hold.queue.shift();
   const t = id === undefined ? null : ts.find((x) => x.p.id === id);
   if (t && !choose(brain, hold, t)) hold.queue.push(id);
+}
+
+/** A T did not get to its post: nobody of the team goes there for this bomb. */
+export function leavePost({ s, team }) {
+  if (s.post && team.hold?.key === s.post.key) team.hold.left.push(s.post.spot);
 }
 
 /** The ids of the Ts in the order of their choice: the one that watches the bomb, then by the way to the bomb. */
@@ -135,7 +148,7 @@ function held(floor, worth, yaw, all) {
 function choose(brain, hold, { p, bot, hurt, still }) {
   const { nav, ports, teams: { T: team } } = brain;
   const { s } = bot;
-  const { gates, points, bomb, scan } = hold;
+  const { gates, points, bomb, scan, left } = hold;
   const guard = hold.guard === p.id;
   const o = p.origin;
   const before = s.post?.key === hold.key ? s.post : null;
@@ -147,8 +160,8 @@ function choose(brain, hold, { p, bot, hurt, still }) {
   const cover = hurt ? COVER_HURT : COVER;
   const rated = [];
   for (const floor of scan.floors) {
-    if (guard ? !floor.sees : !floor.mask) continue;
     const n = floor.point;
+    if ((guard ? !floor.sees : !floor.mask) || left.some((t) => flat(t, n) < LEFT_ROOM)) continue;
     // Keep at least the spacing of a step. Then clear the ways in and prefer the full spacing.
     const gap = taken.reduce((d, t) => Math.min(d, flat(n, t)), Infinity);
     const room = points.reduce((d, g) => Math.min(d, flat(n, g)), GATE_ROOM);

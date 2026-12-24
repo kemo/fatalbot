@@ -511,6 +511,8 @@ them to the brain as `map.plans` (spec 02). With them:
   - The team makes the choice in the frame, before any bot thinks: first the T with the shortest way to the bomb, which watches it, then
     the others by their way, one in a tick. The order of the commands does not count. A death, a wound, a T that leaves or one that
     comes back from another task starts a new choice at once, else each 2 s.
+    A T without a post comes first, the one that watches the bomb before all. A T that does not get to its post gives it up, and
+    nobody takes it again for this bomb.
   - The team reads the lines of all floors 300 to 1,200 units from the bomb once (`scan.js`), 250 lines in a tick of 10 ms. The first
     choice comes after 160 floors, and the next one at the end of the scan. The lines of the winner are read again: a door moves.
   - Each T takes the post that adds the most to the gates that its team covers. A gate that no teammate has counts in full, one that a

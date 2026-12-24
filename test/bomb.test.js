@@ -381,3 +381,32 @@ test('a brain without a T reads no floors for the posts of the Ts', () => {
   stand(brain, [9], new Map([[9, ['CT', [1000, 0, 36]]]]), 50, plantAt, 1, [player(1, 'T', [-240, 60, 36])]);
   assert.equal(brain.teams.T.hold, null);
 });
+
+test('a T that comes back from a defuse or gives up the way to its post has a new post in the next frame', () => {
+  const brain = createBrain({ map: plantMap(), ports: flatPorts({ half: HALF }), seed: 5 });
+  brain.join(1);
+  const places = new Map([[1, ['T', [-240, 60, 36]]]]);
+  const others = [player(9, 'CT', [1200, 0, 36])];
+  const s = () => brain.bots.get(1).s;
+  // Until the scan is over and nothing waits.
+  let tick = 1;
+  const run = (n, extra = plantAt) => {
+    stand(brain, [1], places, n, extra, tick, others);
+    tick += n;
+  };
+  run(700);
+  assert.ok(s().post && scanned(brain.teams.T.hold.scan));
+  run(1, (t) => ({ ...plantAt(t), events: [{ type: 'defusing', player: 9 }] }));
+  for (let k = 0; k < 100 && s().lastGoal !== 'stop-defuse'; k++) run(1);
+  assert.equal(s().lastGoal, 'stop-defuse');
+  for (let k = 0; k < 1500 && s().lastGoal === 'stop-defuse'; k++) run(1);
+  run(1);
+  assert.ok(s().post, 'back from the defuse');
+  // The way to the post is blocked.
+  const { spot } = s().post;
+  forgetGoal(brain.bots.get(1).c, { kind: 'hold', task: 'post', point: spot });
+  assert.equal(s().post, null);
+  run(1);
+  assert.ok(s().post, 'after the give-up');
+  assert.ok(flat(s().post.spot, spot) >= 90, 'another post');
+});

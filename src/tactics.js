@@ -11,7 +11,7 @@ import { approachPoint } from './watch.js';
 import { placeAt, placesOf } from './places.js';
 import { pointKey } from './walk.js';
 import { GUARD, chooseLongPost, choosePost, guardSpot, inBombSite, nearestSite, postSpots, shelter, siteInfo, siteMid, siteWay, siteWays, spotsAbout, stageSpots, touches } from './sites.js';
-import { viewNow } from './angles.js';
+import { leavePost, viewNow } from './angles.js';
 import { campOf, leaveCorner } from './camp.js';
 import { lineupGoal } from './grenades.js';
 import { killLag, placeBeside } from './roles.js';
@@ -1201,6 +1201,7 @@ export function forgetGoal(c, goal = null) {
   s.task = null;
   s.seek = null;
   s.flee = null;
+  if (goal?.task === 'post') leavePost(c);
   // The way to a corner about a dropped bomb, also in the ambush of a CT that holds it.
   if (s.camp && (goal?.task === 'camp' || goal?.task === 'ambush') && goal.point && flat(goal.point, s.camp.point) < CORNER_ABOUT) leaveCorner(c);
   releasePost(c);
