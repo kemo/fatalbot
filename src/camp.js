@@ -4,13 +4,12 @@
 
 import { PI, abs, atan2, flat, max, round, turn } from './geometry.js';
 import { distancesFrom, distancesTo, nearestNode, reaches } from './nav.js';
+import { onRoute } from './route.js';
 import { linesFrom, scanOn, scanned, startScan } from './scan.js';
 import { aliveCount, teamPlayers } from './senses.js';
 import { gatesOf, nearestSite, shelter, spotsAbout } from './sites.js';
 import { pointKey } from './walk.js';
 
-// The camp starts once the bomb lies at one place for CAMP_REST seconds: a bomb in its flight has no place yet.
-const CAMP_REST = 0.4;
 // A CT with a way of up to CAMP_WAY to the bomb comes (units), and this part of the living CTs: 5 to 20 s after the sight 51% to 58%
 // of the recorded CTs are within 1,000 units of the bomb (docs/measures/2026-12-24-bomb.md). The others keep the sites.
 const CAMP_WAY = 2500;
@@ -40,15 +39,14 @@ const WAY = 1 / 800;
 export function planCamp(brain) {
   const team = brain.teams.CT;
   const { time } = brain.now;
-  if (team.bomb?.state !== 'dropped') {
+  // A bomb that was only seen in its flight has no place yet.
+  if (team.bomb?.state !== 'dropped' || !team.bomb.rests) {
     team.camp = null;
     return;
   }
   const { point } = team.bomb;
   const key = pointKey(point);
   if (team.camp?.key !== key) {
-    team.camp = null;
-    if (time - team.bomb.time < CAMP_REST) return;
     // A gate counts by its way from the T spawn: the Ts come by the short ways most of the time.
     const gates = gatesOf(brain, point, 'T');
     const worth = gates.map((g) => 1 / max(1, g.way));
@@ -64,6 +62,7 @@ export function planCamp(brain) {
     camp.ids = campers(brain, camp);
     for (const id of camp.posts.keys()) if (!camp.ids.includes(id)) camp.posts.delete(id);
   }
+  if (!camp.ids.length) return;
   scanOn(brain, camp.scan);
   if (!scanned(camp.scan)) return;
   const id = camp.ids.find((x) => !camp.posts.has(x));
@@ -89,7 +88,9 @@ function campers(brain, camp) {
   const ways = to >= 0 ? distancesTo(nav, to) : null;
   const near = [];
   for (const p of teamPlayers(brain, 'CT')) {
-    if (!p.alive || !p.own || !brain.bots.has(p.id)) continue;
+    const bot = p.alive && p.own ? brain.bots.get(p.id) : null;
+    // A bot on the route of its player does not come.
+    if (!bot || onRoute({ bot, s: bot.s, frame: brain.now })) continue;
     const n = ways ? nearestNode(nav, p.origin, 3, 48) : -1;
     const way = n >= 0 ? ways[n] : Infinity;
     if (way <= CAMP_WAY) near.push({ id: p.id, way: way - (camp.ids.includes(p.id) ? CAMP_KEPT : 0) });

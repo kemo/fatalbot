@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createBrain } from '../src/brain.js';
 import { flat } from '../src/geometry.js';
+import { scanned } from '../src/scan.js';
 import { gatesOf } from '../src/sites.js';
 import { forgetGoal } from '../src/tactics.js';
 import { blankPlay, bombMeter } from '../hosts/csbih/bomb-play.js';
@@ -220,7 +221,7 @@ test('the CTs start their camp when the C4 lies still, not in its flight', () =>
     brain.think(1);
     if (camp === null && brain.teams.CT.camp) camp = tick;
   }
-  assert.ok(camp > 60 + 35, `the camp starts at tick ${camp}`);
+  assert.ok(camp > 60, `the camp starts at tick ${camp}`);
   assert.deepEqual(brain.teams.CT.camp.bomb, BOMB);
 });
 
@@ -305,4 +306,78 @@ test('the meter counts the rounds with a seen drop, and those that end with it o
   for (let k = 11; k < 20; k++) meter.sample(k / 2, list, { state: 'dropped', at: [200, 200, 0] });
   meter.end('CT');
   assert.deepEqual([total.drops, total.seen, total.taken, total.rounds, total.roundsCT, total.stays, total.staysCT], [2, 2, 1, 1, 1, 1, 1]);
+});
+
+test('the Ts guard the C4 where it lies after its fall from the hand of the planter', () => {
+  const brain = createBrain({ map: plantMap(), ports: flatPorts({ half: HALF }), seed: 5 });
+  brain.join(1);
+  const extra = (tick) => {
+    const origin = [PLANT[0], PLANT[1], Math.max(0, 36 - tick * 2)];
+    return { bomb: { state: 'planted', origin, explodeAt: 60, defuser: null }, events: tick === 1 ? [{ type: 'planted', at: origin }] : [] };
+  };
+  stand(brain, [1], new Map([[1, ['T', [-240, 60, 36]]]]), 80, extra, 1, [player(9, 'CT', [1200, 0, 36])]);
+  assert.deepEqual(brain.teams.T.bomb.point, PLANT);
+  assert.deepEqual(brain.teams.T.hold.bomb, PLANT);
+  assert.deepEqual(brain.bots.get(1).s.post.watch, PLANT);
+});
+
+test('the last T with little health has a post at once, also at 50 ticks a second, and the scan takes the same time as at 100', () => {
+  const ends = [0.01, 0.02].map((dt) => {
+    const brain = createBrain({ map: plantMap(), ports: flatPorts({ half: HALF }), seed: 5 });
+    brain.join(1);
+    let post = null;
+    let end = null;
+    for (let tick = 1; tick * dt <= 5 && end === null; tick++) {
+      brain.frame(frameAt(tick, [player(1, 'T', [-240, 60, 36], { own: true, health: 25 }), player(9, 'CT', [1200, 0, 36])], { dt, ...plantAt(tick) }));
+      brain.think(1);
+      if (post === null && brain.bots.get(1).s.post) post = tick * dt;
+      if (scanned(brain.teams.T.hold.scan)) end = tick * dt;
+    }
+    assert.ok(post !== null && post <= 0.2, `a post after ${post} s`);
+    return end;
+  });
+  assert.ok(ends[0] !== null && Math.abs(ends[0] - ends[1]) < 0.1, `the scan ends after ${ends} s`);
+});
+
+test('a post with no floor to step to is taken after a few tries, not chosen again in each frame', () => {
+  const ports = flatPorts({ half: HALF });
+  // No box moves on this level: no floor about a post is a step.
+  const brain = createBrain({ map: plantMap(), ports: { ...ports, traceHull: () => 0 }, seed: 5 });
+  brain.join(1);
+  const posts = new Set();
+  const places = new Map([[1, ['T', [-240, 60, 36]]]]);
+  for (let tick = 1; tick <= 200; tick++) {
+    stand(brain, [1], places, 1, plantAt, tick, [player(9, 'CT', [1200, 0, 36])]);
+    if (brain.bots.get(1).s.post) posts.add(brain.bots.get(1).s.post);
+  }
+  assert.ok(posts.size >= 1 && posts.size <= 8, `${posts.size} choices in 2 s`);
+  assert.equal(brain.teams.T.hold.queue.length, 0);
+});
+
+test('a CT on the route of its player takes no place of the camp', () => {
+  const brain = brainWith([]);
+  brain.join(1, { route: () => ({ x: -300, y: 0, z: 36, yaw: 0, pitch: 0, duck: false, weapon: 'ak47', bomb: false }) });
+  brain.join(2);
+  const places = new Map([[1, ['CT', [-300, 0, 36]]], [2, ['CT', [-600, 100, 36]]]]);
+  stand(brain, [1, 2], places, 150, () => ({ bomb: lies() }), 1, [T]);
+  assert.equal(brain.debug(1).route, 'on');
+  assert.deepEqual([...brain.teams.CT.camp.posts.keys()], [2]);
+});
+
+test('no CT camps about a place where the C4 was only seen in its flight', () => {
+  const brain = brainWith([1]);
+  for (let tick = 1; tick <= 300; tick++) {
+    const bomb = lies([Math.min(100, -200 + tick * 4), 0, Math.max(0, 60 - tick)]);
+    brain.frame(frameAt(tick, [player(1, 'CT', [-500, 0, 36], { own: true, yaw: tick < 30 ? 0 : 180 }), T], { bomb }));
+    brain.think(1);
+  }
+  assert.equal(brain.teams.CT.bomb.state, 'dropped');
+  assert.equal(brain.teams.CT.camp, null);
+});
+
+test('a brain without a T reads no floors for the posts of the Ts', () => {
+  const brain = createBrain({ map: plantMap(), ports: flatPorts({ half: HALF }), seed: 5 });
+  brain.join(9);
+  stand(brain, [9], new Map([[9, ['CT', [1000, 0, 36]]]]), 50, plantAt, 1, [player(1, 'T', [-240, 60, 36])]);
+  assert.equal(brain.teams.T.hold, null);
 });

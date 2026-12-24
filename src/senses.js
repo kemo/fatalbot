@@ -189,6 +189,8 @@ export function listen(brain, frame) {
     // Another place, or a later end: another bomb.
     const known = teams.T.bomb?.state === 'planted';
     if (!known || distance(bomb.origin, teams.T.bomb.point) > NEW_PLANT || bomb.explodeAt > (brain.bombEnds ?? Infinity) + 0.1) plantTold(brain, bomb.origin, time);
+    // It falls from the hand of the planter to the floor. The Ts see that.
+    else if (distance(bomb.origin, teams.T.bomb.point) > 0) teams.T.bomb.point = [...bomb.origin];
     brain.bombEnds = bomb.explodeAt;
   } else brain.bombEnds = null;
   // The HUD gives a direction at the hit, even between looks. Keep that direction once.
@@ -468,8 +470,8 @@ export function look(c) {
 
 /**
  * A CT learns of the bomb by its eyes and ears: where it lies, or that a site holds none. A dropped bomb that a CT saw lies
- * there for the team until a CT looks at the place and it is gone: no message tells the CTs of a pick-up. `time` is since when it
- * lies at that place, or when it was last seen in its flight.
+ * there for the team until a CT looks at the place and it is gone: no message tells the CTs of a pick-up. `rests`: two looks saw it
+ * at that place, so it is not in its flight.
  */
 function bombLook(c, eye, clear, blind = false) {
   const { me, frame, team, time, brain } = c;
@@ -481,7 +483,8 @@ function bombLook(c, eye, clear, blind = false) {
   // The eyes come first: the place of a bomb that no CT sees must not tell that the old place is empty, or that it is not.
   if (bomb?.state === 'dropped' && sees(bomb.origin)) {
     const known = team.bomb?.state === 'dropped' ? team.bomb.point : null;
-    if (!known || distance(known, bomb.origin) > 0) team.bomb = { state: 'dropped', point: [...bomb.origin], site: null, time };
+    if (!known || distance(known, bomb.origin) > 0) team.bomb = { state: 'dropped', point: [...bomb.origin], site: null, time, rests: false };
+    else if (time > team.bomb.time) team.bomb.rests = true;
     return;
   }
   if (team.bomb?.state === 'dropped' && sees(team.bomb.point)) team.bomb = null;

@@ -511,8 +511,8 @@ them to the brain as `map.plans` (spec 02). With them:
   - The team makes the choice in the frame, before any bot thinks: first the T with the shortest way to the bomb, which watches it, then
     the others by their way, one in a tick. The order of the commands does not count. A death, a wound, a T that leaves or one that
     comes back from another task starts a new choice at once, else each 2 s.
-  - The team reads the lines of all floors 300 to 1,200 units from the bomb once (`scan.js`), 250 lines in a tick. The first choice
-    comes after 160 floors. A T that will not move again waits for all of them. The lines of the winner are read again: a door moves.
+  - The team reads the lines of all floors 300 to 1,200 units from the bomb once (`scan.js`), 250 lines in a tick of 10 ms. The first
+    choice comes after 160 floors, and the next one at the end of the scan. The lines of the winner are read again: a door moves.
   - Each T takes the post that adds the most to the gates that its team covers. A gate that no teammate has counts in full, one that a
     teammate has 5%. A gate with a short way from the CT spawn counts more, and so does the one where the team expects the CTs.
   - A view holds the gates within 40 degrees of it. A gate that the T must turn to counts 40%. So a post that has the bomb and a gate,
@@ -527,7 +527,7 @@ them to the brain as `map.plans` (spec 02). With them:
     its angles: each angle that it sees also sees it. It steps as the others do: the recorded ones stand for 6 s or more in 0% to 7%
     of their time. Only the last T with at most 30 health stays at its post between contacts.
 - **New (2026-12-24): the camp about a dropped bomb** (`camp.js`; the owner: CTs that saw it know of it and camp around the
-  corners). It starts when the bomb lay at one place for 0.4 s. 60% of the living CTs come, rounded, those with the shortest way, from
+  corners). It starts when two looks saw the bomb at one place, so not in its flight. 60% of the living CTs come, rounded, those with the shortest way, from
   up to 2,500 units. With two CTs or more one keeps the sites. Of the recorded CTs 51% to 58% are within 1,000 units of the bomb 5 to
   20 s after the sight.
   - A corner lies 200 to 900 units from the bomb and sees it. The team reads all such floors before the first choice. Out of the sight

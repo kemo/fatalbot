@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { csbihMissing, loadCore, loadLevel } from '../hosts/csbih/load.js';
 import { csbihHost } from '../hosts/csbih/adapter.js';
 import { flat } from '../src/geometry.js';
+import { scanned } from '../src/scan.js';
 import { gatesOf, siteInfo } from '../src/sites.js';
 import { searchCount } from '../src/nav.js';
 import { noiseAim } from '../src/watch.js';
@@ -83,7 +84,11 @@ function planted(origins, health, origin = [-1571, 2521, 0]) {
   });
   host.heard([{ type: 'planted', at: world.bomb.origin }]);
   // The team gives its posts over some ticks (angles.js planPosts).
-  for (let i = 0; i < 100 && (!i || origins.some((_, id) => !brain.bots.get(id).s.post)); i++) world.step();
+  const waits = () => {
+    const { hold } = brain.teams.T;
+    return !hold || !scanned(hold.scan) || hold.queue.length || origins.some((_, id) => !brain.bots.get(id).s.post);
+  };
+  for (let i = 0; i < 200 && (!i || waits()); i++) world.step();
   return { world, host, brain, players };
 }
 

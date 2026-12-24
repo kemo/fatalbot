@@ -1,11 +1,13 @@
 // The floors about a bomb, with the lines that a player there has to the bomb and to the ways to it. A team reads them once for all
 // of its bots, a part in each tick: the best place is one of a thousand or more, and a sample of them misses it.
 
-import { abs, flat, hypot, yawTo } from './geometry.js';
+import { abs, flat, hypot, max, min, yawTo } from './geometry.js';
 import { nodePoint } from './nav.js';
 
-// So many lines are read in a tick: about half a millisecond.
-const LINES = 250;
+// So many lines are read for each second of the game, so a host with long ticks is as soon at the end: 250 in a tick of 10 ms,
+// about half a millisecond. A tick reads LINES_MOST at most.
+const LINES = 25000;
+const LINES_MOST = 1000;
 // The floors come in steps of STRIDE, each pass between the floors of the passes before it: a part of the scan covers the whole area.
 const STRIDE = 16;
 const PASSES = [0, 8, 4, 12, 2, 10, 6, 14, 1, 9, 5, 13, 3, 11, 7, 15];
@@ -51,11 +53,12 @@ export function linesFrom({ ports }, scan, point) {
 
 /** Reads on for one tick. `floors` gets {node, point, sees, mask, yaw, yaws} for each floor with a line to the bomb or to a gate. */
 export function scanOn(brain, scan) {
-  for (let left = LINES; left > 0 && scan.at < scan.nodes.length; ) {
+  const floor = 1 + scan.gates.length;
+  for (let left = max(floor, min(LINES_MOST, LINES * brain.now.dt)); left >= floor && scan.at < scan.nodes.length; ) {
     const node = scan.nodes[scan.at++];
     const point = nodePoint(brain.nav, node);
     const lines = linesFrom(brain, scan, point);
-    left -= lines.sees || !scan.seeing ? 1 + scan.gates.length : 1;
+    left -= lines.sees || !scan.seeing ? floor : 1;
     if (scan.seeing ? lines.sees : lines.sees || lines.mask) scan.floors.push({ node, point, ...lines });
   }
 }

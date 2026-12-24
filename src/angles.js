@@ -2,16 +2,15 @@
 // bomb (sites.js gatesOf). The team makes the choice in the frame, before any bot thinks, so that the order of the commands does not
 // count: first the T that watches the bomb, then the others by their way to it, one in a tick.
 
-import { abs, distance, eyeOf, flat, turn, yawTo } from './geometry.js';
+import { abs, distance, eyeOf, flat, round, turn, yawTo } from './geometry.js';
 import { distancesTo, findPath, nearestNode, reaches } from './nav.js';
 import { onRoute } from './route.js';
 import { linesFrom, scanOn, scanned, startScan } from './scan.js';
 import { aliveCount, teamPlayers } from './senses.js';
 import { gatesOf, guardSpot, shelter, spotsAbout } from './sites.js';
-import { pointKey } from './walk.js';
 
 // A post lies between POST_NEAR and POST_FAR units from the bomb, up to POST_RISE over or under it. The posts are chosen again every
-// POST_EVERY seconds, the first time after FIRST_FLOORS floors of the scan. A T that will not move again waits for all of them.
+// POST_EVERY seconds, the first time after FIRST_FLOORS floors of the scan and once more after the last one.
 const POST_NEAR = 300;
 const POST_FAR = 1200;
 const POST_RISE = 160;
@@ -62,7 +61,15 @@ export function planPosts(brain) {
     team.hold = null;
     return;
   }
-  const key = pointKey(team.bomb.point);
+  const alive = aliveCount(brain, 'T');
+  const ts = teamPlayers(brain, 'T').flatMap((p) => {
+    const bot = p.alive && p.own ? brain.bots.get(p.id) : null;
+    if (!bot || AWAY.has(bot.s.lastGoal) || onRoute({ bot, s: bot.s, frame: brain.now })) return [];
+    // The recorded Ts step as often when they are hurt or alone. Only the last T with little health keeps still.
+    return [{ p, bot, hurt: p.health <= HURT || alive === 1, still: p.health <= HURT && alive === 1 }];
+  });
+  if (!ts.length) return;
+  const key = team.bomb.point.map(round).join();
   if (team.hold?.key !== key) {
     const gates = gatesOf(brain, team.bomb.point);
     const points = gates.map((g) => g.point);
@@ -71,25 +78,16 @@ export function planPosts(brain) {
   const { hold } = team;
   scanOn(brain, hold.scan);
   if (!scanned(hold.scan, FIRST_FLOORS)) return;
-  const alive = aliveCount(brain, 'T');
-  const ts = teamPlayers(brain, 'T').flatMap((p) => {
-    const bot = p.alive && p.own ? brain.bots.get(p.id) : null;
-    if (!bot || AWAY.has(bot.s.lastGoal) || onRoute({ bot, s: bot.s, frame: brain.now })) return [];
-    // The recorded Ts step as often when they are hurt or alone. Only the last T with little health keeps still.
-    return [{ p, bot, hurt: p.health <= HURT || alive === 1, still: p.health <= HURT && alive === 1 }];
-  });
-  // A death, a T that comes back from another task or one that is hurt changes the plan at once.
-  const who = ts.map((t) => `${t.p.id}${t.hurt ? 'h' : ''}${t.still ? 's' : ''}`).sort().join();
+  // A death, a T that comes back from another task, one that is hurt and the end of the scan change the plan at once.
+  const who = `${scanned(hold.scan)} ${ts.map((t) => `${t.p.id}${t.hurt ? 'h' : ''}${t.still ? 's' : ''}`).sort().join()}`;
   if (who !== hold.who || (time >= hold.next && !hold.queue.length)) {
     hold.who = who;
     hold.next = time + POST_EVERY;
     hold.queue = inOrder(brain, hold, ts);
     hold.called = calledGate(brain, hold);
   }
-  const id = hold.queue[0];
+  const id = hold.queue.shift();
   const t = id === undefined ? null : ts.find((x) => x.p.id === id);
-  if (t?.still && !scanned(hold.scan)) return;
-  hold.queue.shift();
   if (t && !choose(brain, hold, t)) hold.queue.push(id);
 }
 
@@ -204,7 +202,7 @@ function choose(brain, hold, { p, bot, hurt, still }) {
   team.take('watch', p.id, watch);
   team.take('angles', p.id, own);
   // From a post with no floor about it a T does not move: it looks for another one, a few times for a bomb.
-  if (still || post.spots.length || !best || tight.size >= TIGHT_TRIES) return true;
+  if (still || post.spots.length || !best || tight.has(node) || tight.size >= TIGHT_TRIES) return true;
   tight.add(node);
   return false;
 }
