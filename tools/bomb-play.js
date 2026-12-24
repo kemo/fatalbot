@@ -52,20 +52,33 @@ function placeOf(level) {
   return { brain, clear: (a, b) => brain.ports.traceLine(a, b) >= 1 };
 }
 
-/** Reads a world in play: call `step(live)` after each step, `end(winner)` at the end of a round. */
+/** Reads a world in play: call `start()` when a round goes live, `step()` after each step and `end(winner)` at the end. */
 function reader(world, place) {
   const every = Math.round(EVERY / world.tickSeconds);
   let meter = bombMeter(place.brain, place.clear, play);
   let ticks = 0;
+  // Between the end of a round and the next start the old bomb still lies there.
+  let live = false;
   return {
-    step(live) {
+    start() {
+      live = true;
+    },
+    step() {
       if (live && ticks++ % every === 0) meter.sample(world.time, worldPlayers(world), worldBomb(world));
     },
     end(winner) {
       meter.end(winner);
       meter = bombMeter(place.brain, place.clear, play);
+      live = false;
     },
   };
+}
+
+/** The start and the end of a round of a match for a reader. */
+function rounds(read, e) {
+  if (e.type !== 'round') return;
+  if (e.phase === 'live') read.start();
+  else if (e.phase === 'end') read.end(e.winner);
 }
 
 function players() {
@@ -119,8 +132,8 @@ async function bots() {
     const record = {
       tick(world, events) {
         read ??= reader(world, place);
-        for (const e of events) if (e.type === 'round' && e.phase === 'end') read.end(e.winner);
-        read.step(world.time >= world.freezeUntil);
+        for (const e of events) rounds(read, e);
+        read.step();
       },
       close() {},
     };
@@ -159,21 +172,13 @@ async function retakes() {
       h.over = () => Boolean(match.result);
     }
     const read = reader(world, place);
-    let live = false;
     for (let ticks = 0; !match.over && ticks < 100 * 120 * ROUNDS; ticks++) {
       world.step();
       match.tick();
       retake.tick();
-      for (const e of world.events) {
-        if (e.type !== 'round') continue;
-        if (e.phase === 'live') live = true;
-        else if (e.phase === 'end') {
-          read.end(e.winner);
-          live = false;
-        }
-      }
+      for (const e of world.events) rounds(read, e);
       world.events.length = 0;
-      read.step(live);
+      read.step();
     }
   }
 }

@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { createBrain } from '../src/brain.js';
 import { flat } from '../src/geometry.js';
 import { gatesOf } from '../src/sites.js';
+import { blankPlay, bombMeter } from '../hosts/csbih/bomb-play.js';
 import { WALL_X, flatMap, flatPorts, frameAt, player, runAll } from './support/flat-host.js';
 
 // The Ts come from the east round the two ends of a wall (x = 320, y from -500 to 500). The bomb lies west of it.
@@ -172,4 +173,16 @@ test('the views of a post and the side step of moves.js openAngle have their own
     });
     assert.ok(turns > 0, `seed ${seed}: the T turned from the bomb`);
   }
+});
+
+test('the meter counts the rounds with a seen drop, and those that end with it on the floor', () => {
+  const brain = brainWith([]);
+  const total = blankPlay();
+  const meter = bombMeter(brain, () => true, total);
+  const list = [{ id: 1, team: 'CT', alive: true, at: [-300, 0, 36], yaw: 0, ducked: false }, { id: 9, team: 'T', alive: true, at: [900, 0, 36], yaw: 180, ducked: false }];
+  for (let k = 0; k < 10; k++) meter.sample(k / 2, list, { state: 'dropped', at: BOMB });
+  meter.sample(5, list, { state: 'carried', at: null });
+  for (let k = 11; k < 20; k++) meter.sample(k / 2, list, { state: 'dropped', at: [200, 200, 0] });
+  meter.end('CT');
+  assert.deepEqual([total.drops, total.seen, total.taken, total.rounds, total.roundsCT, total.stays, total.staysCT], [2, 2, 1, 1, 1, 1, 1]);
 });

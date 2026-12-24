@@ -24,7 +24,7 @@ const eye = (p) => [p.at[0], p.at[1], p.at[2] + (p.ducked ? 12 : 17)];
 const off = (p, to) => Math.abs(((((Math.atan2(to[1] - p.at[1], to[0] - p.at[0]) * 180) / Math.PI - p.yaw) % 360) + 540) % 360 - 180);
 
 export const blankPlay = () => ({
-  drops: 0, seen: 0, taken: 0, wonCT: 0, held: 0, after: AFTER.map(() => ({ n: 0, cts: 0, close: 0, near: 0, line: 0, watched: 0 })),
+  drops: 0, seen: 0, taken: 0, held: 0, stays: 0, staysCT: 0, rounds: 0, roundsCT: 0, after: AFTER.map(() => ({ n: 0, cts: 0, close: 0, near: 0, line: 0, watched: 0 })),
   plants: 0, wonT: 0, gates: 0, by: Object.fromEntries(['1', '2', '3+'].map((k) => [k, { n: 0, gates: 0, line: 0, view: 0 }])),
   comes: 0, comesLine: 0, comesView: 0,
 });
@@ -45,6 +45,8 @@ export function addPlay(a, b) {
 export function bombMeter(brain, clear, play) {
   let drop = null;
   let plant = null;
+  // A CT saw a drop in this round.
+  let saw = false;
   const closeDrop = (taken) => {
     if (drop?.seenAt != null) {
       play.held += drop.last - drop.seenAt;
@@ -64,7 +66,7 @@ export function bombMeter(brain, clear, play) {
       if (!cts.some((p, i) => lines[i] && flat(p.at, at) < SIGHT && off(p, at) < HALF_VIEW)) return;
       drop.seenAt = time;
       play.seen++;
-      drop.counts = true;
+      saw = true;
     }
     drop.last = time;
     if (!ts.length || !cts.length || drop.read >= AFTER.length || time - drop.seenAt < AFTER[drop.read]) return;
@@ -114,7 +116,15 @@ export function bombMeter(brain, clear, play) {
       if (bomb?.at && bomb.state === 'planted') planted(time, side('CT'), side('T'), bomb.at);
     },
     end(winner) {
-      if (drop?.counts && winner === 'CT') play.wonCT++;
+      if (saw) {
+        play.rounds++;
+        if (winner === 'CT') play.roundsCT++;
+      }
+      if (drop?.seenAt != null) {
+        play.stays++;
+        if (winner === 'CT') play.staysCT++;
+      }
+      saw = false;
       closeDrop(false);
       if (plant && winner === 'T') play.wonT++;
       plant = null;
@@ -130,7 +140,7 @@ const pct = (n, of) => (of ? `${((100 * n) / of).toFixed(0)}%` : '-').padStart(4
 
 /** The lines of a report. */
 export function playLines(name, play) {
-  const lines = [`${name}: ${play.drops} drops, ${play.seen} seen by a CT; each lay ${(play.held / (play.seen || 1)).toFixed(1)} s after that; a T took ${pct(play.taken, play.seen)}; the CTs won ${pct(play.wonCT, play.seen)} of the rounds with the C4 still there`];
+  const lines = [`${name}: ${play.drops} drops, ${play.seen} seen by a CT; each lay ${(play.held / (play.seen || 1)).toFixed(1)} s after that; a T took ${pct(play.taken, play.seen)}; the CTs won ${pct(play.roundsCT, play.rounds)} of the ${play.rounds} rounds with a seen drop, and ${pct(play.staysCT, play.stays)} of the ${play.stays} that ended with it on the floor`];
   AFTER.forEach((s, i) => {
     const r = play.after[i];
     lines.push(`  ${String(s).padStart(2)} s after the sight (${String(r.n).padStart(4)}): CTs within ${CLOSE} ${pct(r.close, r.cts)}, within ${NEAR} ${pct(r.near, r.cts)}, with a line to the C4 ${pct(r.line, r.cts)}; a CT has a line in ${pct(r.watched, r.n)}`);
