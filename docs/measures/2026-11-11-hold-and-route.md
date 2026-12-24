@@ -24,10 +24,8 @@ team, docs/measures/2026-11-11-economy.md).
 - **Gate G3**: the wall share is at the level of the reference bots (0.47% against 0.46%), and fatalbot is stuck
   less than half as often as they are. On the way there the wall share was not held, and two fixes for it made it
   worse and went back (section 3).
-- A bot that plays on for a recorded player can now keep that player's route (section 4), and csbih-player has a
-  switch for fatalbot as a patch (section 5). A review of the patch found two faults before it went anywhere: old
-  events piled up in the adapter while no bot played, and the static build of csbih-player failed without the
-  copy of fatalbot. Both are fixed and have a test.
+- A bot that plays on for a recorded player can now keep that player's route (section 4). Old events piled up in the
+  adapter while no bot played: this is fixed and has a test (section 5).
 - After a round is decided the bots run about and hop (section 7.1).
 
 ## 1. The measure: the bots stood
@@ -155,104 +153,17 @@ what it costs.
 - The side of the stand-ins wins as often with a route as without one (426, 430 and 415 of 948 rounds).
 - Not built: the grenades of the player at their seconds.
 
-## 5. The switch for csbih-player (a patch, applied by the owner on 2026-11-11)
+## 5. fatalbot as the bot of csbih-player
 
-csbih-player is read-only from this repository. The switch is a patch in `out/csbih-player/fatal-switch.patch`
-(git-ignored), made and tried in a copy of csbih-player made of links.
+fatalbot plays the bots of csbih-player since 2026-11-11. The record of that change is in csbih-player
+(`docs/fatalbot-switch-2026-11-11.md`). Its review found one fault in this repository:
 
-- `src/shared/game/fatal.js` (new): the host of fatalbot for a world, loaded only when it is asked for.
-- `src/shared/fatalbot/hosts/csbih/adapter.js` (new): a stand-in in the adapter's place, so that every build has
-  a file there. It says how to get the copy.
-- `tools/vendor-fatalbot.js` (new): copies the brain and the adapter of one commit of fatalbot into
-  `src/shared/fatalbot/`, over the stand-in.
-- `demo-match.js`: with a host, fatalbot plays the bots of a replay, each with the hand and the route of its
-  player. A recorded player joins the brain when it leaves its recording, and every bot leaves the brain at a
-  round's start.
-- `match.js botRound`: with a host on the world, fatalbot plays and buys for the bots of a match.
-- `web/play.js`: fatalbot plays the bots; `?bot=bot.js` in the address gives the bots of `bot.js`. In a build
-  with the stand-in alone the bots of `bot.js` play as before. The page says which bots play (`data-bots` on the
-  document, and "fatalbot" in the map label).
-- `test/game-fatal.test.js` (new): six tests; four of them skip without the copy.
-
-Two faults that a review found before the patch went anywhere, both now fixed and under a test:
-
-1. **Old events as of now** (in this repository, `b41141b`). The adapter made a frame only when a bot of the
-   brain was asked for a command, and a frame holds the events since the frame before it. In a replay no bot
-   plays until the first recorded player leaves its recording, so the first frame held every shot and kill since
-   the round's start, and the brain takes the events of a frame as of now. The arena did not show it: one side of
-   it always plays. Now the events of a step that no frame took are gone, but for the last one that tells where
-   the bomb is. The test fails on the adapter as it was (300 old shots in the first frame).
-2. **A build that fails without the copy** (in the patch). The static build of csbih-player throws when a module
-   imports a file that is absent. With the first form of the patch and no copy of fatalbot the build failed:
-   "/shared/game/fatal.js imports ../fatalbot/hosts/csbih/adapter.js, which is not a static file". The stand-in
-   is the fix.
-
-What was checked, in the copy of links:
-
-- `git apply --check` passes against csbih-player at `fe89385`, and csbih-player is unchanged.
-- The six new tests: with the copy five pass and one skips; with the stand-in alone two pass and four skip. One
-  of them plays two rounds on one host: the second round starts on the recordings again, with no bot of the
-  first round left in the brain.
-- Of the 635 tests of the copy, 632 pass and two skip. The one that fails is a test of Warcraft III maps, which
-  uses none of the patched files; the cause in the copy was not looked for. In csbih-player itself all 629 tests
-  pass without the patch. The patched tests were not run in csbih-player itself.
-- The static build, for the code alone (`build()` of `tools/build-static.js` with the files of `web/` and
-  `src/shared/` of the copy, into a scratch folder): it fails with the first form of the patch, passes with the
-  stand-in (103 files), and passes with the copy (123 files, 22 of them fatalbot's). In the built `fatal.js` the
-  import names the hashed adapter. The build throws on an import cycle: the brain has none.
-- The play page of the copy with `?bot=fatal` (de_dust2, nine bots): the page says "fatalbot" (`data-bots`, and
-  the map label "de_dust2 · 9 botova · fatalbot"), the 21 files of the copy load, and the console has no message.
-  The page sets that name only when the host was made, so the brain was made in the browser on the level of the
-  page. Without the option the page says "bot.js" and none of the copy loads.
-
-- **A replay match of real demos, in Node, through the match code of csbih-player** (`DemoMatch` with the rails
-  and the host of fatalbot, as the play page makes it): a member that stands at its start and fires, so that the
-  recorded players leave their recordings. de_dust2 (12 rounds), de_inferno, de_nuke and de_train (6 rounds
-  each): no error in 30 rounds. Each player that left its recording was played on by fatalbot with its route;
-  the brain held no bot of the round before at a round's start. The longest step, with the run alone on the
-  processor: 7.2 ms on de_dust2 and 5.9 ms on de_inferno (the bots of `bot.js`: 6.2 ms on de_dust2).
-- **The owner's steps, on a clean export of the committed tree** (`git archive HEAD`, with links to
-  `node_modules`, `assets` and `out`): the patch applies; with the stand-in alone two of the six new tests pass
-  and four skip; the script copies fatalbot in; then 627 of 635 tests pass and seven skip. The one that fails
-  (`test/import.test.js`, "the import never builds a demo of skips.json") fails on such an export without the
-  patch too, and passes in csbih-player itself.
-- The owner played free play on the page of the copy with fatalbot and reported how the bots behave (section 7).
-
-The choice of the bots is one word of `web/play.js`: `const BOTS = 'fatal'`. It is the owner's decision of
-2026-11-11 ("we're going with fatal bots right away"): fatalbot plays for every member. `?bot=bot.js` in the
-address brings the bots of `bot.js` back for that page, and `?bot=fatal` asks for fatalbot in a build whose word
-is `'bot.js'`.
-
-- **A replay on the page of the copy, in Chrome** (`/igraj?demo=<a recording of out/watch>&runda=2&igrac=5&debug=1`,
-  the copy of fatalbot at `362beb4`): the page says "fatalbot", the round runs for two minutes and into the next
-  round, and the console has no message. Nothing takes a recorded player off its recording while the member
-  stands at its start. With the member put on an enemy by a script (body to body, the rule "blocked" of
-  `rails.js`), the five Ts of that spawn went to fatalbot within 6 s: four were on their routes and one had left
-  its route to fight. The pointer of an automated browser does not lock, so the start panel was hidden by a
-  script; no hand played the round.
-- **The switch as one script** (`out/csbih-player/switch.sh`, git-ignored): it stops on a tree that is not clean,
-  applies the patch, copies fatalbot in, runs the tests, and commits the named files only (`git add -A` would take
-  the stray `.DS_Store` of that checkout into the commit). On a clone of csbih-player at `fe89385`, with the tests
-  off: one commit of 28 files, with the copy of fatalbot at `11622ae`; the six new tests there: five pass, one
-  skips (the clone has no levels). The static build of the code of that clone: 123 files, the built `fatal.js`
-  imports the hashed adapter, and the built adapter loads with the brain in Node.
-
-- **The switch is live.** The owner ran `sh out/csbih-player/switch.sh --deploy` on 2026-11-11. In csbih-player
-  itself 634 of 635 tests pass and one skips; the commit is `af5d038`, with the copy of fatalbot at `73aefba`;
-  the full static build made 14,087 files; the deploy script ended with "Deployed af5d038 to
-  https://player.gamerz.ba" and a healthy container. Nobody opened the live page from this repository.
-
-What was not checked before the switch:
-
-- The deploy itself (`deploy/deploy.sh`): it works on the live server, and this repository changes nothing
-  outside itself.
-- A full static build with the levels, the models and the timelines, and a page served from one. The patch
-  changes code only, and the build of the code was run (above). The checkout of
-  csbih-player has a static build, so its own `/igraj` answers 403 without a pass of gamerz.ba; the copy had no
-  static build and opened without one.
-
-One thing seen on the page and not from this patch: dark pointed shapes fill the right of the first view on
-de_dust2, with the option and without it.
+**Old events as of now** (`b41141b`). The adapter made a frame only when a bot of the brain was asked for a command,
+and a frame holds the events since the frame before it. In a replay no bot plays until the first recorded player
+leaves its recording. So the first frame held every shot and kill since the round's start, and the brain takes the
+events of a frame as of now. The arena did not show it: one side of it always plays. Now the events of a step that no
+frame took are gone, but for the last one that tells where the bomb is. The test fails on the adapter as it was (300
+old shots in the first frame).
 
 ## 6. The bomb play, measured (no change yet)
 
@@ -345,4 +256,3 @@ recorded Ts and CTs does not fall by more than 10 rounds each, and stuck and wal
 2. The rest of the standing after the first death (36% and 20% of the steps; the players 18% and 10%), and the
    jumps of a player that steps.
 3. The bomb play of section 6, the CTs' save first.
-4. On the owner's word: the patch of section 5 into csbih-player, and the replay page tried with it.
