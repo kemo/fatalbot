@@ -33,6 +33,9 @@ Ported from `bot.js look` and `hear`, with these rules made strict:
   limit, and a bot saw an enemy right over its head).
 - With zoom, the angle from the centre must also fit in half the field of the current zoom level. This check
   uses both yaw and pitch for an enemy and for a bomb on the floor. Smoke hides that bomb too.
+- A dropped bomb that a CT saw lies at that place for the CTs until one of them looks at the place and the bomb is gone, sees it
+  at another place, or hears the call of the plant (2026-12-24; before, the CTs knew of each pick-up at once). The game tells the
+  drop and the pick-up to the Ts only.
 - No distance hides an enemy (2026-12-22; before: a limit for each gun, 1190 to 1630 units for pistols and rifles, past
   which the bot did not see the enemy at all). With a shotgun or a knife it opens no fight past 700 or 1190 units
   (`weapons.js ENGAGE`), but it calls the enemy to its team. An enemy far away stops each run, also one with little time
@@ -511,6 +514,13 @@ them to the brain as `map.plans` (spec 02). With them:
   between steps. Keep the view of the assigned place, the plant or an entrance. A lone T or a T with at most
   30 health gives cover more weight. It steps as the others do: the recorded Ts that are hurt or alone stand for 6 s or
   more in 0% to 7% of their time. Only the last T with at most 30 health stays at its post between contacts.
+- **New (2026-12-24): the camp about a dropped bomb** (`camp.js`; the owner: CTs that saw it know of it and camp around the
+  corners). Up to 60% of the living CTs come, those with the shortest way, from up to 2,500 units. Of the recorded CTs 50% to 60%
+  are within 1,000 units of the bomb 5 to 20 s after the sight. The others keep the sites.
+  - A corner lies 200 to 900 units from the bomb and sees it. It is out of the sight of the gates of the Ts, the short ways first.
+    It has cover, it is not on the side of the Ts, and it looks at the bomb from another angle than the next CT.
+  - It is a post like one of a site: the CT steps between floors about it, and it waits there for a known enemy.
+  - A CT that does not get to its corner gives it up, and nobody takes it again for this bomb.
 - A T leaves a post that has no floor to step to and looks for another one, up to 4 times for a bomb.
 - Each place has its own stand: a T that waits for an enemy still has its waiting place of the plan.
 - **Free time** (`tactics.js freeGoal`): a round is the team's when no enemy is left alive after one lived, or

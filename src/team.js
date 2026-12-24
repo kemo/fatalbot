@@ -48,6 +48,9 @@ export class Team {
     // The dropped bomb that the bots try to take: {key (its place), tried (seconds near it), by (the bot that gets it),
     // tick} (tactics.js fetcher, beyondReach).
     this.fetch = null;
+    // The CTs about a dropped bomb: {key (its place), at (the time of the choice), ids (a Set), posts (bot id -> post), left (the
+    // corners that a bot did not get to), tick (of the last choice of a corner)} (camp.js).
+    this.camp = null;
     // The sites that a CT checked after a plant and found empty.
     this.noBomb = new Set();
     this.plan = null;

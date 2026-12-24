@@ -10,7 +10,8 @@ import { distancesTo, findPath, nearestNode, nodePoint, reaches, searchFree } fr
 import { approachPoint } from './watch.js';
 import { placeAt, placesOf } from './places.js';
 import { pointKey } from './walk.js';
-import { chooseLongPost, choosePost, inBombSite, nearestSite, postSpots, siteInfo, siteMid, siteWay, siteWays, spotsAbout, stageSpots, touches } from './sites.js';
+import { chooseLongPost, choosePost, inBombSite, nearestSite, postSpots, shelter, siteInfo, siteMid, siteWay, siteWays, spotsAbout, stageSpots, touches } from './sites.js';
+import { campOf, leaveCorner } from './camp.js';
 import { lineupGoal } from './grenades.js';
 import { killLag, placeBeside } from './roles.js';
 import { onRoute, routeGaveUp, routeGoal, routeHere } from './route.js';
@@ -369,14 +370,14 @@ function chooseGoal(c) {
   }
   if (bomb?.state === 'dropped' && me.team === 'T' && fetcher(c, bomb.point) === me.id && !beyondReach(c, bomb.point)) return { kind: 'goto', task: 'fetch', point: over(bomb.point) };
   if (route) return route;
-  c.post = postOf(c);
+  c.post = postOf(c, bomb);
   // A grenade of the map that is due about now and near: there, and the throw.
   const lineup = lineupGoal(c);
   if (lineup) return lineup;
   // An enemy known: hunt it, wait for it or fall back. Else the place of the plan before its second. Else a look
   // around when nothing happens. Else the plan.
   const contact = contactTask(c);
-  return (contact?.task === 'trade' ? contact : loot(c)) ?? contact ?? stage ?? seek(c) ?? objective(c);
+  return (contact?.task === 'trade' ? contact : loot(c)) ?? contact ?? stage ?? (c.post?.camp ? null : seek(c)) ?? objective(c);
 }
 
 /** The id of the bot that gets the dropped bomb: one answer a tick for the team. */
@@ -444,10 +445,10 @@ function steppingHold(c, task, base, spots, look, { steady = false, ...extra } =
 }
 
 /**
- * The post of a defender now: its own of the plan, or one at the site that the team rotates to. Null for an attacker
- * and for a map with no post.
+ * The post of a defender now: a corner about a dropped bomb (camp.js), its own of the plan, or one at the site that the team
+ * rotates to. Null for an attacker and for a map with no post.
  */
-function postOf(c) {
+function postOf(c, bomb) {
   const { me, bot, s, team, time, random, brain } = c;
   const plan = team.plan;
   if (me.team !== 'CT' || !plan?.posts) return null;
@@ -470,6 +471,17 @@ function postOf(c) {
       plan.posts.set(bot.id, own);
       team.take('post', bot.id, own.point);
     }
+  }
+  const camp = bomb?.state === 'dropped' ? campOf(c, bomb.point) : null;
+  if (camp) {
+    if (s.camp !== camp) team.take('post', bot.id, camp.point);
+    s.camp = camp;
+    s.rotate = null;
+    return camp;
+  }
+  if (s.camp) {
+    s.camp = null;
+    team.take('post', bot.id, own?.point ?? null);
   }
   // The whole team rotates, or this bot goes over on the first sign of an attack (plan.js lean).
   const to = plan.rotate ?? plan.leans?.get(bot.id) ?? null;
@@ -577,7 +589,7 @@ function objective(c) {
     const post = c.post;
     if (!post?.point) return { kind: 'hold', point: null };
     // A post of the level has floors about it that watch the same way in: the bot steps between them.
-    let spots = postSpots(c.brain, post.site, post.point);
+    let spots = post.camp ? post.spots : postSpots(c.brain, post.site, post.point);
     if (post.long) spots = post.spots ??= spots.filter((p) => c.brain.ports.traceLine(eyeAt(p), eyeAt(post.watch)) >= 1);
     const stand = restless(c, post.point, spots);
     const at = stand.at;
@@ -586,7 +598,7 @@ function objective(c) {
     // to the post looks along its own way. A post of a mined setup has the view of the player who stood there.
     const settled = there || stand.settled;
     const look = !settled ? null : post.yaw !== null && post.yaw !== undefined ? { yaw: post.yaw, pitch: 0 } : post.watch ? toward(eyeOf(me), eyeAt(post.watch)) : null;
-    return { kind: 'hold', task: plan.posts.get(c.bot.id)?.site !== post.site ? 'rotate' : 'site', point: at, look, rest: there, walk: settled && !there };
+    return { kind: 'hold', task: post.camp ? 'camp' : plan.posts.get(c.bot.id)?.site !== post.site ? 'rotate' : 'site', point: at, look, rest: there, walk: settled && !there };
   }
   const at = time >= plan.goAt ? siteSpot(c, plan.site) : null;
   if (at) return { kind: 'hold', task: 'site', point: at, look: null };
@@ -939,17 +951,6 @@ function entryOf(c, bomb) {
   return from;
 }
 
-// Test cover behind and on both sides of a standing player. A surface at the shoulder
-// counts more than one at the end of the 192 unit local move in mark 2.
-function shelter(ports, p, watch) {
-  const eye = eyeAt(p);
-  const scale = 192 / (flat(p, watch) || 1);
-  const x = (watch[0] - p[0]) * scale;
-  const y = (watch[1] - p[1]) * scale;
-  const cover = (dx, dy) => 1 - ports.traceLine(eye, [p[0] + dx, p[1] + dy, eye[2]]);
-  return cover(-x, -y) + Math.max(cover(y, -x), cover(-y, x));
-}
-
 /**
  * Share the bomb and the visible ways in. Reserve both the post and the next step. One T watches the bomb. The others
  * need no line to it: after a plant the recorded Ts have one in 16% to 19% of their time.
@@ -1254,7 +1255,7 @@ function contactTask(c) {
   if (task.kind === 'ambush') {
     // An anchor waits at its post of this moment: a rotation moves it while it watches.
     const post = task.anchor ? c.post?.point ?? null : null;
-    if (post) return steppingHold(c, 'ambush', post, postSpots(c.brain, c.post.site, post), look, { steady });
+    if (post) return steppingHold(c, 'ambush', post, c.post.camp ? c.post.spots : postSpots(c.brain, c.post.site, post), look, { steady });
     // With no post: about the place where the contact found it.
     task.at ??= [...o];
     task.spots ??= spotsAbout(c.brain, task.at);
@@ -1342,6 +1343,7 @@ export function forgetGoal(c, goal = null) {
   s.task = null;
   s.seek = null;
   s.flee = null;
+  if (goal?.task === 'camp') leaveCorner(c);
   releasePost(c);
 }
 

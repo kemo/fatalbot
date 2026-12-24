@@ -72,6 +72,19 @@ const GATES_KEPT = 32;
 
 const eyeAt = (p) => [p[0], p[1], p[2] + EYE];
 
+/**
+ * The cover (0 to 2) of a standing player at `p` that looks at `watch`: behind it, and at its better side. A surface at the
+ * shoulder counts more than one at the end of the 192 unit local move in mark 2.
+ */
+export function shelter(ports, p, watch) {
+  const eye = eyeAt(p);
+  const scale = 192 / (flat(p, watch) || 1);
+  const x = (watch[0] - p[0]) * scale;
+  const y = (watch[1] - p[1]) * scale;
+  const cover = (dx, dy) => 1 - ports.traceLine(eye, [p[0] + dx, p[1] + dy, eye[2]]);
+  return cover(-x, -y) + Math.max(cover(y, -x), cover(-y, x));
+}
+
 /** The middle of a bomb site, at the height of a player on its floor. */
 export const siteMid = (site) => [(site.mins[0] + site.maxs[0]) / 2, (site.mins[1] + site.maxs[1]) / 2, site.mins[2] + 36];
 

@@ -25,6 +25,8 @@ const BOMB_EARSHOT = 900;
 const BEEP_EARSHOT = 1000;
 // A CT sees a bomb on the floor this far away.
 const BOMB_SIGHT = 1500;
+// A dropped bomb this far from the place that the CTs know lies at another place (units).
+const BOMB_MOVED = 32;
 // The bot that gets a dropped bomb changes when another one is this much nearer by its way (units). A bot with no way
 // comes after every bot with one.
 const CLOSER = 64;
@@ -466,16 +468,21 @@ export function look(c) {
   s.lastSeenEye = best.eye;
 }
 
-/** A CT learns of the bomb by its eyes and ears: where it lies, or that a site holds none. */
+/**
+ * A CT learns of the bomb by its eyes and ears: where it lies, or that a site holds none. A dropped bomb that a CT saw lies
+ * there for the team until a CT looks at the place and it is gone: no message tells the CTs of a pick-up.
+ */
 function bombLook(c, eye, clear, blind = false) {
   const { me, frame, team, time, brain } = c;
   const bomb = frame.bomb;
+  const sees = (at) => {
+    const to = toward(eye, at);
+    return !blind && to.distance < BOMB_SIGHT && inView(c, to) && clear(eye, [at[0], at[1], at[2] + 4]) && !smoked(frame.smokes, eye, at);
+  };
+  if (team.bomb?.state === 'dropped' && (bomb?.state !== 'dropped' || distance(bomb.origin, team.bomb.point) > BOMB_MOVED) && sees(team.bomb.point)) team.bomb = null;
   if (!bomb || (bomb.state !== 'planted' && bomb.state !== 'dropped')) return;
-  if (team.bomb?.state === bomb.state && team.bomb.point) return;
-  const to = toward(eye, bomb.origin);
-  const sees = !blind && to.distance < BOMB_SIGHT && inView(c, to) && clear(eye, [bomb.origin[0], bomb.origin[1], bomb.origin[2] + 4]) && !smoked(frame.smokes, eye, bomb.origin);
-  const hears = bomb.state === 'planted' && to.distance < BEEP_EARSHOT;
-  if (sees || hears) {
+  if (team.bomb?.state === bomb.state && team.bomb.point && (bomb.state === 'planted' || distance(bomb.origin, team.bomb.point) <= BOMB_MOVED)) return;
+  if (sees(bomb.origin) || (bomb.state === 'planted' && distance(eye, bomb.origin) < BEEP_EARSHOT)) {
     team.bomb = { state: bomb.state, point: [...bomb.origin], site: bomb.state === 'planted' ? siteOf(brain, bomb.origin) : null, time };
     return;
   }
@@ -522,7 +529,8 @@ export function track(c) {
 /**
  * What this bot knows of the bomb: {state, point, site, mine, carrier, explodeAt, defuser, defuseHeard}, or null.
  * A T knows its team's bomb (the radar shows it). A CT knows a plant from the call, and the place only once the
- * team saw or heard it. Every player can count the bomb's seconds from the call.
+ * team saw or heard it. It knows a dropped bomb from the sight of a CT, and not that a T took it since (bombLook).
+ * Every player can count the bomb's seconds from the call.
  */
 export function bombFor(c) {
   const { me, frame, team } = c;
@@ -538,10 +546,11 @@ export function bombFor(c) {
     };
   }
   const known = team.bomb;
-  if (!known || known.state !== bomb.state) return null;
+  if (!known || (known.state !== bomb.state && known.state !== 'dropped')) return null;
+  const planted = known.state === 'planted';
   return {
     state: known.state, point: known.point, site: known.site, mine: false, carrier: null,
-    explodeAt: bomb.state === 'planted' ? bomb.explodeAt : null, defuser: bomb.defuser ?? null, defuseHeard: false,
+    explodeAt: planted ? bomb.explodeAt : null, defuser: planted ? bomb.defuser ?? null : null, defuseHeard: false,
   };
 }
 
