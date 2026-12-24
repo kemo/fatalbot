@@ -61,14 +61,15 @@ const LONG_SIGHT = 800;
 const LONG_MOST = 1600;
 const LONG_STEP = 3;
 
+// The guards of a planted bomb stand this far from it (units).
+export const GUARD = 320;
 // The gates of a bomb: the floors at which a player comes within GATE_WAY of it by its way (units). Two gates lie GATE_APART or
 // more from each other, or GATE_RISE in height. A gate whose way from the spawn is over GATE_DETOUR times the shortest is none.
 const GATE_WAY = 800;
 const GATE_APART = 250;
 const GATE_RISE = 96;
 const GATE_DETOUR = 2.5;
-// A gate nearer than this to a player is no angle that it watches. A bit mask holds at most GATES_MOST gates.
-const GATE_NEAR = 240;
+// A bit mask holds the gates (scan.js).
 const GATES_MOST = 30;
 // So many places of a bomb are kept for a level and a side.
 const GATES_KEPT = 32;
@@ -86,6 +87,14 @@ export function shelter(ports, p, watch) {
   const y = (watch[1] - p[1]) * scale;
   const cover = (dx, dy) => 1 - ports.traceLine(eye, [p[0] + dx, p[1] + dy, eye[2]]);
   return cover(-x, -y) + Math.max(cover(y, -x), cover(-y, x));
+}
+
+/** The place of a guard of the bomb at `bomb`: GUARD units from it toward `from`, where the graph has a floor. */
+export function guardSpot({ nav }, from, bomb) {
+  const k = min(1, GUARD / (flat(from, bomb) || 1));
+  const want = [bomb[0] + (from[0] - bomb[0]) * k, bomb[1] + (from[1] - bomb[1]) * k, bomb[2] + 36];
+  const n = nearestNode(nav, want, 6);
+  return n >= 0 ? nodePoint(nav, n) : want;
 }
 
 /** The middle of a bomb site, at the height of a player on its floor. */
@@ -224,22 +233,6 @@ export function gatesOf(brain, point, side = 'CT') {
   if (known.size >= GATES_KEPT) known.clear();
   known.set(bomb, gates);
   return gates;
-}
-
-/** The gates that a player at the floor `node` has a clear line to, as a bit mask (bit k for gate k). Found once for each floor. */
-export function gatesSeen(brain, gates, node) {
-  const { nav, ports } = brain;
-  const seen = (gates.seen ??= new Map());
-  let mask = seen.get(node);
-  if (mask === undefined) {
-    const p = nodePoint(nav, node);
-    mask = 0;
-    gates.forEach((g, k) => {
-      if (flat(g.point, p) >= GATE_NEAR && ports.traceLine(eyeAt(p), eyeAt(g.point)) >= 1) mask |= 1 << k;
-    });
-    seen.set(node, mask);
-  }
-  return mask;
 }
 
 /** Where the routes from one team's spawn come within ENTRY_DISTANCE of the site. `ways` takes the route of each. */

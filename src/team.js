@@ -48,9 +48,11 @@ export class Team {
     // The dropped bomb that the bots try to take: {key (its place), tried (seconds near it), by (the bot that gets it),
     // tick} (tactics.js fetcher, beyondReach).
     this.fetch = null;
-    // The CTs about a dropped bomb: {key (its place), at (the time of the choice), ids (a Set), posts (bot id -> post), left (the
-    // corners that a bot did not get to), tick (of the last choice of a corner)} (camp.js).
+    // The CTs about a dropped bomb: {key (its place), bomb, scan, at (the time of the choice), ids (of the CTs that come, in order),
+    // posts (bot id -> post), left (the corners that a bot did not get to)} (camp.js).
     this.camp = null;
+    // The Ts about a planted bomb: {key (its place), bomb, gates, points, scan, who, queue, next, guard, called} (angles.js).
+    this.hold = null;
     // The sites that a CT checked after a plant and found empty.
     this.noBomb = new Set();
     this.plan = null;
@@ -176,9 +178,10 @@ export class Team {
     else map.delete(id);
   }
 
-  /** A player of the team died: the places that it took are free for a teammate that chooses later. */
+  /** A player of the team died or left: the places that it took are free for a teammate that chooses later. */
   free(id) {
     this.pickups.delete(id);
     for (const map of this.taken.values()) map.delete(id);
+    this.camp?.posts.delete(id);
   }
 }

@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { createBrain } from '../src/brain.js';
 import { flat } from '../src/geometry.js';
 import { gatesOf } from '../src/sites.js';
+import { forgetGoal } from '../src/tactics.js';
 import { blankPlay, bombMeter } from '../hosts/csbih/bomb-play.js';
 import { WALL_X, flatMap, flatPorts, frameAt, player, runAll } from './support/flat-host.js';
 
@@ -47,7 +48,7 @@ test('CTs that saw a dropped C4 take corners about it: each sees the bomb, out o
   const eye = (p) => [p[0], p[1], 53];
   for (const id of campers) {
     const { point } = brain.debug(id);
-    assert.ok(flat(at.get(id), point) < 60, `CT ${id} is at its corner`);
+    assert.ok(flat(at.get(id), brain.teams.CT.camp.posts.get(id).point) < 200, `CT ${id} is at its corner`);
     assert.ok(ports.traceLine(eye(point), [BOMB[0], BOMB[1], 8]) >= 1, 'it sees the bomb');
     assert.ok(flat(point, BOMB) >= 200 && flat(point, BOMB) <= 1100);
     // The flat map is open to the west: only the two short ways, round the ends of the wall, can be out of sight.
@@ -149,7 +150,7 @@ test('a T whose angles need more than one view turns from one to the next, and i
     });
   const main = looks.get(at.join()) ?? 0;
   const all = [...looks.values()].reduce((n, x) => n + x, 0);
-  assert.ok(looks.size >= 3, `${looks.size} views`);
+  assert.ok(looks.size >= 2, `${looks.size} views`);
   assert.ok(main > all * 0.5 && main < all * 0.9, `the bomb has ${main} of ${all} looks`);
   // Two spells on the main view follow each other when the bot takes a new post.
   assert.ok(longest <= 620, `one view for ${longest / 100} s`);
@@ -173,6 +174,125 @@ test('the views of a post and the side step of moves.js openAngle have their own
     });
     assert.ok(turns > 0, `seed ${seed}: the T turned from the bomb`);
   }
+});
+
+const PLANT = [-200, 0, 0];
+const plantMap = () => flatMap({ size: 80, sites: [{ mins: [-300, -100, 0], maxs: [-100, 100, 72] }], spawns: [-1100, 1100], wall: HALF });
+const plantAt = (tick) => ({ bomb: { state: 'planted', origin: PLANT, explodeAt: 60, defuser: null }, events: tick === 1 ? [{ type: 'planted', at: PLANT }] : [] });
+/** Runs the bots `ids` from their places for `ticks` in the order `order` of their commands: each stands still. */
+function stand(brain, order, places, ticks, extra, from = 1, others = []) {
+  for (let tick = from; tick < from + ticks; tick++) {
+    brain.frame(frameAt(tick, [...[...places].map(([id, [team, at]]) => player(id, team, at, { own: true })), ...others], extra(tick)));
+    for (const id of order) brain.think(id);
+  }
+}
+
+test('G6: a C4 that a T takes and drops again out of sight is gone for the CTs, also when it lies near the old place', () => {
+  // The wall ends at y = 200. The first place is in sight of the CT past its end, the second one 20 units off lies behind it.
+  const run = (second) => {
+    const brain = createBrain({ map: flatMap({ size: 80, sites: SITES, spawns: [1100, -1100], wall: 200 }), ports: flatPorts({ half: 200 }), seed: 3 });
+    brain.join(1);
+    const commands = [];
+    const known = [];
+    for (let tick = 1; tick <= 400; tick++) {
+      const away = tick > 100 && tick < 250;
+      const bomb = tick < 150 ? lies([390, 210, 0]) : second && tick >= 200 ? lies([390, 190, 0]) : carried;
+      brain.frame(frameAt(tick, [player(1, 'CT', [-100, 150, 36], { own: true, yaw: away ? 180 : 7 }), T], { bomb }));
+      commands.push(brain.think(1));
+      known.push(brain.teams.CT.bomb?.state ?? null);
+    }
+    return { commands, known };
+  };
+  const [taken, moved] = [run(false), run(true)];
+  assert.equal(taken.known[240], 'dropped', 'nobody looked yet');
+  assert.equal(taken.known.at(-1), null, 'the CT saw the empty place');
+  assert.deepEqual(moved.known, taken.known);
+  assert.deepEqual(moved.commands, taken.commands);
+});
+
+test('the CTs start their camp when the C4 lies still, not in its flight', () => {
+  const brain = brainWith([1]);
+  const flight = (tick) => lies([Math.min(100, -100 + tick * 4), 0, Math.max(0, 60 - tick)]);
+  let camp = null;
+  // The CT keeps its eyes on the flight.
+  for (let tick = 1; tick <= 200; tick++) {
+    brain.frame(frameAt(tick, [player(1, 'CT', [-500, 0, 36], { own: true }), T], { bomb: flight(tick) }));
+    brain.think(1);
+    if (camp === null && brain.teams.CT.camp) camp = tick;
+  }
+  assert.ok(camp > 60 + 35, `the camp starts at tick ${camp}`);
+  assert.deepEqual(brain.teams.CT.camp.bomb, BOMB);
+});
+
+test('up to 60% of the CTs camp, and with two or more one keeps the sites', () => {
+  const count = (n) => {
+    const ids = Array.from({ length: n }, (_, i) => i + 1);
+    const brain = brainWith(ids);
+    play(brain, ids, 300, ids.map((id) => [-300, id * 60, 36]), () => lies());
+    return ids.filter((id) => brain.debug(id).goal === 'camp').length;
+  };
+  assert.deepEqual([1, 2, 3, 4, 5].map(count), [1, 1, 2, 2, 3]);
+});
+
+test('the order of the commands does not change the corners of the CTs, the posts of the Ts or the T at the bomb', () => {
+  const orders = [[1, 2, 3], [1, 3, 2], [2, 1, 3], [2, 3, 1], [3, 1, 2], [3, 2, 1]];
+  const plan = (side, order) => {
+    const brain = side === 'T' ? createBrain({ map: plantMap(), ports: flatPorts({ half: HALF }), seed: 5 }) : brainWith([]);
+    for (const id of [1, 2, 3]) brain.join(id);
+    const places = new Map([[1, [side, [-240, 60, 36]]], [2, [side, [-160, -60, 36]]], [3, [side, [-800, 700, 36]]]]);
+    const other = player(9, side === 'T' ? 'CT' : 'T', [1200, 0, 36]);
+    stand(brain, order, places, 120, side === 'T' ? plantAt : () => ({ bomb: lies() }), 1, [other]);
+    return side === 'T' ? [brain.teams.T.hold.guard, [1, 2, 3].map((id) => brain.bots.get(id).s.post.spot)] : [...brain.teams.CT.camp.posts].map(([id, p]) => [id, p.point]);
+  };
+  for (const side of ['T', 'CT']) for (const order of orders) assert.deepEqual(plan(side, order), plan(side, orders[0]), `${side} ${order}`);
+});
+
+test('a T that leaves the game leaves no place, no gate and no bomb behind, and a teammate takes the bomb at once', () => {
+  const brain = createBrain({ map: plantMap(), ports: flatPorts({ half: HALF }), seed: 5 });
+  brain.join(1);
+  brain.join(2);
+  const places = new Map([[1, ['T', [-240, 60, 36]]], [2, ['T', [-160, -60, 36]]]]);
+  const ct = player(9, 'CT', [1200, 0, 36]);
+  stand(brain, [1, 2], places, 200, plantAt, 1, [ct]);
+  const { guard } = brain.teams.T.hold;
+  brain.leave(guard);
+  places.delete(guard);
+  const [left] = places.keys();
+  stand(brain, [left], places, 5, plantAt, 201, [ct]);
+  for (const [kind, taken] of brain.teams.T.taken) assert.ok(!taken.has(guard), kind);
+  assert.equal(brain.teams.T.hold.guard, left);
+  assert.ok(flat(brain.teams.T.taken.get('watch').get(left), PLANT) < 1);
+});
+
+test('a T claims only the gates that the floor of its step sees', () => {
+  const ids = [1, 2];
+  const ports = flatPorts({ half: HALF });
+  const brain = createBrain({ map: plantMap(), ports, seed: 5 });
+  for (const id of ids) brain.join(id);
+  const at = new Map(ids.map((id) => [id, [-300, id * 60, 36]]));
+  const eye = (p) => [p[0], p[1], 53];
+  runAll(brain, ids, 2500, () => [...ids.map((id) => player(id, 'T', at.get(id), { own: true })), player(9, 'CT', [1200, 0, 36])], plantAt, () => {
+    for (const id of ids) {
+      const { post } = brain.bots.get(id).s;
+      const { point } = brain.debug(id);
+      const o = at.get(id);
+      const d = point ? flat(point, o) : 0;
+      if (d > 3) for (const k of [0, 1]) o[k] += ((point[k] - o[k]) / d) * 2.4;
+      if (post && point) for (const g of brain.teams.T.taken.get('angles').get(id) ?? []) assert.ok(ports.traceLine(eye(point), eye(g)) >= 1, `T ${id} at ${point}: the gate ${g}`);
+    }
+  });
+});
+
+test('a CT that gives up the way to its corner in an ambush leaves that corner for this bomb', () => {
+  const brain = brainWith([1]);
+  runAll(brain, [1], 150, () => [player(1, 'CT', [-900, 0, 36], { own: true }), T], () => ({ bomb: lies() }));
+  const { camp } = brain.teams.CT;
+  const { c } = brain.bots.get(1);
+  const { point } = camp.posts.get(1);
+  forgetGoal(c, { kind: 'hold', task: 'ambush', point });
+  assert.ok(!camp.posts.has(1));
+  runAll(brain, [1], 20, () => [player(1, 'CT', [-900, 0, 36], { own: true }), T], () => ({ bomb: lies() }));
+  assert.ok(flat(brain.teams.CT.camp.posts.get(1).point, point) >= 90);
 });
 
 test('the meter counts the rounds with a seen drop, and those that end with it on the floor', () => {

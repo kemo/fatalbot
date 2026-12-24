@@ -82,7 +82,8 @@ function planted(origins, health, origin = [-1571, 2521, 0]) {
     return player;
   });
   host.heard([{ type: 'planted', at: world.bomb.origin }]);
-  world.step();
+  // The team gives its posts over some ticks (angles.js planPosts).
+  for (let i = 0; i < 100 && (!i || origins.some((_, id) => !brain.bots.get(id).s.post)); i++) world.step();
   return { world, host, brain, players };
 }
 
@@ -204,12 +205,12 @@ test('two Ts keep a plant watcher when they refresh their posts', { skip }, () =
   }
 });
 
-test('a T watching the plant leaves the CT approach clear', { skip }, () => {
+test('a T watching the plant leaves each way of the CTs clear', { skip }, () => {
   const { world, brain } = planted([[-1571, 2521, 36], [-1617, 2722, 36]], 100, [-1648, 2704, 0]);
   for (let i = 0; i < 500; i++) {
     const guard = [...brain.bots.values()].find((bot) => flat(bot.s.post.watch, world.bomb.origin) < 1);
     assert.ok(guard);
-    assert.ok(flat(guard.s.lastPoint, brain.teams.T.entry.point) >= 300, String(guard.s.lastPoint));
+    for (const g of brain.teams.T.hold.points) assert.ok(flat(guard.s.lastPoint, g) >= 300, `${guard.s.lastPoint} at the gate ${g}`);
     world.step();
   }
 });
@@ -242,4 +243,57 @@ test('leaving a post releases the position, next step and view together', { skip
     assert.deepEqual(claims(), []);
     assert.equal(brain.bots.get(0).s.post, null);
   }
+});
+
+test('at B two Ts claim only the gates that the floor of their step sees', { skip }, () => {
+  const { world, brain, host } = planted([[-1571, 2521, 36], [-1617, 2722, 36]], 100);
+  const eye = (p) => [p[0], p[1], p[2] + 17];
+  for (let i = 0; i < 1500; i++) {
+    world.step();
+    for (const id of [0, 1]) {
+      const { point } = brain.debug(id);
+      const claims = brain.teams.T.taken.get('angles')?.get(id) ?? [];
+      if (!point || !brain.bots.get(id).s.post) continue;
+      for (const g of claims) assert.ok(host.ports.traceLine(eye(point), eye(g)) >= 1, `T ${id}, tick ${i}: from ${point} no line to the gate ${g}`);
+    }
+  }
+});
+
+test('a CT at a C4 in the middle of Dust II takes a corner that no way of the Ts sees', { skip }, () => {
+  const { world, host, brain } = session();
+  const at = [-416, 1856, -128];
+  world.addPlayer({ id: 1, team: 'CT', origin: [-580, 2174, -92], yaw: -62, controller: host.controller(1) });
+  world.addPlayer({ id: 9, team: 'T', origin: brain.spawnMid.T, yaw: 90 });
+  world.bomb = { state: 'dropped', origin: at, carrier: null, busy: null };
+  world.freezeUntil = 0;
+  for (let i = 0; i < 200 && !brain.teams.CT.camp?.posts.get(1); i++) world.step();
+  const { point } = brain.teams.CT.camp.posts.get(1);
+  const line = (to) => host.ports.traceLine([point[0], point[1], point[2] + 17], to) >= 1;
+  assert.ok(line([at[0], at[1], at[2] + 8]), 'it sees the C4');
+  for (const g of gatesOf(brain, at, 'T')) assert.ok(!line([g.point[0], g.point[1], g.point[2] + 17]), `${point} is in sight of ${g.point}`);
+});
+
+test('the work for the posts after a plant is spread over the ticks', { skip }, () => {
+  const { world, brain } = session();
+  let lines = 0;
+  const { traceLine } = brain.ports;
+  brain.ports.traceLine = (...args) => {
+    lines++;
+    return traceLine(...args);
+  };
+  brain.join(1);
+  brain.join(2);
+  const at = [-1571, 2521, 0];
+  const own = { money: 0, armor: 0, helmet: false, kit: false, weapons: { knife: { clip: 0, reserve: 0 }, ak47: { clip: 30, reserve: 90 } }, punch: [0, 0], zoom: 0, blindUntil: 0, stamina: 0, reloading: false, hurt: null, canBuy: false };
+  const p = (id, team, origin, mine) => ({ id, team, alive: true, origin, velocity: [0, 0, 0], yaw: 0, pitch: 0, eye: 17, ducked: false, onGround: true, onLadder: false, health: 100, weapon: 'ak47', silenced: false, own: mine });
+  const most = [];
+  for (let tick = 1; tick <= 300; tick++) {
+    lines = 0;
+    brain.frame({ time: tick / 100, dt: 0.01, round: { number: 1, phase: 'live', timeLeft: 60, c4Timer: 35, knives: false, score: null }, smokes: [], players: [p(1, 'T', [-1571, 2521, 36], own), p(2, 'T', [-1617, 2722, 36], own), p(9, 'CT', brain.spawnMid.CT, null)],
+      bomb: tick < 5 ? null : { state: 'planted', origin: at, carrier: null, explodeAt: 40, defuser: null, arming: null }, events: tick === 5 ? [{ type: 'planted', player: 1, at }] : [] });
+    most.push(lines);
+  }
+  assert.ok(brain.bots.get(1).s.post && brain.bots.get(2).s.post);
+  // The scan has 250 lines a tick. The choice of one T and its steps come on top.
+  assert.ok(Math.max(...most) < 700, `${Math.max(...most)} lines in one tick`);
 });

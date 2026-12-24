@@ -25,8 +25,6 @@ const BOMB_EARSHOT = 900;
 const BEEP_EARSHOT = 1000;
 // A CT sees a bomb on the floor this far away.
 const BOMB_SIGHT = 1500;
-// A dropped bomb this far from the place that the CTs know lies at another place (units).
-const BOMB_MOVED = 32;
 // The bot that gets a dropped bomb changes when another one is this much nearer by its way (units). A bot with no way
 // comes after every bot with one.
 const CLOSER = 64;
@@ -470,7 +468,8 @@ export function look(c) {
 
 /**
  * A CT learns of the bomb by its eyes and ears: where it lies, or that a site holds none. A dropped bomb that a CT saw lies
- * there for the team until a CT looks at the place and it is gone: no message tells the CTs of a pick-up.
+ * there for the team until a CT looks at the place and it is gone: no message tells the CTs of a pick-up. `time` is since when it
+ * lies at that place, or when it was last seen in its flight.
  */
 function bombLook(c, eye, clear, blind = false) {
   const { me, frame, team, time, brain } = c;
@@ -479,14 +478,19 @@ function bombLook(c, eye, clear, blind = false) {
     const to = toward(eye, at);
     return !blind && to.distance < BOMB_SIGHT && inView(c, to) && clear(eye, [at[0], at[1], at[2] + 4]) && !smoked(frame.smokes, eye, at);
   };
-  if (team.bomb?.state === 'dropped' && (bomb?.state !== 'dropped' || distance(bomb.origin, team.bomb.point) > BOMB_MOVED) && sees(team.bomb.point)) team.bomb = null;
-  if (!bomb || (bomb.state !== 'planted' && bomb.state !== 'dropped')) return;
-  if (team.bomb?.state === bomb.state && team.bomb.point && (bomb.state === 'planted' || distance(bomb.origin, team.bomb.point) <= BOMB_MOVED)) return;
-  if (sees(bomb.origin) || (bomb.state === 'planted' && distance(eye, bomb.origin) < BEEP_EARSHOT)) {
-    team.bomb = { state: bomb.state, point: [...bomb.origin], site: bomb.state === 'planted' ? siteOf(brain, bomb.origin) : null, time };
+  // The eyes come first: the place of a bomb that no CT sees must not tell that the old place is empty, or that it is not.
+  if (bomb?.state === 'dropped' && sees(bomb.origin)) {
+    const known = team.bomb?.state === 'dropped' ? team.bomb.point : null;
+    if (!known || distance(known, bomb.origin) > 0) team.bomb = { state: 'dropped', point: [...bomb.origin], site: null, time };
     return;
   }
-  if (bomb.state !== 'planted' || team.bomb?.state !== 'planted') return;
+  if (team.bomb?.state === 'dropped' && sees(team.bomb.point)) team.bomb = null;
+  if (bomb?.state !== 'planted' || (team.bomb?.state === 'planted' && team.bomb.point)) return;
+  if (sees(bomb.origin) || distance(eye, bomb.origin) < BEEP_EARSHOT) {
+    team.bomb = { state: 'planted', point: [...bomb.origin], site: siteOf(brain, bomb.origin), time };
+    return;
+  }
+  if (team.bomb?.state !== 'planted') return;
   // In a site with no bomb in sight or earshot: not this one (the beep carries over a whole site). With one site
   // left, it is that one.
   brain.map.bombSites.forEach((site, k) => {

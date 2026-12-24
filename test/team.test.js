@@ -951,13 +951,19 @@ test('a T takes the vacant plant view before the next refresh when the watcher l
     brain.think(2);
     return brain.teams.T.taken.get('watch');
   }
-  const views = step(1, [{ type: 'planted', at: bomb.origin }]);
+  step(1, [{ type: 'planted', at: bomb.origin }]);
+  // The team gives its posts over some ticks, then again 2 s later (angles.js planPosts).
+  let views = null;
+  for (let tick = 2; tick <= 60; tick++) views = step(tick, []);
   assert.deepEqual(views.get(1), bomb.origin);
   assert.ok(views.get(2)[0] < bomb.origin[0] - 500, 'the second T watches the CT side');
   // Only the first bot is close enough to hear the event.
-  step(2, [{ type: 'defusing', player: 9 }]);
-  step(80, []);
+  step(61, [{ type: 'defusing', player: 9 }]);
+  let tick = 62;
+  for (; tick <= 140 && brain.debug(1).goal !== 'stop-defuse'; tick++) step(tick, []);
   assert.equal(brain.debug(1).goal, 'stop-defuse');
+  // The next frame gives the bomb to the second T.
+  step(tick, []);
   assert.ok(!views.has(1));
   assert.deepEqual(views.get(2), bomb.origin);
 });

@@ -505,30 +505,35 @@ them to the brain as `map.plans` (spec 02). With them:
   its feet when a sign of that enemy is under 2 s old and within 700 units, on its own floor or in its sight. The floors about a cover are out of the
   enemy's sight; the floors about a post after the plant see what the post watches and have
   cover: nearly that of the post, or 0.8 of 2 (`tactics.js STEP_COVER`).
-- **New (2026-12-24): the angles after a plant** (`sites.js gatesOf`, `tactics.js postPlant`; the owner: the Ts cover as many
-  angles as possible). A gate is a floor at which a CT comes within 800 units of the bomb by its way. The search goes out from the
-  bomb, so it finds each way in and not only the shortest ones from the CT spawn. Two gates lie 250 units apart.
-  - One T watches the bomb at each refresh. The others need no line to it: the recorded Ts have one in 16% to 19% of their time
-    after a plant (docs/measures/2026-12-22-audit.md).
-  - Each T takes the post that adds the most to the gates that its team has in line. A gate that no teammate has counts in full, one
-    that a teammate has 15%. A gate with a short way from the CT spawn counts more, and so does the gate of the freshest CT call.
-  - A view holds the gates within 40 degrees of it. The main view is the one that holds the most. A T whose gates need more than one
-    view turns from one to the next: 1.5 to 3 s on the main one, 0.6 to 1.4 s on each other one.
-  - Each refresh (2 s) tries 80 other floors. A T leaves its post only for one that is worth clearly more. A T that will not move
-    again tries 320 floors at once.
-  - A position within 300 units of a gate is rated lower for every view, and the next step keeps clear of the gates too.
-  - The posts lie at least 250 units apart when there is room, and the next steps 180 units. All reservations end when the bot
-    leaves the post. The cover behind and at both sides counts. A lone T or a T with at most 30 health gives it more
-    weight, and 40% of the weight to its angles: each angle that it sees also sees it.
-  - A lone or hurt T steps as the others do: the recorded ones stand for 6 s or more in 0% to 7% of their time. Only the last T with
-    at most 30 health stays at its post between contacts.
+- **New (2026-12-24): the angles after a plant** (`angles.js`; the owner: the Ts cover as many angles as possible). A gate is a floor
+  at which a CT comes within 800 units of the bomb by its way (`sites.js gatesOf`). The search goes out from the bomb, so it finds
+  each way in and not only the shortest ones from the CT spawn. Two gates lie 250 units apart.
+  - The team makes the choice in the frame, before any bot thinks: first the T with the shortest way to the bomb, which watches it, then
+    the others by their way, one in a tick. The order of the commands does not count. A death, a wound, a T that leaves or one that
+    comes back from another task starts a new choice at once, else each 2 s.
+  - The team reads the lines of all floors 300 to 1,200 units from the bomb once (`scan.js`), 250 lines in a tick. The first choice
+    comes after 160 floors. A T that will not move again waits for all of them. The lines of the winner are read again: a door moves.
+  - Each T takes the post that adds the most to the gates that its team covers. A gate that no teammate has counts in full, one that a
+    teammate has 5%. A gate with a short way from the CT spawn counts more, and so does the one where the team expects the CTs.
+  - A view holds the gates within 40 degrees of it. A gate that the T must turn to counts 40%. So a post that has the bomb and a gate,
+    or two gates, in one view comes before one with a gate at the back. The T turns from one view to the next: 1.5 to 3 s on the main
+    one, 0.6 to 1.4 s on each other one.
+  - The other Ts need no line to the bomb: the recorded Ts have one in 16% to 19% of their time after a plant
+    (docs/measures/2026-12-22-audit.md).
+  - A T claims only the gates that the floor of its step sees. Floors that keep all of them come first.
+  - A position within 300 units of a gate is rated lower, and the next step keeps clear of the gates too. The posts lie at least 250
+    units apart when there is room, and the next steps 180 units.
+  - The cover behind and at both sides counts. A lone T or a T with at most 30 health gives it more weight, and 40% of the weight to
+    its angles: each angle that it sees also sees it. It steps as the others do: the recorded ones stand for 6 s or more in 0% to 7%
+    of their time. Only the last T with at most 30 health stays at its post between contacts.
 - **New (2026-12-24): the camp about a dropped bomb** (`camp.js`; the owner: CTs that saw it know of it and camp around the
-  corners). Up to 60% of the living CTs come, those with the shortest way, from up to 2,500 units. Of the recorded CTs 50% to 60%
-  are within 1,000 units of the bomb 5 to 20 s after the sight. The others keep the sites.
-  - A corner lies 200 to 900 units from the bomb and sees it. It is out of the sight of the gates of the Ts, the short ways first.
-    It has cover, it is not on the side of the Ts, and it looks at the bomb from another angle than the next CT.
+  corners). It starts when the bomb lay at one place for 0.4 s. 60% of the living CTs come, rounded, those with the shortest way, from
+  up to 2,500 units. With two CTs or more one keeps the sites. Of the recorded CTs 51% to 58% are within 1,000 units of the bomb 5 to
+  20 s after the sight.
+  - A corner lies 200 to 900 units from the bomb and sees it. The team reads all such floors before the first choice. Out of the sight
+    of the gates of the Ts comes first, the short ways most, then the cover, another angle to the bomb than the next CT, and the way.
   - It is a post like one of a site: the CT steps between floors about it, and it waits there for a known enemy.
-  - A CT that does not get to its corner gives it up, and nobody takes it again for this bomb.
+  - A CT that does not get to its corner gives it up, also in an ambush, and nobody takes it again for this bomb.
 - A T leaves a post that has no floor to step to and looks for another one, up to 4 times for a bomb.
 - Each place has its own stand: a T that waits for an enemy still has its waiting place of the plan.
 - **Free time** (`tactics.js freeGoal`): a round is the team's when no enemy is left alive after one lived, or
