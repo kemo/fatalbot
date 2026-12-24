@@ -1,8 +1,8 @@
 # The goldsrc host
 
 This host joins the brain to a real CS 1.6 server. The owner chose the form on 2026-12-08: fake clients that a
-server plugin makes, and the brain in a Node service beside the server. It runs on a public server: one team of fatalbot
-against the server's own bots (zBot of ReGameDLL), all the time, to measure the two.
+server plugin makes, and the brain in a Node service beside the server. It runs on Public #1 of gamerz.ba: one team of
+fatalbot against the server's own bots (zBot of ReGameDLL), all the time, to measure the two.
 
 The plugin and the files of the levels are not in this repository. The plugin is in the repository of that server
 (gamerz-cs2, private). A plugin of your own must send and read the text of `wire.js`.

@@ -6,7 +6,7 @@ players of the time, and it wins fair. One brain plays in two hosts:
 | Host | What | State |
 |------|------|-------|
 | csbih | The game core of csbih-player, in the browser and in Node | built |
-| goldsrc | A real CS 1.6 server (HLDS, ReHLDS): an AMXX plugin makes the bots, a Node service runs the brain | built, plays on a public server: see `hosts/goldsrc/README.md` |
+| goldsrc | A real CS 1.6 server (HLDS, ReHLDS): an AMXX plugin makes the bots, a Node service runs the brain | built, plays on Public #1 of gamerz.ba: see `hosts/goldsrc/README.md` |
 
 The brain is plain JavaScript (ES modules) with no dependency. A host gives it a frame of the game and a few
 queries (ports), and takes a command for each bot. The specifications are in [docs/specs/](docs/specs/README.md).
