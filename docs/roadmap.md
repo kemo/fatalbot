@@ -1,6 +1,6 @@
 # Roadmap: bots that play and look like a team of players
 
-Date: 2026-11-13. State: a proposal for the owner. An item that was built since has the mark **Done** with its
+Date: 2026-11-13. State: a proposal. An item that was built since has the mark **Done** with its
 date; the rest is not built. Section 1a gives what changed on 2026-11-13 and 2026-11-14 after the reviews, and
 sections 1d, 1e and 1f the three changes of 2026-12-02: the stuck bots, what a bot knows of a hidden enemy, and
 the feet of a fight. Section 1g has the measure of the three together, and section 1h the owner's rulings of
@@ -10,10 +10,9 @@ The owner's aim (2026-11-13): the bots must play as real teams played CS 1.6 in 
 kills. They do not stand in the open in the middle of the map. They hear a call ("one died at A") and they
 rotate. They duck and tap the duck key on the run as players did. A player cannot walk through another player.
 
-This document gives the work in order. It covers two repositories:
-
-- **fatalbot** (this repository): the brain.
-- **csbih-player** (`../csbih-player`): the game core (`src/shared/game/`), the demo match and the page `/igraj`.
+This document gives the work of fatalbot in order. Some items also need a change in csbih-player, the game core that the
+bots play in (`src/shared/game/`). The work on the game core alone is in the documents of csbih-player, which is a private
+repository.
 
 ## 1. How this was made
 
@@ -31,8 +30,7 @@ Each fact below has one of these marks:
 - **(read)**: the code says it, at the file and line that is given.
 - **(docs)**: a record in `docs/measures/` gives the number. "x against y" is the bots against the recorded players.
 
-**Limit.** The work machine of 2026-11-13 has no `out/`, no `demos/` and no `assets/levels/` in csbih-player.
-No arena and no mining tool ran for this document. Section 6.1 tells how to get the data.
+**Limit.** No arena and no mining tool ran for this document.
 
 ## 1a. What changed after the reviews (2026-11-13 and 2026-11-14)
 
@@ -45,29 +43,16 @@ The reviews read fatalbot at `8212a30` and csbih-player at `1bd4500`. Since then
   out of a duck, and the freeze time too. The middle player has 2.9 jumps a minute, not 9. A profile also has
   `hopChain`, `duckTaps` and `strafeBeat` now, from `profile.js feetOf`.
 - **G1 over 32 seeds, and a smaller run of G2**, are in section 2.1.
-- **A shared match** is in csbih-player main (its spec 13): a room server runs the game core and fatalbot, and the
-  page of each member predicts its own player with the same movement code against the other players as they were
-  40 ms before. So the room is a third place where the brain runs, and stage A changes code that the page predicts
-  with. A1 and A2 need a test in a room: a solid player that the page sees late gives a correction of the place.
-- **The death and the bursts of H1** are in csbih-player main (PRs #18 and #20). The same merge made the person
-  solid to a recorded teammate (`hull.js`, `selfHuman`). The owner took that back on 2026-11-14 (csbih-player PR
-  #23): see stage A.
 
 ## 1b. What changed on 2026-11-15 and 2026-11-16
 
-The owner played a demo match of de_train in a room and reported four faults. All are fixed, in fatalbot main
-(`6815595`, `d5ba04c`) and in csbih-player main `5f2850b`, which is live:
+The owner played a demo match of de_train and reported four faults. Two of them were faults of the brain. Both are
+fixed (`6815595`, `d5ba04c`):
 
 - **A bot with an empty clip reloads** (`2026-11-15-empty-clip.md`). Before, a bot in a fight pulled the trigger
   of an empty gun and never reloaded.
 - **E5, the scope.** A sniper takes the scope off 1 s after the last sight of an enemy
   (`2026-11-16-scope-off.md`). Before, it walked on through the scope, also at the second level.
-- **E8, "the aimbot" in a room.** A cause that this roadmap did not list: a room had no player model, and its
-  own head box was larger than the model's and in the middle of the body, where a bot aims. In a replay of a
-  demo match in a room the bots made 55% of their kills by a shot to the head; the demo's players made 34%. A
-  room now meets the model's hit boxes in the aim pose (csbih-player spec 13, `tools/build-body.js`): 33%.
-- **B3, question 5: answered.** The scoreboard shows the ping of a person and "BOT" for a bot. A room sends the
-  persons and their pings once a second, and a page tells when a person takes a bot's place.
 
 ## 1c. The review of 2026-11-16
 
@@ -247,8 +232,6 @@ The strength stays: 62.0% of the rounds against the recorded players before and 
 
 | No | Fault | Mark | Where |
 |----|-------|------|-------|
-| 1 | Two players that move toward each other pass through each other. | run | csbih-player `hull.js:270`, `world.js:91-94` |
-| 2 | In a demo match every recorded teammate is a ghost, and a recorded player goes through walls and bodies. The owner (2026-11-14): a recorded player stays so; a player is solid once it acts on its own (stage A). | read | csbih-player `hull.js:223`, `world.js:102` |
 | 3 | No trade. A bot with a post only watches when a teammate dies; half of the others ignore the call. **Done** 2026-12-22 (pairs 2026-12-15, the trade T3 to T5 of the audit). Before, 2026-12-02: the nearest free teammates go for the trade, the others turn and watch (section 1e). No pairs yet. | read | `tactics.js deathToAnswer` |
 | 4 | The CTs rotate late and never go back. A teammate's death at a site is not an input. **Done in part** 2026-12-22: a rotation ends. A death is still no input. | read | `plan.js:16-23`, `plan.js:190-212` |
 | 5 | The CTs stand too near the enemy and do not move: under 500 units from an enemy 57% against 19%. | docs | night of 2026-11-12, section 1 |
@@ -258,7 +241,8 @@ The strength stays: 62.0% of the rounds against the recorded players before and 
 | 9 | No grenade in a default match, and none at all on the page. **Done in part** 2026-12-22: the HE and the flashbang on the run need no lineup, so they work in each host. | read | csbih-player `fatal.js:25-28` |
 | 10 | Time ducked: 1.0% and 1.7% against 9.3% and 12.7%. The duck tap on the run: **Done** 2026-11-13 (1.35 a minute; the middle player 1.3). | docs | night of 2026-11-12, section 8; feet record |
 | 11 | A blind bot walks on, and it is deaf too. An enemy flashbang is not in the frame. **The ear: done** 2026-12-22. | read | `senses.js:188` |
-| 12 | A recorded enemy near the human does not see the human, and its shots do no damage. | read | csbih-player `rails.js:333-349`, `rails.js:466-471` |
+
+Rows 1, 2 and 12 were faults of the game core. They are in csbih-player (`docs/fatalbot-roadmap-game-core.md`).
 
 ## 3. The order
 
@@ -267,14 +251,9 @@ then the body. Stage E can run beside stage D: the two touch different modules.
 
 | No | Item | Repository | Size |
 |----|------|------------|------|
-| A1 | Moving players do not pass through each other | csbih-player | small |
-| A2 | The places that do not see players: stand up, spawn, handover | csbih-player | small |
-| A3 | A recorded player is solid: declined by the owner on 2026-11-14 (a player is solid only once it acts on its own) | csbih-player | none |
 | A4 | The brain walks round bodies | fatalbot | middle |
-| B1 | A recorded enemy sees and hurts the human | csbih-player | middle |
 | B2 | The handover: memory, pop, the killer that fires at nobody | both | middle |
-| B3 | The small faults of the page | csbih-player | small |
-| C1 | The data on the work machine | owner | small |
+| C1 | The data of the arenas | owner | small |
 | C2 | The measures of a team | fatalbot tools | middle |
 | C3 | The measures of a body | fatalbot tools | middle |
 | C4 | Two new gates, and a log of fatalbot on the page | both | small |
@@ -296,98 +275,16 @@ then the body. Stage E can run beside stage D: the two touch different modules.
 | E7 | Grenades with a purpose | both | large |
 | E8 | The aim: what is left | fatalbot | middle |
 | E9 | The spread of skill, and a difficulty | both | small |
-| F | The game core: what is left | csbih-player | each small |
 | G | The goldsrc host | owner decision | large |
-| H | The same as 1.6: what a player sees and hears | csbih-player | each small or middle |
+
+Items A1 to A3, B1, B3, F and H are work on the game core and its page. They are in csbih-player (`docs/fatalbot-roadmap-game-core.md`).
 
 Each item below has four parts: **Today**, **Do**, **Measure**, **Risk**.
 
 ## 4. Stage A: a solid world
 
-**The owner's decision (2026-11-14).** Not as A3 has it. The owner: "I don't think we should do this", and "we can
-make them solid only when they turn from waypoint/recording based into fatalbots that act on their own."
-
-- A player is solid from the moment that it leaves its recording and plays on as a bot. A player on its recording
-  gets no body of the game and no state between the recording and a bot: A3 is not done.
-- A1 stays for the players that the game moves: a bot that acts on its own, and a person.
-- A2 stays, and its handover matters more: a player that leaves its recording inside another body needs a free
-  place, or the rule of A1 that lets two boxes move apart.
-- A4 stays for the bots that act on their own.
-- The person against a recorded teammate: a ghost again, as for the bots of the team (owner, 2026-11-14:
-  "recorded teammate should be a ghost until they act on their own"; csbih-player PR #23 takes that part of PR #20
-  back).
-
-### A1. Moving players do not pass through each other
-
-**Today (run).** On a flat level, two players that run or walk toward each other cross and go on. The result is
-the same for enemies and for teammates. A runner behind a slower walker does not pass. A runner into a player
-that stands stops at 32 units, and this is the only case with a test (`test/game-world.test.js:54`).
-
-**Cause (read).** `sweepBox` returns no hit when the box starts inside the other box (`hull.js:270`,
-`enter < 0`), so that "two players never lock". The players of a tick move one after another
-(`world.js:91-108`). Two players that move toward each other end one tick with their boxes about 2 units
-inside each other. From that tick on, no trace sees the other box.
-
-**Do.**
-
-1. A box that starts inside another box can move only if the move makes the distance between the centres larger.
-2. Each mover gives its position of now, not of the start of the tick.
-3. Tests: head on at a run, at a walk and ducked; a runner into the side of a runner; two players in a door.
-
-**Measure.** The tests. Then G3 of both bots with solid bodies: the stuck share will grow, and A4 must bring it
-back.
-
-**Risk.** Bots that could cross now block each other in doors, on ladders and at the spawn. Do A4 in the same
-change of the copy in csbih-player.
-
-### A2. The places that do not see players
-
-**Today.**
-
-- A ducked player under a player on its head can stand up: both end in one place (run; `fits`, `hull.js:278`).
-- `freePlace` sees walls only. A spawn and a handover use it (read; `demo-match.js:118`, `rails.js:523`).
-- More players than spawns share one spawn (read; `match.js:72`).
-
-**Do.** `fits` and `freePlace` take the boxes of the players. A spawn that is taken gives the nearest free floor.
-
-**Measure.** Tests.
-
-### A3. A recorded player is solid (declined by the owner, 2026-11-14)
-
-The text below is the proposal as it was, for the record.
-
-**Today (read).**
-
-- A recorded player is placed at its coordinates each tick. Nothing stops it: no wall, no door, no player
-  (`world.js:102-105`).
-- Its box is a ghost for its own team: `ghostTo` (`world.js:93`, `hull.js:223-224`). In a demo match every bot
-  starts on the rails (`web/play.js:1153`), so the human walked through all its teammates. Since csbih-player PR
-  #20 (2026-11-13) the person is solid to a recorded teammate and walks out of one that ran into it (`hull.js`,
-  `selfHuman`). The owner took that back on 2026-11-14 (csbih-player PR #23): a recorded teammate is a ghost for
-  the person and for the bots of its team until it acts on its own.
-- An enemy that stands in the path of a recorded player takes it off the rails ("blocked", `rails.js:493-497`).
-  A teammate does not.
-
-**Do.** A recorded player gets a state between "on the recording" and "a bot plays on":
-
-| State | When | What the player does |
-|-------|------|----------------------|
-| 1. On the recording | nothing is in its way | It is placed at the demo's coordinates, as today. |
-| 2. A detour | a body stands in its path that the demo did not have there | Its body is real: the game's movement moves it, it is solid, it walks round the body, and it runs to catch its place on the recording. The view, the gun in the hand and the shots stay the demo's. Within a few units of its recording it is in state 1 again. |
-| 3. A bot plays on | the story changed: it was hit, it saw a player where the demo has none, its victim is dead, or it cannot catch its recording (it stands for 1 s, or it is 300 units off) | The brain takes over, as today. |
-
-- All players are solid, and a demo match does not break because the person stood in a spawn rush. Real
-  teammates do the same: they walk round and go on.
-- State 2 is not new code: `src/route.js` walks the path of a recorded player at its pace and with its view, and
-  it goes back to the path when it is off. Today it runs after the takeover only.
-- A kill of the demo counts in state 2 only while the player is within about 48 units of its recorded place.
-  Further off, the player goes to state 3.
-- Two recorded players stay as the demo had them (a boost, a knife fight).
-
-**Measure.** The count of players that leave the rails in a round, by cause, before and after
-(`tools/replay-play.js`, `tools/check-play.js` of csbih-player). The seconds that a player is in state 2.
-
-**Risk.** A shot of the demo in state 2 starts from a place that is a little off the demo's.
+Items A1 to A3 (solid players in the game core) are in csbih-player (`docs/fatalbot-roadmap-game-core.md`). A player is solid from the
+moment that it acts on its own.
 
 ### A4. The brain walks round bodies
 
@@ -425,21 +322,7 @@ seconds that two boxes overlap, which must be 0.
 
 ## 5. Stage B: an honest demo match
 
-### B1. A recorded enemy sees and hurts the human
-
-**Today (read).**
-
-- The shots of a recorded player are a sound and a tracer. They hit nobody (`rails.js:333-349`). A kill of the
-  demo happens at its second, with any wall or player between.
-- A human within 150 units of the demo place of its player, with no shot for 0.5 s, does not count as a change.
-  Recorded enemies do not see and do not hear it (`rails.js:466-471`).
-- A recorded player takes no damage from the demo's grenades. The human does (`grenade.js:291`, `grenade.js:330`).
-
-**Do.** A recorded enemy that has a clear line to the human, with the human not where the demo had its player,
-leaves its recording as "saw" after its reaction time. Decide with the owner whether the 150 units stay.
-
-**Measure.** In the play records of the page: the seconds that the human stands in the sight of a recorded enemy
-with no reaction.
+Items B1 and B3 are in csbih-player (`docs/fatalbot-roadmap-game-core.md`).
 
 ### B2. The handover
 
@@ -464,23 +347,12 @@ with no reaction.
 
 **Measure.** The time from a handover to the first shot at an enemy in sight, against the player's reaction time.
 
-### B3. The small faults of the page
-
-- A player that the demo loses stands, and after 3 s it is dead with no kill notice (`rails.js:192-196`).
-- The scoreboard shows "BOT" as the latency of every other player (`web/play.js:1416`). Owner decision.
-- The bot log has no rows of fatalbot (only `bot.js` writes it). See C4.
-- `docs/specs/11-play.md` lines 83, 110 and 190 are stale.
-
 ## 6. Stage C: the measures first
 
 AGENTS.md: "A change that does not move a gate of spec 01 toward its target goes back." No gate measures a
 trade, a rotation, the view on a way or the duck on the run. So each of them needs a measure before its change.
 
-### 6.1 C1. The data on the work machine
-
-State on 2026-11-13: the levels are on the work machine (`tools/fetch-assets.sh`, then `build-levels.js`,
-`build-hulls.js`, `build-nav.js`, `build-materials.js`), and `tools/arena.js` runs there. The timelines and the
-profiles are not.
+### 6.1 C1. The data of the arenas
 
 The arenas need three things of csbih-player:
 
@@ -881,19 +753,9 @@ G1 with the grenades not under G1 without.
 Tremor, hand time, view field and hearing get a spread, or a measure. A difficulty is a part of the players'
 spread (the lower third, the middle, the upper third). It is never a hand faster than a player's.
 
-## 9. Stage F: the game core, what is left
+## 9. Stage F: the game core
 
-Each is small. All are (read), in csbih-player.
-
-- An HE grenade and the bomb hurt teammates with `mp_friendlyfire 0` (`grenade.js`, `bomb.js`).
-- No step, landing or jump event from the core (E4 needs them).
-- No half time and no change of sides in `match.js`.
-- Hostages: none. On a cs_ map the end of the clock is a CT win (`round.js:24`).
-- No water, no moving brush but doors, no hurt, push or teleport trigger.
-- A rotating door stops and does not push. The money of a round is paid at its end, not at the next start.
-- No shield. The night vision is a paid flag only.
-- The first slash of the knife: check 15 against the game's value.
-- For the human, smoke is a drawn cloud. For a bot it is a hard ball.
+In csbih-player (`docs/fatalbot-roadmap-game-core.md`).
 
 ## 10. Stage G: the goldsrc host
 
@@ -902,47 +764,7 @@ See `hosts/goldsrc/README.md` for the limits and spec 01, section 5 for the desi
 
 ## 10a. Stage H: the same as 1.6, what a player sees and hears
 
-The owner (2026-11-13): the shots, the deaths, the grenades, the bomb and all other animations must be identical
-to CS 1.6. Two reviews compared the page with the game on 2026-11-13. The server side was then read in the
-source of ReGameDLL_CS (`player.cpp`, `ggrenade.cpp`, `combat.cpp`, `pm_shared.cpp`); the client of CS is not
-public, so a rule of the client has the mark "check" until somebody compares it with the game.
-
-### H1. Done on 2026-11-13 (csbih-player main, PRs #18 and #20)
-
-- **A death.** The sequence by the hit group and the weights of the model, the throw of the body, the flight
-  and the fall of the body, the turn of a bot against its flight.
-- **The cycle of a gun.** A cycle of whole ticks was a tick late in a third of the shots (M249 and UMP 11 ticks
-  for 10, MAC-10 and TMP 8 for 7). Now each gun fires at its cycle.
-- **An HE.** Two fireballs as the game sends them, the smoke after, no shake of the picture.
-- **A flashbang.** No flare and no light, the bang at the game's loudness.
-- **A smoke grenade.** The cloud stays its 30 s (it left at 22 s), with a black puff each second.
-- **The bomb.** The beeps each 1.44 s with the game's steps of the sound, the light each 2.04 s, the blast with
-  its four sprites, its smoke, its sound from the bomb's place and the shake of the picture.
-
-The rules of the core for the HE's damage, the flashbang and the smoke were read against the source and are the
-game's. Nothing was to change there.
-
-The measure of the two changes of the core is in `docs/measures/2026-11-13-death-and-cycle.md`.
-
-### H2. Open, the most visible first
-
-| No | What is not the game's | Mark |
-|----|------------------------|------|
-| 1 | The crosshair has one gap for all guns. The game has a base and a step for each gun. | check: client |
-| 2 | The fire of other players is silent over 1,000 units. No change of pitch from shot to shot. | check: client |
-| 3 | A player that runs always aims. The game plays the run of the full body after 4 s with no shot, and a flinch at a hit. **The flinch: done** 2026-12-12 in csbih-player. | source: SetAnimation |
-| 4 | The gun in the hand stays on the crosshair in a spray. In the game it sinks. | check: client |
-| 5 | The view at a death falls to the floor and rolls. CS goes to a camera that looks at the body. **Done** 2026-12-12 in csbih-player. | source: Killed |
-| 6 | Blood shows at a hit on a vest or a helmet. No sparks at a wall, no smoke at the muzzle. **The sparks: done** 2026-12-12 in csbih-player. | check: client |
-| 7 | A shell does not bounce and has no sound. No shell of a shotgun, none of other players. | check: client |
-| 8 | The bang of an HE is the page's sound. The game's is the engine's own for an explosion. | check: engine |
-| 9 | Steps are silent over 625 units. The game's carry 1,250. | check: client |
-| 10 | A window and a crate break with no pieces. | source: func_breakable |
-| 11 | The knife slashes in the freeze time. The first slash does 15; check 20. **Done** 2026-12-12 in csbih-player. | source: wpn_knife |
-| 12 | A dead body is not tilted by a third of the view's pitch. The gun of a dead player leaves at the death, not 0.1 s on. | source: Killed |
-| 13 | No punch of the view at a landing. `cl_bob` is 0 by default. | check: client |
-| 14 | The sparks of a burst do not fly. No light as the engine makes it. | check: engine |
-| 15 | The TV page still shakes the picture for an HE and draws a flare for a flashbang. | source: ggrenade |
+In csbih-player (`docs/fatalbot-roadmap-game-core.md`).
 
 ## 11. What was tried and taken back: do not repeat it the same way
 
@@ -966,13 +788,11 @@ The measure of the two changes of the core is in `docs/measures/2026-11-13-death
 - `plan.rotate` never clears (`plan.js:193`).
 - The walk pitch is 0 on a ramp (`walk.js:164`).
 - `duckShare` of a profile has no reader.
-- The page gives fatalbot no lineups and no plans (`fatal.js:25-28`).
 - The events before a bot joins are lost (`hosts/csbih/adapter.js:218-221`).
 
 ## 13. Questions for the owner
 
-1. **A3.** Answered on 2026-11-14: no state between the recording and a bot; a player is solid only once it acts
-   on its own, and a recorded teammate is a ghost for the person too (csbih-player PR #23).
+1. **A3.** Moved to csbih-player (`docs/fatalbot-roadmap-game-core.md`).
 2. **Look with no gain.** The duck tap, the habits of the hands and the radio move no gate of strength. Do they
    stay on the owner's word, as the step between bursts did, or only with G9? Answered for the duck tap on
    2026-11-13: the owner asked for it and merged it, and G1 did not move over 32 seeds.
@@ -983,9 +803,8 @@ The measure of the two changes of the core is in `docs/measures/2026-11-13-death
    hold, the time to the first shot moved a little toward the players, and the crosshair error at the first sight
    did not: it moved away from them. The owner decides. The delay of a call is not built.
 4. **D9.** Who writes the names of the places of each map?
-5. **B3.** The scoreboard's "BOT": does it stay? Answered on 2026-11-16: "BOT" for a bot, the ping for a
-   person (section 1b).
-6. **C1.** The data on this machine: a copy from the server, or a new build from the demos?
+5. **B3.** Moved to csbih-player (`docs/fatalbot-roadmap-game-core.md`).
+6. **C1.** Closed: the data is there.
 7. **The drift of the aim.** Answered on 2026-12-23: half (`drift: 0.5`). The wander of the crosshair goes 16% of the way from the
    old hand to the players' (43% with 1), and fatalbot wins 61.3% against recorded teams (55.9% with 1, 65.0% with none)
    (`docs/measures/2026-12-23-situations.md`).

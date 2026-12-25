@@ -7,7 +7,7 @@ Status: decided on 2026-11-10. The brain and the csbih host play whole matches. 
 The best bot for Counter-Strike 1.6, in two games:
 
 - the real game: a CS 1.6 server (HLDS or ReHLDS) that anybody runs;
-- our own game: the game core of csbih-player, which plays archived matches in the browser (`/igraj`).
+- our own game: the game core of csbih-player, which plays archived matches in the browser.
 
 "Best" has three parts, in this order:
 
@@ -160,15 +160,15 @@ To come for G7, with the demo data (section 6): the likeness to the players as `
    plays on as the reference bot with that player's route and profile. The measure: the rounds that fatalbot wins
    beside the rounds that the players in those places won.
 2. **Against the reference bots.** `tools/arena.js`: the gates of the table above.
-3. **On the CS 1.6 server.** One team of fatalbot against one team of the server's current bots (YaPB). This needs
-   the goldsrc host (section 5).
+3. **On a CS 1.6 server.** One team of fatalbot against one team of the server's own bots (zBot of ReGameDLL), since
+   2026-12-08 (docs/measures/2026-12-10-server.md). The goldsrc host does it (section 5).
 
 ## 5. The goldsrc host
 
 The AMXX plugin in gamerz-cs2 (`cs16/plugins/gamerz_fatalbot.sma`) makes fake clients. It sends the game
 state to the Node service on the same machine and applies the commands of the bots. The service reads the
 navigation graph, the hulls and the rules from the files that csbih-player built for the map. It uses those
-hulls for its traces. Public #1 runs fatalbot against the bots of ReGameDLL. See `hosts/goldsrc/README.md`.
+hulls for its traces. Public #1 of gamerz.ba runs fatalbot against the bots of ReGameDLL. See `hosts/goldsrc/README.md`.
 
 ## 6. Data
 

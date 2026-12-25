@@ -141,7 +141,7 @@ export function createBrain({ map, ports, seed = 1, retake = false }) {
   const nav = navOf(map.nav, ports);
   const brain = {
     map, ports, nav, seed,
-    // Retakes (a game server of gamerz.ba): every round starts with the bomb planted and nobody buys, so a CT never
+    // Retakes: every round starts with the bomb planted and nobody buys, so a CT never
     // gives the round up (tactics.js retake).
     retake,
     random: seeded(seed),
