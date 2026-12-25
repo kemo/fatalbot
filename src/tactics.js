@@ -10,7 +10,9 @@ import { distancesTo, findPath, nearestNode, nodePoint, reaches, searchFree } fr
 import { approachPoint } from './watch.js';
 import { placeAt, placesOf } from './places.js';
 import { pointKey } from './walk.js';
-import { chooseLongPost, choosePost, inBombSite, nearestSite, postSpots, siteInfo, siteMid, siteWay, siteWays, spotsAbout, stageSpots, touches } from './sites.js';
+import { GUARD, chooseLongPost, choosePost, guardSpot, inBombSite, nearestSite, postSpots, shelter, siteInfo, siteMid, siteWay, siteWays, spotsAbout, stageSpots, touches } from './sites.js';
+import { leavePost, viewNow } from './angles.js';
+import { campOf, leaveCorner } from './camp.js';
 import { lineupGoal } from './grenades.js';
 import { killLag, placeBeside } from './roles.js';
 import { onRoute, routeGaveUp, routeGoal, routeHere } from './route.js';
@@ -19,14 +21,13 @@ import { onRoute, routeGaveUp, routeGoal, routeHere } from './route.js';
 const DEFUSE_NEAR = 56;
 // A rush is over this long (s) after the start of the round: the recorded ones are in the site after 15 to 25 s.
 const RUSH_SECONDS = 30;
-// A planted bomb's guards stand this far from it.
-const GUARD = 320;
-// The post of a guard: this far from the bomb (units), chosen among this many floors, with its view to a call this
-// fresh (s).
+// The post of a guard: this far from the bomb (units), chosen among this many floors and again every GUARD_EVERY seconds, with its
+// view to a call this fresh (s).
 const GUARD_NEAR = 150;
 const GUARD_FAR = 450;
 const GUARD_TRIES = 40;
 const GUARD_CALL = 10;
+const GUARD_EVERY = 2;
 // Two guards watch places this far apart (units).
 const GUARD_VIEWS = 300;
 // What a clear line to the watched place is worth in the choice of the floor (cover is 0 to 2).
@@ -95,15 +96,6 @@ const SAVE_REACH = 1500;
 const SAVE_RAYS = 8;
 const SAVE_LINE = 450;
 const SAVE_OPEN = 200;
-// After a plant: the CT's way in is the point of its path this far from the bomb; a T holds a place between
-// POST_NEAR and POST_FAR from the bomb. The team shares the views of the ways in.
-const ENTRY_DISTANCE = 550;
-const POST_NEAR = 300;
-const POST_FAR = 1200;
-// The 300 unit clearance of the original CT entry now applies to each approach.
-const ENTRY_ROOM = 300;
-const POST_EVERY = 2;
-const POST_TRIES = 80;
 const EYE = 17;
 
 // A sound or a sight still counts as a contact for this long; a teammate's call within this range and age.
@@ -164,6 +156,8 @@ const THREAT_RISE = 72;
 const FREE_REACH = [250, 800];
 const FREE_SECONDS = [2, 6];
 const FREE_TRIES = 8;
+// The floors about a corner lie this near it (units; sites.js spotsAbout).
+const CORNER_ABOUT = 200;
 
 const over = (p) => [p[0], p[1], p[2] + 36];
 const eyeAt = (p) => [p[0], p[1], p[2] + EYE];
@@ -369,14 +363,14 @@ function chooseGoal(c) {
   }
   if (bomb?.state === 'dropped' && me.team === 'T' && fetcher(c, bomb.point) === me.id && !beyondReach(c, bomb.point)) return { kind: 'goto', task: 'fetch', point: over(bomb.point) };
   if (route) return route;
-  c.post = postOf(c);
+  c.post = postOf(c, bomb);
   // A grenade of the map that is due about now and near: there, and the throw.
   const lineup = lineupGoal(c);
   if (lineup) return lineup;
   // An enemy known: hunt it, wait for it or fall back. Else the place of the plan before its second. Else a look
   // around when nothing happens. Else the plan.
   const contact = contactTask(c);
-  return (contact?.task === 'trade' ? contact : loot(c)) ?? contact ?? stage ?? seek(c) ?? objective(c);
+  return (contact?.task === 'trade' ? contact : loot(c)) ?? contact ?? stage ?? (c.post?.camp ? null : seek(c)) ?? objective(c);
 }
 
 /** The id of the bot that gets the dropped bomb: one answer a tick for the team. */
@@ -444,10 +438,10 @@ function steppingHold(c, task, base, spots, look, { steady = false, ...extra } =
 }
 
 /**
- * The post of a defender now: its own of the plan, or one at the site that the team rotates to. Null for an attacker
- * and for a map with no post.
+ * The post of a defender now: a corner about a dropped bomb (camp.js), its own of the plan, or one at the site that the team
+ * rotates to. Null for an attacker and for a map with no post.
  */
-function postOf(c) {
+function postOf(c, bomb) {
   const { me, bot, s, team, time, random, brain } = c;
   const plan = team.plan;
   if (me.team !== 'CT' || !plan?.posts) return null;
@@ -470,6 +464,17 @@ function postOf(c) {
       plan.posts.set(bot.id, own);
       team.take('post', bot.id, own.point);
     }
+  }
+  const camp = bomb?.state === 'dropped' ? campOf(c) : null;
+  if (camp) {
+    if (s.camp !== camp) team.take('post', bot.id, camp.point);
+    s.camp = camp;
+    s.rotate = null;
+    return camp;
+  }
+  if (s.camp) {
+    s.camp = null;
+    team.take('post', bot.id, own?.point ?? null);
   }
   // The whole team rotates, or this bot goes over on the first sign of an attack (plan.js lean).
   const to = plan.rotate ?? plan.leans?.get(bot.id) ?? null;
@@ -577,7 +582,7 @@ function objective(c) {
     const post = c.post;
     if (!post?.point) return { kind: 'hold', point: null };
     // A post of the level has floors about it that watch the same way in: the bot steps between them.
-    let spots = postSpots(c.brain, post.site, post.point);
+    let spots = post.camp ? post.spots : postSpots(c.brain, post.site, post.point);
     if (post.long) spots = post.spots ??= spots.filter((p) => c.brain.ports.traceLine(eyeAt(p), eyeAt(post.watch)) >= 1);
     const stand = restless(c, post.point, spots);
     const at = stand.at;
@@ -586,7 +591,7 @@ function objective(c) {
     // to the post looks along its own way. A post of a mined setup has the view of the player who stood there.
     const settled = there || stand.settled;
     const look = !settled ? null : post.yaw !== null && post.yaw !== undefined ? { yaw: post.yaw, pitch: 0 } : post.watch ? toward(eyeOf(me), eyeAt(post.watch)) : null;
-    return { kind: 'hold', task: plan.posts.get(c.bot.id)?.site !== post.site ? 'rotate' : 'site', point: at, look, rest: there, walk: settled && !there };
+    return { kind: 'hold', task: post.camp ? 'camp' : plan.posts.get(c.bot.id)?.site !== post.site ? 'rotate' : 'site', point: at, look, rest: there, walk: settled && !there };
   }
   const at = time >= plan.goAt ? siteSpot(c, plan.site) : null;
   if (at) return { kind: 'hold', task: 'site', point: at, look: null };
@@ -784,12 +789,6 @@ function stopsDefuse({ me, mates, brain }, point) {
   return false;
 }
 
-// Cover (0 to 2) that is enough for a step from a post after the plant, also when the post itself has more.
-const STEP_COVER = 0.8;
-// So many posts without a step a T leaves for one bomb, and what such a post loses in the choice.
-const TIGHT_TRIES = 4;
-const TIGHT_WORTH = 3;
-
 /** A T after the plant: to a CT that defuses, away from the blast at the end, else a post that sees the bomb. */
 function afterPlant(c, bomb) {
   const { me, s, time } = c;
@@ -802,22 +801,10 @@ function afterPlant(c, bomb) {
   if (left < T_LEAVES && (toBomb < T_LEAVES_RANGE || s.flee?.key === pointKey(bomb.point))) return { kind: 'goto', task: 'escape', point: fleeSpot(c, bomb) };
   // No CT is left to defuse it: the round is the Ts'.
   if (c.team.enemiesLived && !c.enemyCount) return freeGoal(c);
-  const post = postPlant(c, bomb);
-  const { spot, watch } = post;
-  const { ports } = c.brain;
-  if (!post.spots) {
-    const at = [bomb.point[0], bomb.point[1], bomb.point[2] + 8];
-    const guards = flat(watch, bomb.point) < 200;
-    post.spots = post.still ? [] : spotsAbout(c.brain, spot, (p) =>
-      flat(p, bomb.point) >= POST_NEAR && post.entries.every((e) => flat(p, e) >= ENTRY_ROOM) &&
-      (!guards || ports.traceLine(eyeAt(p), at) >= 1) &&
-      ports.traceLine(eyeAt(p), eyeAt(watch)) >= 1 && shelter(ports, p, watch) >= Math.min(post.cover - 0.15, STEP_COVER));
-    // From a post with no floor about it a T does not move: it looks for another one, a few times for a bomb.
-    if (!post.still && !post.spots.length && post.tight.size < TIGHT_TRIES) {
-      post.tight.add(pointKey(spot));
-      post.until = time;
-    }
-  }
+  // The team gives each T its post (angles.js planPosts), one in a tick. Until then the T waits where it stands.
+  const { post } = s;
+  if (!post) return { kind: 'hold', task: 'post', point: null };
+  const { spot } = post;
   let point = spot;
   if (flat(spot, o) < 200 && post.spots.length) {
     const taken = [...c.team.takenBy('post', me.id), ...c.team.takenBy('shift', me.id)];
@@ -830,8 +817,10 @@ function afterPlant(c, bomb) {
     point = stand.at;
   }
   c.team.take('shift', me.id, point);
+  // A gate that this floor does not see is free for a teammate.
+  c.team.take('angles', me.id, post.claims.get(point) ?? post.own);
   const close = flat(spot, o) < 200;
-  return { kind: 'hold', task: 'post', point, look: close ? toward(eyeOf(me), eyeAt(watch)) : null, walk: close && point !== spot };
+  return { kind: 'hold', task: 'post', point, look: close ? toward(eyeOf(me), eyeAt(viewNow(c, post))) : null, walk: close && point !== spot };
 }
 
 /** The nearest floor out of the blast that the graph reaches; chosen once a bomb. */
@@ -862,7 +851,7 @@ function fleeSpot(c, bomb) {
 /**
  * The post of a CT that guards a defuse: {at, watch}. A floor GUARD_NEAR to GUARD_FAR units from the bomb with a line
  * to it, with cover from where the Ts come from (`watch`: a fresh call or a way in, another one for each guard), away
- * from the other guards. Chosen again every POST_EVERY seconds.
+ * from the other guards. Chosen again every GUARD_EVERY seconds.
  */
 function guardPost(c, bomb) {
   const { me, bot, s, time, team, brain } = c;
@@ -896,141 +885,11 @@ function guardPost(c, bomb) {
     const score = kept - flat(n, o) / 300 + (view ? shelter(ports, n, view) : 0) + (seen ? GUARD_SEES : 0);
     if (score > best) [at, watch, best] = [n, view, score];
   }
-  at ??= guardSpot(c, bomb);
+  at ??= guardSpot(brain, o, bomb);
   team.take('guard', bot.id, at);
   team.take('guarded', bot.id, watch);
-  s.guard = { key, at, watch, until: time + POST_EVERY };
+  s.guard = { key, at, watch, until: time + GUARD_EVERY };
   return s.guard;
-}
-
-/** The place of a guard of a planted bomb: GUARD units from it toward the bot, where the graph has a floor. */
-function guardSpot(c, bomb) {
-  const { me, brain } = c;
-  const o = me.origin;
-  const d = flat(o, bomb) || 1;
-  const k = Math.min(1, GUARD / d);
-  const want = [bomb[0] + (o[0] - bomb[0]) * k, bomb[1] + (o[1] - bomb[1]) * k, bomb[2] + 36];
-  const n = nearestNode(brain.nav, want, 6);
-  return n >= 0 ? nodePoint(brain.nav, n) : want;
-}
-
-/**
- * The way a CT comes to the bomb: from where the team last saw a CT, else from the CTs' spawn, the point of its
- * path ENTRY_DISTANCE from the bomb.
- */
-function ctEntry(c, bomb) {
-  const { team } = c;
-  // Each T asks in the tick of the plant: one search for the team.
-  const key = pointKey(bomb);
-  if (team.entry?.tick !== c.tick || team.entry.key !== key) team.entry = { tick: c.tick, key, point: entryOf(c, bomb) };
-  return team.entry.point;
-}
-
-function entryOf(c, bomb) {
-  const { team, time, brain } = c;
-  const { nav } = brain;
-  const from = team.enemiesSeen(time, 20)[0]?.point ?? brain.spawnMid.CT;
-  if (!from) return null;
-  const a = nearestNode(nav, from, 4, 96);
-  const b = nearestNode(nav, bomb, 4, 96);
-  const path = a >= 0 && b >= 0 ? findPath(nav, a, b, 20000) : null;
-  if (!path) return from;
-  for (let i = path.length - 1; i >= 0; i--) if (flat(path[i].point, bomb) >= ENTRY_DISTANCE) return path[i].point;
-  return from;
-}
-
-// Test cover behind and on both sides of a standing player. A surface at the shoulder
-// counts more than one at the end of the 192 unit local move in mark 2.
-function shelter(ports, p, watch) {
-  const eye = eyeAt(p);
-  const scale = 192 / (flat(p, watch) || 1);
-  const x = (watch[0] - p[0]) * scale;
-  const y = (watch[1] - p[1]) * scale;
-  const cover = (dx, dy) => 1 - ports.traceLine(eye, [p[0] + dx, p[1] + dy, eye[2]]);
-  return cover(-x, -y) + Math.max(cover(y, -x), cover(-y, x));
-}
-
-/**
- * Share the bomb and the visible ways in. Reserve both the post and the next step. One T watches the bomb. The others
- * need no line to it: after a plant the recorded Ts have one in 16% to 19% of their time.
- */
-function postPlant(c, bomb) {
-  const { me, bot, s, time, team, brain } = c;
-  const { nav, ports } = brain;
-  const key = pointKey(bomb.point);
-  const hurt = me.health <= 30 || c.mateCount === 1;
-  // The recorded Ts step as often when they are hurt or alone. Only the last T with little health keeps still.
-  const still = me.health <= 30 && c.mateCount === 1;
-  // A vacant plant takes precedence over a cached entrance, including after a teammate leaves.
-  const watched = team.takenBy('watch', bot.id);
-  const guard = !watched.some((p) => flat(p, bomb.point) < 200);
-  if (s.post?.key === key && s.post.hurt === hurt && s.post.still === still && time < s.post.until &&
-      (!guard || flat(s.post.watch, bomb.point) < 200)) return s.post;
-  const entry = ctEntry(c, bomb.point);
-  const o = me.origin;
-  const keep = s.post?.key === key ? s.post.spot : null;
-  const tight = s.post?.key === key ? s.post.tight : new Set();
-  const taken = [...team.takenBy('post', bot.id), ...team.takenBy('shift', bot.id)];
-  const site = bomb.site ?? nearestSite(brain, bomb.point);
-  const ways = site >= 0 ? siteInfo(brain, site).retake : [];
-  const targets = [bomb.point];
-  // Merge nearby views, but check clearance against every route.
-  const entries = entry ? [entry, ...ways] : ways;
-  for (const p of entries) if (targets.every((t) => flat(t, p) > 200)) targets.push(p);
-  const choices = (guard ? [bomb.point] : targets).map((point) => ({
-    point,
-    priority: (point === entry ? 1 : 0) - 4 * watched.filter((p) => flat(p, point) < 200).length,
-  }));
-  const plant = [bomb.point[0], bomb.point[1], bomb.point[2] + 8];
-  let best = null;
-  function rate(n) {
-    const eye = eyeAt(n);
-    const sees = ports.traceLine(eye, plant) >= 1;
-    if (guard && !sees) return;
-    // Keep at least the spacing of a step. Then clear the approaches and prefer the full post spacing.
-    const gap = taken.reduce((d, t) => Math.min(d, flat(n, t)), Infinity);
-    const clearance = entries.reduce((d, e) => Math.min(d, flat(n, e)), ENTRY_ROOM);
-    const rank = (gap >= 180 ? 4 : 0) + (clearance >= ENTRY_ROOM ? 2 : 0) + (gap >= 250 ? 1 : 0);
-    if (best && rank < best.rank) return;
-    // If every floor is close to an entry, prefer the one further from it.
-    const base = -2 * (1 - clearance / ENTRY_ROOM) - abs(flat(n, bomb.point) - (POST_NEAR + POST_FAR) / 2) / 400 - flat(n, o) / (hurt ? 600 : 1600);
-    for (const { point, priority } of choices) {
-      if (point === bomb.point ? !sees : flat(n, point) < 240 || ports.traceLine(eye, eyeAt(point)) < 1) continue;
-      const cover = shelter(ports, n, point);
-      const score = base + priority + (hurt ? 3 : 1.2) * cover + (n === keep ? 0.5 : 0) - (!still && tight.has(pointKey(n)) ? TIGHT_WORTH : 0);
-      if (!best || rank > best.rank || score > best.score) best = { spot: n, watch: point, score, cover, rank };
-    }
-  }
-  if (keep) rate(keep);
-  const near = [];
-  for (let i = 0; i < nav.count; i++) {
-    const d = hypot(nav.xyz[i * 3] - bomb.point[0], nav.xyz[i * 3 + 1] - bomb.point[1]);
-    if (d >= POST_NEAR && d <= POST_FAR && abs(nav.xyz[i * 3 + 2] - bomb.point[2]) < 160) near.push(i);
-  }
-  const step = Math.max(1, Math.floor(near.length / POST_TRIES));
-  for (let k = 0; k < near.length; k += step) {
-    const n = nodePoint(nav, near[k]);
-    if (reaches(nav, o, n)) rate(n);
-  }
-  // A small area of cover can fall between samples. Check the gaps before settling for an exposed post.
-  if (step > 1 && (!best || best.rank < 6)) {
-    for (let k = 0; k < near.length; k++) {
-      if (k % step === 0) continue;
-      const n = nodePoint(nav, near[k]);
-      if (entries.some((e) => flat(n, e) < ENTRY_ROOM) || taken.some((t) => flat(n, t) < 180)) continue;
-      if (reaches(nav, o, n)) rate(n);
-      if (best?.rank >= 6) break;
-    }
-  }
-  const { spot, watch, cover } = best ?? { spot: guardSpot(c, bomb.point), watch: bomb.point, cover: 0 };
-  team.take('post', bot.id, spot);
-  team.take('watch', bot.id, watch);
-  // Recheck the nearby steps when the predicted route changes.
-  const unchanged = spot === keep && distance(s.post.watch, watch) < 1 && s.post.still === still &&
-    entries.length === s.post.entries.length && entries.every((p, i) => distance(p, s.post.entries[i]) < 1);
-  const spots = unchanged ? s.post.spots : undefined;
-  s.post = { key, spot, watch: [...watch], entries, cover, hurt, still, spots, tight, until: time + POST_EVERY };
-  return s.post;
 }
 
 /** A place of the graph inside a site, one per bot and round, so the team spreads over it. */
@@ -1254,7 +1113,7 @@ function contactTask(c) {
   if (task.kind === 'ambush') {
     // An anchor waits at its post of this moment: a rotation moves it while it watches.
     const post = task.anchor ? c.post?.point ?? null : null;
-    if (post) return steppingHold(c, 'ambush', post, postSpots(c.brain, c.post.site, post), look, { steady });
+    if (post) return steppingHold(c, 'ambush', post, c.post.camp ? c.post.spots : postSpots(c.brain, c.post.site, post), look, { steady });
     // With no post: about the place where the contact found it.
     task.at ??= [...o];
     task.spots ??= spotsAbout(c.brain, task.at);
@@ -1342,6 +1201,9 @@ export function forgetGoal(c, goal = null) {
   s.task = null;
   s.seek = null;
   s.flee = null;
+  if (goal?.task === 'post') leavePost(c);
+  // The way to a corner about a dropped bomb, also in the ambush of a CT that holds it.
+  if (s.camp && (goal?.task === 'camp' || goal?.task === 'ambush') && goal.point && flat(goal.point, s.camp.point) < CORNER_ABOUT) leaveCorner(c);
   releasePost(c);
 }
 
@@ -1351,4 +1213,5 @@ function releasePost({ s, team, bot }) {
   team.take('post', bot.id, null);
   team.take('shift', bot.id, null);
   team.take('watch', bot.id, null);
+  team.take('angles', bot.id, null);
 }

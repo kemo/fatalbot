@@ -63,6 +63,17 @@ export function sightOf(hull, hulls, rules) {
   };
 }
 
+/** Where a dropped bomb is in its flight now, or null at rest: the world keeps only the place where it comes to rest (bomb.js tossBomb). */
+function flightOf(bomb, time) {
+  const { state, path, landAt } = bomb;
+  if (state !== 'dropped' || !path?.length || time >= landAt) return null;
+  const k = Math.max(1, path.findIndex(([at]) => at > time));
+  const [a, b] = [path[k - 1], path[k]];
+  if (!b) return null;
+  const part = Math.min(1, Math.max(0, (time - a[0]) / (b[0] - a[0] || 1)));
+  return [1, 2, 3].map((i) => a[i] + (b[i] - a[i]) * part);
+}
+
 /** The map of the brain from a built level: {map, nav, rules} (load.js loadLevel, or the page's own load). */
 export function mapOf(core, level, { lineups = [], plans = null } = {}) {
   const { rules, nav } = level;
@@ -175,7 +186,7 @@ export function csbihHost(core, world, level, { seed = 1, lineups = [], plans = 
         round: { number: host.round, phase: time < world.freezeUntil ? 'freeze' : left <= 0 || host.over?.() ? 'over' : 'live', timeLeft: Math.max(0, left), c4Timer: world.c4Timer ?? core.bomb.C4_SECONDS, knives: Boolean(world.knifeRound), score: scoreNow() },
         players, drops, restartAt,
         bomb: b ? {
-          state: b.state, carrier: b.carrier ?? null, origin: b.origin ?? null, explodeAt: b.explodeAt ?? null,
+          state: b.state, carrier: b.carrier ?? null, origin: flightOf(b, time) ?? b.origin ?? null, explodeAt: b.explodeAt ?? null,
           defuser: b.busy?.kind === 'defuse' ? b.busy.player : null, arming: b.busy?.kind === 'arm' ? b.busy.player : null,
         } : null,
         smokes,

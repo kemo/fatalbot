@@ -2,6 +2,8 @@
 // each tick, and takes a command for each bot (spec 02). The order of a tick follows the bot of csbih-player
 // (bot.js command): look, decide, fight or look about, walk, the hand's small rules, the bomb.
 
+import { planPosts } from './angles.js';
+import { planCamp } from './camp.js';
 import { abs, eyeOf, forwardOf, hypot, max, turn, yawTo } from './geometry.js';
 import { seeded } from './random.js';
 import { navOf, searchCount } from './nav.js';
@@ -179,6 +181,7 @@ export function createBrain({ map, ports, seed = 1, retake = false }) {
 
     leave(id) {
       brain.bots.delete(id);
+      for (const team of Object.values(brain.teams)) team.free(id);
     },
 
     /** The frame of this tick, before any think: the round, the sounds and what the game tells a whole team. */
@@ -215,6 +218,9 @@ export function createBrain({ map, ports, seed = 1, retake = false }) {
       // The teammates that go for the trade of a new death are chosen once (tactics.js tradersOf).
       for (const side of ['T', 'CT']) for (const death of brain.teams[side].fallen) death.traders ??= tradersOf(brain, side, death);
   if (brain.tick % Math.max(1, Math.round(PLAN_EVERY / frame.dt)) === 0) updatePlan(brain, frame.time);
+      // The places about the bomb, before any bot thinks: the order of the commands does not count.
+      planPosts(brain);
+      planCamp(brain);
     },
 
     /** The command of the bot `id` for this tick. */

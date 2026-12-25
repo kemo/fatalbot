@@ -189,6 +189,8 @@ export function listen(brain, frame) {
     // Another place, or a later end: another bomb.
     const known = teams.T.bomb?.state === 'planted';
     if (!known || distance(bomb.origin, teams.T.bomb.point) > NEW_PLANT || bomb.explodeAt > (brain.bombEnds ?? Infinity) + 0.1) plantTold(brain, bomb.origin, time);
+    // It falls from the hand of the planter to the floor. The Ts see that.
+    else if (distance(bomb.origin, teams.T.bomb.point) > 0) teams.T.bomb.point = [...bomb.origin];
     brain.bombEnds = bomb.explodeAt;
   } else brain.bombEnds = null;
   // The HUD gives a direction at the hit, even between looks. Keep that direction once.
@@ -466,20 +468,32 @@ export function look(c) {
   s.lastSeenEye = best.eye;
 }
 
-/** A CT learns of the bomb by its eyes and ears: where it lies, or that a site holds none. */
+/**
+ * A CT learns of the bomb by its eyes and ears: where it lies, or that a site holds none. A dropped bomb that a CT saw lies
+ * there for the team until a CT looks at the place and it is gone: no message tells the CTs of a pick-up. `rests`: two looks saw it
+ * at that place, so it is not in its flight.
+ */
 function bombLook(c, eye, clear, blind = false) {
   const { me, frame, team, time, brain } = c;
   const bomb = frame.bomb;
-  if (!bomb || (bomb.state !== 'planted' && bomb.state !== 'dropped')) return;
-  if (team.bomb?.state === bomb.state && team.bomb.point) return;
-  const to = toward(eye, bomb.origin);
-  const sees = !blind && to.distance < BOMB_SIGHT && inView(c, to) && clear(eye, [bomb.origin[0], bomb.origin[1], bomb.origin[2] + 4]) && !smoked(frame.smokes, eye, bomb.origin);
-  const hears = bomb.state === 'planted' && to.distance < BEEP_EARSHOT;
-  if (sees || hears) {
-    team.bomb = { state: bomb.state, point: [...bomb.origin], site: bomb.state === 'planted' ? siteOf(brain, bomb.origin) : null, time };
+  const sees = (at) => {
+    const to = toward(eye, at);
+    return !blind && to.distance < BOMB_SIGHT && inView(c, to) && clear(eye, [at[0], at[1], at[2] + 4]) && !smoked(frame.smokes, eye, at);
+  };
+  // The eyes come first: the place of a bomb that no CT sees must not tell that the old place is empty, or that it is not.
+  if (bomb?.state === 'dropped' && sees(bomb.origin)) {
+    const known = team.bomb?.state === 'dropped' ? team.bomb.point : null;
+    if (!known || distance(known, bomb.origin) > 0) team.bomb = { state: 'dropped', point: [...bomb.origin], site: null, time, rests: false };
+    else if (time > team.bomb.time) team.bomb.rests = true;
     return;
   }
-  if (bomb.state !== 'planted' || team.bomb?.state !== 'planted') return;
+  if (team.bomb?.state === 'dropped' && sees(team.bomb.point)) team.bomb = null;
+  if (bomb?.state !== 'planted' || (team.bomb?.state === 'planted' && team.bomb.point)) return;
+  if (sees(bomb.origin) || distance(eye, bomb.origin) < BEEP_EARSHOT) {
+    team.bomb = { state: 'planted', point: [...bomb.origin], site: siteOf(brain, bomb.origin), time };
+    return;
+  }
+  if (team.bomb?.state !== 'planted') return;
   // In a site with no bomb in sight or earshot: not this one (the beep carries over a whole site). With one site
   // left, it is that one.
   brain.map.bombSites.forEach((site, k) => {
@@ -522,7 +536,8 @@ export function track(c) {
 /**
  * What this bot knows of the bomb: {state, point, site, mine, carrier, explodeAt, defuser, defuseHeard}, or null.
  * A T knows its team's bomb (the radar shows it). A CT knows a plant from the call, and the place only once the
- * team saw or heard it. Every player can count the bomb's seconds from the call.
+ * team saw or heard it. It knows a dropped bomb from the sight of a CT, and not that a T took it since (bombLook).
+ * Every player can count the bomb's seconds from the call.
  */
 export function bombFor(c) {
   const { me, frame, team } = c;
@@ -538,10 +553,11 @@ export function bombFor(c) {
     };
   }
   const known = team.bomb;
-  if (!known || known.state !== bomb.state) return null;
+  if (!known || (known.state !== bomb.state && known.state !== 'dropped')) return null;
+  const planted = known.state === 'planted';
   return {
     state: known.state, point: known.point, site: known.site, mine: false, carrier: null,
-    explodeAt: bomb.state === 'planted' ? bomb.explodeAt : null, defuser: bomb.defuser ?? null, defuseHeard: false,
+    explodeAt: planted ? bomb.explodeAt : null, defuser: planted ? bomb.defuser ?? null : null, defuseHeard: false,
   };
 }
 

@@ -93,7 +93,7 @@ Players are never in a trace: the level and its solid brush models only.
 | `.own.hurt` | The last hit taken: `{at, by}` | `lastHurt` | the `Damage` message and `pev->dmg_inflictor` |
 | `.own.canBuy` | In a buy zone, in the buy time | `economy.js cannotBuy` | the `StatusIcon` "buyzone" and the buy time |
 | `bomb.state` | `carried`, `dropped`, `planted`, `defused`, `exploded` | `world.bomb` | the `weapon_c4` and `grenade` (C4) entities; the bomb messages |
-| `bomb.carrier`, `.origin`, `.explodeAt` | | `world.bomb` | the owner of `weapon_c4`; the entity's origin; the plant time and `mp_c4timer` |
+| `bomb.carrier`, `.origin`, `.explodeAt` | `origin` is where the bomb is now, also in the flight of a drop | `world.bomb`; its `path` until `landAt` | the owner of `weapon_c4`; the entity's origin; the plant time and `mp_c4timer` |
 | `bomb.defuser`, `.arming` | The player who defuses or arms it now | `bomb.busy` | the `BarTime` message of a player at the bomb |
 | `smokes[]` | The clouds that stand: origin and radius | the burst smoke grenades, radius 115 | the smoke grenade entities after their burst |
 | `events[]` | Since the frame before: `shot`, `hurt`, `kill`, `reload`, `planted`, `dropped`, `picked`, `defusing`, `defused`, `exploded` | `world.events` | the hook of `PlaybackEvent` (shots); the `DeathMsg` and bomb messages; the game log lines |
