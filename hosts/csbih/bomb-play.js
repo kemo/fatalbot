@@ -26,7 +26,7 @@ const off = (p, to) => Math.abs(((((Math.atan2(to[1] - p.at[1], to[0] - p.at[0])
 export const blankPlay = () => ({
   drops: 0, seen: 0, taken: 0, held: 0, stays: 0, staysCT: 0, rounds: 0, roundsCT: 0, after: AFTER.map(() => ({ n: 0, cts: 0, close: 0, near: 0, line: 0, watched: 0 })),
   plants: 0, wonT: 0, gates: 0, by: Object.fromEntries(['1', '2', '3+'].map((k) => [k, { n: 0, gates: 0, line: 0, view: 0 }])),
-  comes: 0, comesLine: 0, comesView: 0,
+  comes: 0, comesLine: 0, comesView: 0, deadT: 0, deadCT: 0,
 });
 
 /** Adds the counts of `b` to `a`. */
@@ -115,6 +115,10 @@ export function bombMeter(brain, clear, play) {
       if (bomb?.at && bomb.state === 'dropped') dropped(time, side('CT'), side('T'), bomb.at);
       if (bomb?.at && bomb.state === 'planted') planted(time, side('CT'), side('T'), bomb.at);
     },
+    /** A player of `team` was killed by the other team. */
+    killed(team) {
+      if (plant) play[team === 'T' ? 'deadT' : 'deadCT']++;
+    },
     end(winner) {
       if (saw) {
         play.rounds++;
@@ -147,6 +151,7 @@ export function playLines(name, play) {
   });
   lines.push(`  ${play.plants} plants, ${(play.gates / (play.plants || 1)).toFixed(1)} gates each, the Ts won ${pct(play.wonT, play.plants)}`);
   for (const [k, r] of Object.entries(play.by)) lines.push(`  Ts alive ${k.padEnd(2)} (${String(r.n).padStart(5)} looks): gates with a line of a T ${pct(r.line, r.gates)}, in the view of a T ${pct(r.view, r.gates)}`);
+  if (play.deadT) lines.push(`  after the plant ${play.deadCT} CTs and ${play.deadT} Ts were killed by the other team: ${(play.deadCT / play.deadT).toFixed(2)} CTs for each T`);
   lines.push(`  ${play.comes} CTs came to the bomb: a T had a line to ${pct(play.comesLine, play.comes)}, and its view on ${pct(play.comesView, play.comes)}`);
   return lines;
 }

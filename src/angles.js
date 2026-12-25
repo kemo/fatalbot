@@ -28,13 +28,19 @@ const STEP_ROOM = 180;
 const LEFT_ROOM = 90;
 // A gate that no teammate covers is worth ANGLE, times the part that its way from the CT spawn has of the shortest; one that a
 // teammate covers, COVERED of that. The gate where the team expects the CTs counts CALLED more. A hurt or lone T has HURT_ANGLE of it: each angle that it sees also sees it, and its cover comes first.
-const ANGLE = 1.5;
+const ANGLE = 0.8;
 const COVERED = 0.05;
 const CALLED = 1;
 const HURT_ANGLE = 0.4;
-// A view holds the gates within this many degrees of it. A gate that the T must turn to counts TURNED of one in its main view.
+// A view holds the gates within this many degrees of it. A gate at the side or the back of a T sees it and it does not look there:
+// it costs EXPOSED of what it is worth in the view. The team covers many angles by a share for each T, and not by open places.
 const VIEW_HOLDS = 40;
-const TURNED = 0.4;
+const EXPOSED = 0.3;
+// A line to the bomb is worth this much for a T that does not watch it: the CTs must come to it.
+const BOMB_LINE = 0.8;
+// The middle of the distance to the bomb that the Ts prefer, and the units that cost one (units).
+const MIDDLE = 450;
+const OFF_MIDDLE = 400;
 // What the cover (0 to 2) is worth, for a T and for a hurt or lone one. A step needs this much cover when the post has more.
 const COVER = 1.2;
 const COVER_HURT = 3;
@@ -135,13 +141,14 @@ function calledGate(brain, hold) {
   return hold.points.reduce((x, p) => (flat(p, entry) < flat(x, entry) ? p : x));
 }
 
-/** The worth of the gates in one view along `yaw` in full, and of the others that the floor sees in part. */
-function held(floor, worth, yaw, all) {
+/** The worth of the gates in the view along `yaw`, less the cost of the others that the floor sees (`risk`). */
+function held(floor, worth, risk, yaw) {
   let n = 0;
   floor.yaws.forEach((y, k) => {
     if (abs(turn(y - yaw)) <= VIEW_HOLDS) n += worth[k];
+    else n -= EXPOSED * risk[k];
   });
-  return n + TURNED * (all - n);
+  return n;
 }
 
 /** Gives a T its post (`s.post`) and takes its places for the team. False when it must choose once more. */
@@ -155,8 +162,8 @@ function choose(brain, hold, { p, bot, hurt, still }) {
   const tight = before?.tight ?? new Set();
   const taken = [...team.takenBy('post', p.id), ...team.takenBy('shift', p.id)];
   const covered = new Set(team.takenBy('angles', p.id).flat());
-  const share = ANGLE * (hurt ? HURT_ANGLE : 1);
-  const worth = gates.map((g) => share * (gates[0].way / Math.max(1, g.way) + (g.point === hold.called ? CALLED : 0)) * (covered.has(g.point) ? COVERED : 1));
+  const risk = gates.map((g) => ANGLE * (gates[0].way / Math.max(1, g.way) + (g.point === hold.called ? CALLED : 0)));
+  const worth = gates.map((g, k) => risk[k] * (hurt ? HURT_ANGLE : 1) * (covered.has(g.point) ? COVERED : 1));
   const cover = hurt ? COVER_HURT : COVER;
   const rated = [];
   for (const floor of scan.floors) {
@@ -166,18 +173,19 @@ function choose(brain, hold, { p, bot, hurt, still }) {
     const gap = taken.reduce((d, t) => Math.min(d, flat(n, t)), Infinity);
     const room = points.reduce((d, g) => Math.min(d, flat(n, g)), GATE_ROOM);
     const rank = (gap >= STEP_ROOM ? 4 : 0) + (room >= GATE_ROOM ? 2 : 0) + (gap >= MATE_ROOM ? 1 : 0);
-    let all = 0;
     let angles = 0;
-    let most = -1;
+    let most = -Infinity;
     let main = -1;
-    floor.yaws.forEach((_, k) => { all += worth[k]; });
-    if (guard) angles = held(floor, worth, floor.yaw, all);
-    else floor.yaws.forEach((y, k) => {
-      const v = held(floor, worth, y, all);
-      if (v + worth[k] > most) [main, angles, most] = [k, v, v + worth[k]];
-    });
+    if (guard) angles = held(floor, worth, risk, floor.yaw);
+    else {
+      floor.yaws.forEach((y, k) => {
+        const v = held(floor, worth, risk, y);
+        if (v + worth[k] > most) [main, angles, most] = [k, v, v + worth[k]];
+      });
+      if (floor.sees) angles += BOMB_LINE;
+    }
     // If every floor is close to a gate, prefer the one further from it.
-    const base = -2 * (1 - room / GATE_ROOM) - abs(flat(n, bomb) - (POST_NEAR + POST_FAR) / 2) / 400 - flat(n, o) / (hurt ? 600 : 1600);
+    const base = -2 * (1 - room / GATE_ROOM) - abs(flat(n, bomb) - MIDDLE) / OFF_MIDDLE - flat(n, o) / (hurt ? 600 : 1600);
     rated.push({ floor, main, rank, least: base + angles + (floor.node === before?.node ? POST_KEPT : 0) - (!still && tight.has(floor.node) ? TIGHT_WORTH : 0) });
   }
   rated.sort((a, b) => b.rank - a.rank || b.least - a.least || a.floor.node - b.floor.node);
@@ -199,14 +207,15 @@ function choose(brain, hold, { p, bot, hurt, still }) {
   }
   const node = best?.floor.node ?? -1;
   const spot = best ? (before?.node === node ? before.spot : best.floor.point) : guardSpot(brain, o, bomb);
-  // It takes the gates that no teammate has: two Ts with one gate would each leave it to the other.
-  const mine = points.flatMap((g, k) => (best && best.floor.mask & (1 << k) && !covered.has(g) ? [k] : []));
-  const own = mine.map((k) => points[k]);
+  // The gates that no teammate has: two Ts with one gate would each leave it to the other.
+  const open = points.flatMap((_, k) => (best && best.floor.mask & (1 << k) && !covered.has(points[k]) ? [k] : []));
   const plant = before && distance(before.watch, bomb) < 1 ? before.watch : [...bomb];
-  const views = viewsOver(spot, own, mine.map((k) => worth[k]), guard || !best ? plant : null);
+  const views = viewsOver(spot, open.map((k) => points[k]), open.map((k) => worth[k]), guard || !best ? plant : null);
   const watch = guard || !best ? plant : views.shift() ?? points[best.main];
+  // It claims those in its main view. At the others it looks by turns until a teammate has them.
+  const own = open.map((k) => points[k]).filter((g) => abs(turn(yawTo(spot, g) - yawTo(spot, watch))) <= VIEW_HOLDS);
   const post = { key: hold.key, node, spot, watch, views, own, hurt, still, tight, cover: best ? shelter(ports, spot, watch) : 0 };
-  if (before && before.node === node && before.watch === watch && before.still === still && before.own.length === own.length && own.every((g) => before.own.includes(g))) {
+  if (before && before.node === node && before.watch === watch && before.still === still && before.views.join() === views.join() && before.own.length === own.length && own.every((g) => before.own.includes(g))) {
     post.spots = before.spots;
     post.claims = before.claims;
   } else stepsOf(brain, hold, post, guard);

@@ -956,7 +956,10 @@ test('a T takes the vacant plant view before the next refresh when the watcher l
   let views = null;
   for (let tick = 2; tick <= 60; tick++) views = step(tick, []);
   assert.deepEqual(views.get(1), bomb.origin);
-  assert.ok(views.get(2)[0] < bomb.origin[0] - 500, 'the second T watches the CT side');
+  // Together they have the way of the CTs, and the second T has a gate that the first one has not.
+  const claims = brain.teams.T.taken.get('angles');
+  assert.ok([1, 2].some((id) => claims.get(id).includes(brain.teams.T.hold.points[0])), 'a T has the short way of the CTs');
+  assert.ok(claims.get(2).length && claims.get(2).every((g) => !claims.get(1).includes(g)));
   // Only the first bot is close enough to hear the event.
   step(61, [{ type: 'defusing', player: 9 }]);
   let tick = 62;

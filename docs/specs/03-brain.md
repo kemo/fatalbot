@@ -515,12 +515,15 @@ them to the brain as `map.plans` (spec 02). With them:
     nobody takes it again for this bomb.
   - The team reads the lines of all floors 300 to 1,200 units from the bomb once (`scan.js`), 250 lines in a tick of 10 ms. The first
     choice comes after 160 floors, and the next one at the end of the scan. The lines of the winner are read again: a door moves.
-  - Each T takes the post that adds the most to the gates that its team covers. A gate that no teammate has counts in full, one that a
-    teammate has 5%. A gate with a short way from the CT spawn counts more, and so does the one where the team expects the CTs.
-  - A view holds the gates within 40 degrees of it. A gate that the T must turn to counts 40%. So a post that has the bomb and a gate,
-    or two gates, in one view comes before one with a gate at the back. The T turns from one view to the next: 1.5 to 3 s on the main
-    one, 0.6 to 1.4 s on each other one.
-  - The other Ts need no line to the bomb: the recorded Ts have one in 16% to 19% of their time after a plant
+  - The team covers many angles by a share for each T, and not by open places: each gate that a T sees also sees it. A T takes the post
+    whose main view, 40 degrees to each side, holds the most gates that no teammate has. A gate that a teammate has counts 5%. A gate
+    that sees the T from outside its view costs 30%. A gate with a short way from the CT spawn counts more, and so does the one where
+    the team expects the CTs.
+  - A T claims only the gates in its main view. At the others it looks by turns, until a teammate has them: 1.5 to 3 s on the main view,
+    0.6 to 1.4 s on each other one.
+  - The Ts prefer 450 units to the bomb, and a line to it: the CTs must come to it. The first form of this rule paid a T for each gate in
+    line. The Ts then stood far out and lost their fights one by one (docs/measures/2026-12-24-bomb.md).
+  - A T can do without a line to the bomb: the recorded Ts have one in 16% to 19% of their time after a plant
     (docs/measures/2026-12-22-audit.md).
   - A T claims only the gates that the floor of its step sees. Floors that keep all of them come first.
   - A position within 300 units of a gate is rated lower, and the next step keeps clear of the gates too. The posts lie at least 250

@@ -66,6 +66,11 @@ function reader(world, place) {
     step() {
       if (live && ticks++ % every === 0) meter.sample(world.time, worldPlayers(world), worldBomb(world));
     },
+    /** A kill of the world, between two teams. */
+    kill(world, e) {
+      const [killer, victim] = [world.players.get(e.killer), world.players.get(e.victim)];
+      if (live && killer && victim && killer.team !== victim.team) meter.killed(victim.team);
+    },
     end(winner) {
       meter.end(winner);
       meter = bombMeter(place.brain, place.clear, play);
@@ -74,8 +79,9 @@ function reader(world, place) {
   };
 }
 
-/** The start and the end of a round of a match for a reader. */
-function rounds(read, e) {
+/** The kills, the start and the end of a round of a match for a reader. */
+function rounds(read, world, e) {
+  if (e.type === 'kill') read.kill(world, e);
   if (e.type !== 'round') return;
   if (e.phase === 'live') read.start();
   else if (e.phase === 'end') read.end(e.winner);
@@ -132,7 +138,7 @@ async function bots() {
     const record = {
       tick(world, events) {
         read ??= reader(world, place);
-        for (const e of events) rounds(read, e);
+        for (const e of events) rounds(read, world, e);
         read.step();
       },
       close() {},
@@ -176,7 +182,7 @@ async function retakes() {
       world.step();
       match.tick();
       retake.tick();
-      for (const e of world.events) rounds(read, e);
+      for (const e of world.events) rounds(read, world, e);
       world.events.length = 0;
       read.step();
     }
