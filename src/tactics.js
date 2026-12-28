@@ -86,6 +86,8 @@ const T_LEAVES_RANGE = 964;
 const FLEE_DISTANCE = 1500;
 // A CT on the way out of the blast stops fighting with this much more than its run out left (s).
 const FLEE_SPARE = 1;
+// The CT that gets the defuse waits for its cover until this much time is left over its way and the defuse (s).
+const COVER_SPARE = 7;
 // After a plant the CTs give the retake up by the count of players: the chance of that call with the sides level,
 // with the Ts one ahead, and with the Ts two or more ahead. A CT this near the bomb plays on.
 const SAVE = [0, 0.08, 0.22];
@@ -655,21 +657,43 @@ function retake(c, bomb) {
   // Too late itself, a CT near the bomb still guards a teammate that can end a defuse. The kit of a person is not known.
   const covers = tight && !alone && toBomb < nearBy && c.mates.some((p) => p.id !== me.id && p.alive && left > defuseNeeds(flat(p.origin, bomb.point) * PATH_STRETCH, p.own?.kit ?? true));
   if (!mine && !alone && !(guards && ends <= bomb.explodeAt) && tight && !covers) return fleeGoal(c, bomb, left);
+  if (first === me.id && bomb.defuser === null && !alone && waitsForCover(c, bomb, left - seconds)) return guardGoal(c, bomb);
   const other = bomb.defuser === null && ![null, me.id].includes(first);
   // With no T left all CTs run for the bomb. But one with no kit that may come too late does not take it from one with a kit: at the
   // bomb too it counts the turn to it.
   if (alone && other && !own.kit && c.mates.some((p) => p.id === first && p.own?.kit) && left < defuseNeeds(near ? 0 : toBomb * PATH_STRETCH, false) + (near ? DEFUSE_START : 0)) return freeGoal(c);
   const waits = other && !alone && toBomb < nearBy;
   if ((guards && toBomb < nearBy) || waits || covers) {
-    const { at, watch } = guardPost(c, bomb.point);
-    const there = flat(at, o) < 32;
-    if (there && watch) return { kind: 'hold', task: 'guard', point: at, look: toward(eyeOf(me), eyeAt(watch)) };
-    return { kind: 'hold', task: 'guard', point: at, look: there ? { yaw: me.yaw, pitch: 0 } : null, rest: true };
+    return guardGoal(c, bomb);
   }
   // With no time for a fight and a new start, this defuse is the last one, when it can end in time.
   const last = near && left < seconds + DEFUSE_FIGHT && (mine ? ends <= bomb.explodeAt : left > seconds + Math.max(0, DEFUSE_START - (time - (s.useAt ?? time))));
   s.useAt = last && !mine ? s.useAt ?? time : null;
   return { kind: 'defuse', point: near ? null : over(bomb.point), near, last, ends: mine ? ends : Infinity, look: near ? toward(eyeOf(me), bomb.point) : null };
+}
+
+/** To the guard post of this CT, and the watch from there. */
+function guardGoal(c, bomb) {
+  const { me } = c;
+  const { at, watch } = guardPost(c, bomb.point);
+  const there = flat(at, me.origin) < 32;
+  if (there && watch) return { kind: 'hold', task: 'guard', point: at, look: toward(eyeOf(me), eyeAt(watch)) };
+  return { kind: 'hold', task: 'guard', point: at, look: there ? { yaw: me.yaw, pitch: 0 } : null, rest: true };
+}
+
+/**
+ * True while the CT that gets the defuse waits near the bomb for a teammate at its guard post: a defuse with a T alive and nobody
+ * to cover it ends with a dead defuser. `spare`: the seconds to the blast less those of the defuse. A person near the bomb
+ * counts as cover.
+ */
+function waitsForCover({ me, mates, brain }, { point }, spare) {
+  const way = flat(me.origin, point);
+  if (way >= GUARD * 2 || spare < COVER_SPARE + (way * PATH_STRETCH) / RUN_SPEED) return false;
+  const others = mates.filter((p) => p.alive && p.id !== me.id);
+  return others.length > 0 && !others.some((p) => {
+    const post = brain.bots.get(p.id)?.s?.guard?.at;
+    return p.own ? post && flat(post, p.origin) < 48 : flat(p.origin, point) < GUARD * 2;
+  });
 }
 
 /** The site where the team last knew the attack (plan.js rotate, lean), for a plant that nobody saw; null for none. */

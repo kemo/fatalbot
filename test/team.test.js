@@ -554,7 +554,8 @@ test('the CT that would end the defuse first gets it, by its way and its kit, an
     for (let tick = 1; tick <= 150; tick++) {
       const cts = [1, 2].map((id) => player(id, 'CT', at[id], { own: true, alive: !(dead === id && tick > 60) }));
       cts.forEach((p) => (p.own.kit = kits.includes(p.id)));
-      const bomb = { state: 'planted', origin: [500, 400, 0], explodeAt: 35, defuser: null };
+      // Too little time to wait for a cover (waitsForCover).
+      const bomb = { state: 'planted', origin: [500, 400, 0], explodeAt: 16, defuser: null };
       brain.frame(frameAt(tick, [...cts, player(9, 'T', [-1200, -1200, 36])], { bomb, events: tick === 1 ? [{ type: 'planted', at: bomb.origin }] : [] }));
       // The far CT asks first: the order of the commands changes nothing.
       for (const id of [2, 1]) {
@@ -571,6 +572,29 @@ test('the CT that would end the defuse first gets it, by its way and its kit, an
   assert.ok(all(one, 'defuse') && all(two, 'guard'), 'with no kit the nearer CT');
   const [left] = play([2], 2);
   assert.ok(all(left.slice(45), 'defuse'), 'the guard takes over when the defuser dies');
+});
+
+test('the CT that gets the defuse waits near the bomb for its cover while there is time', () => {
+  // CT 1 stands beside the bomb with a kit, CT 2 `far` units off or at its guard post. A T lives, and nobody knows where.
+  const play = ({ left = 35, posted = false, mate = true, ts = 1 }) => {
+    const brain = fresh([1, 2]);
+    let goal = null;
+    for (let tick = 1; tick <= 120; tick++) {
+      const post = posted ? brain.bots.get(2)?.s?.guard?.at : null;
+      const cts = [player(1, 'CT', [500, 340, 36], { own: true }), player(2, 'CT', post ? [...post] : posted ? [500, 100, 36] : [500, -900, 36], { own: true, alive: mate })];
+      cts[0].own.kit = true;
+      const bomb = { state: 'planted', origin: [500, 400, 0], explodeAt: left, defuser: null };
+      brain.frame(frameAt(tick, [...cts, player(9, 'T', [-1200, -1200, 36], { alive: ts > 0 || tick < 10 })], { bomb, events: tick === 1 ? [{ type: 'planted', at: bomb.origin }] : [] }));
+      for (const id of [1, 2]) if (id === 1 || mate) brain.think(id);
+      goal = brain.debug(1).goal;
+    }
+    return goal;
+  };
+  assert.equal(play({}), 'guard', 'the teammate is on its way');
+  assert.equal(play({ posted: true }), 'defuse', 'the teammate stands at its post');
+  assert.equal(play({ left: 13 }), 'defuse', 'no time to wait');
+  assert.equal(play({ mate: false }), 'defuse', 'nobody can cover it');
+  assert.equal(play({ ts: 0 }), 'defuse', 'no T is left');
 });
 
 test('two guards of a defuse take floors apart from each other, near the bomb, with cover from the last call', () => {
@@ -857,7 +881,8 @@ test('the defuse goes to a CT that can start it: not to one in a fight, and not 
     return goals.slice(60);
   };
   assert.ok(play(35, false).every((g) => g === 'guard'), 'the kit is there sooner than 10 s');
-  assert.ok(play(35, true).every((g) => g === 'defuse'), 'the CT with the kit fights');
+  // With no time to wait for a cover (waitsForCover).
+  assert.ok(play(17, true).every((g) => g === 'defuse'), 'the CT with the kit fights');
 });
 
 test('a guard that takes the defuse over gives its place free', () => {
