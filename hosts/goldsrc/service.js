@@ -9,8 +9,8 @@
 //   FATALBOT_ROUNDS   a file that takes one JSON line for each round (default: none)
 //   FATALBOT_SKIP     maps on which the bots do not play, split by commas (default cs_assault: the brain has no
 //                     hostages)
-//   FATALBOT_RETAKE   1 for a retake server: every round starts with the bomb planted, and a CT never gives the
-//                     round up (default 0)
+//   FATALBOT_RETAKE   1 for a retake server: every round starts with the bomb planted, and a CT gives the
+//                     round up only where no defuse can end in time (default 0)
 //
 // Use: node hosts/goldsrc/service.js
 

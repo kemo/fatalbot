@@ -6,7 +6,7 @@
 import { PI, abs, clamp, cos, distance, exp, eyeOf, flat, hypot, sin, toward, turn } from './geometry.js';
 import { PLANT_RANGE, bombFor, carrierOf, nearestMate, seenDrops, teamPlayers } from './senses.js';
 import { WEAPONS, bestGun, isPrimary, isPistol, isSniper } from './weapons.js';
-import { distancesTo, findPath, nearestNode, nodePoint, reaches, searchFree } from './nav.js';
+import { distancesFrom, distancesTo, findPath, nearestNode, nodePoint, reaches, searchFree } from './nav.js';
 import { approachPoint } from './watch.js';
 import { placeAt, placesOf } from './places.js';
 import { pointKey } from './walk.js';
@@ -84,6 +84,8 @@ const T_LEAVES = 13;
 const T_LEAVES_RANGE = 964;
 // A place out of the blast is this far from the bomb, or as far as the map allows.
 const FLEE_DISTANCE = 1500;
+// A CT on the way out of the blast stops fighting with this much more than its run out left (s).
+const FLEE_SPARE = 1;
 // After a plant the CTs give the retake up by the count of players: the chance of that call with the sides level,
 // with the Ts one ahead, and with the Ts two or more ahead. A CT this near the bomb plays on.
 const SAVE = [0, 0.08, 0.22];
@@ -610,6 +612,8 @@ function retake(c, bomb) {
   const o = me.origin;
   const left = (bomb.explodeAt ?? Infinity) - time;
   const seconds = own.kit ? DEFUSE_TIME.kit : DEFUSE_TIME.bare;
+  // The least time that the defuse needs from here: the fastest straight run. With less no way ends it.
+  const least = bomb.point && seconds + Math.max(0, flat(o, bomb.point) - DEFUSE_NEAR) / FASTEST;
   // Asked in each tick: a defuse that stops and starts again has a new end.
   const ends = defuseEnd(c, bomb);
   // With no T left alive there is nobody to guard the bomb from (the owner's rule of 2026-12-23): while a teammate defuses in time,
@@ -619,12 +623,12 @@ function retake(c, bomb) {
     const helped = bomb.defuser !== null;
     // A bot gives its own defuse up only where the fastest straight run comes too late. The graph can be longer than the real way: it
     // counts a jump to a bomb that a CT reaches from below. On a long way round the straight run comes too late in time to turn back.
-    const late = bomb.point && (helped ? defuseEnd(c, bomb, true) > bomb.explodeAt : left < seconds + Math.max(0, flat(o, bomb.point) - DEFUSE_NEAR) / FASTEST);
-    if (late) return { kind: 'goto', task: 'escape', point: fleeSpot(c, bomb) };
+    const late = bomb.point && (helped ? defuseEnd(c, bomb, true) > bomb.explodeAt : left < least);
+    if (late) return fleeGoal(c, bomb, left);
     if (helped) return freeGoal(c);
   }
-  // In retakes there is no next round to save a gun for: the CTs always play the retake (brain.retake).
-  if (!brain.retake && !bomb.point && bomb.defuser === null && left < seconds + SEARCH_LEAST) return saveGoal(c, bomb);
+  // In retakes there is no next round to save a gun for: the CTs play the retake while a defuse can end in time (brain.retake).
+  if (!bomb.point && bomb.defuser === null && left < seconds + SEARCH_LEAST) return saveGoal(c, bomb);
   if (!brain.retake && bomb.defuser === null && (!bomb.point || flat(o, bomb.point) > SAVE_COMMITTED) && saves(c)) return saveGoal(c, bomb);
   // The ways to the bomb part behind the CT that gets the defuse (walk.js splitWay): it is chosen from far away too.
   const known = bomb.point ?? (bomb.site === null ? null : siteMid(brain.map.bombSites[bomb.site]));
@@ -643,18 +647,20 @@ function retake(c, bomb) {
   const near = mine || distance(o, bomb.point) <= DEFUSE_NEAR;
   // A guard stays while the defuse beside it can end in time: that defuse counts, not its own.
   const guards = ends !== null && !mine && toBomb < GUARD * 2;
-  const tight = left < defuseNeeds(near ? 0 : toBomb * PATH_STRETCH, own.kit);
-  if (!mine && !alone && !(guards && ends <= bomb.explodeAt) && tight && !brain.retake) return { kind: 'goto', task: 'escape', point: fleeSpot(c, bomb) };
-  const other = bomb.defuser === null && ![null, me.id].includes(first);
-  // With no T left all CTs run for the bomb. But one with no kit that may come too late does not take it from one with a kit: at the
-  // bomb too it counts the turn to it.
-  if (alone && other && !own.kit && c.mates.some((p) => p.id === first && p.own?.kit) && left < defuseNeeds(near ? 0 : toBomb * PATH_STRETCH, false) + (near ? DEFUSE_START : 0)) return freeGoal(c);
+  const tight = left < (brain.retake ? least : defuseNeeds(near ? 0 : toBomb * PATH_STRETCH, own.kit));
   // One CT gets the defuse. The others near the bomb guard its way.
   // One that comes by a way of its own (walk.js splitWay) ends that way first. A guard keeps the wide limit: its post can lie
   // GUARD_FAR from the bomb.
   const nearBy = GUARD * (c.team.ways.get(c.bot.id)?.apart && !s.guard ? 1 : 2);
+  // Too late itself, a CT near the bomb still guards a teammate that can end a defuse. The kit of a person is not known.
+  const covers = tight && !alone && toBomb < nearBy && c.mates.some((p) => p.id !== me.id && p.alive && left > defuseNeeds(flat(p.origin, bomb.point) * PATH_STRETCH, p.own?.kit ?? true));
+  if (!mine && !alone && !(guards && ends <= bomb.explodeAt) && tight && !covers) return fleeGoal(c, bomb, left);
+  const other = bomb.defuser === null && ![null, me.id].includes(first);
+  // With no T left all CTs run for the bomb. But one with no kit that may come too late does not take it from one with a kit: at the
+  // bomb too it counts the turn to it.
+  if (alone && other && !own.kit && c.mates.some((p) => p.id === first && p.own?.kit) && left < defuseNeeds(near ? 0 : toBomb * PATH_STRETCH, false) + (near ? DEFUSE_START : 0)) return freeGoal(c);
   const waits = other && !alone && toBomb < nearBy;
-  if ((guards && toBomb < nearBy) || waits) {
+  if ((guards && toBomb < nearBy) || waits || covers) {
     const { at, watch } = guardPost(c, bomb.point);
     const there = flat(at, o) < 32;
     if (there && watch) return { kind: 'hold', task: 'guard', point: at, look: toward(eyeOf(me), eyeAt(watch)) };
@@ -694,7 +700,7 @@ function defuserOf(c, point, left) {
     if (!s || s.target || s.lastGoal === 'save' || s.lastGoal === 'escape') continue;
     const n = ways ? nearestNode(nav, p.origin, 3, 48) : -1;
     const way = n >= 0 ? ways[n] : flat(p.origin, point) * PATH_STRETCH;
-    if (!brain.retake && defuseNeeds(way, p.own.kit) > left) continue;
+    if (defuseNeeds(brain.retake ? flat(p.origin, point) : way, p.own.kit) > left) continue;
     const at = way / RUN_SPEED + (p.own.kit ? DEFUSE_TIME.kit : DEFUSE_TIME.bare) - (p.id === r.by ? DEFUSER_GAIN : 0);
     if (at < bestAt) [best, bestAt] = [p.id, at];
   }
@@ -823,7 +829,24 @@ function afterPlant(c, bomb) {
   return { kind: 'hold', task: 'post', point, look: close ? toward(eyeOf(me), eyeAt(viewNow(c, post))) : null, walk: close && point !== spot };
 }
 
-/** The nearest floor out of the blast that the graph reaches; chosen once a bomb. */
+/**
+ * A CT that leaves a bomb: {run} once its time is only enough for the way out of the blast. Then it runs, also with an enemy in
+ * sight (brain.js), and it does not turn back into the fight.
+ */
+function fleeGoal(c, bomb, left) {
+  const point = fleeSpot(c, bomb);
+  const { me, s, brain } = c;
+  if (flat(me.origin, bomb.point) >= FLEE_DISTANCE) s.flee.run = false;
+  else if (!s.flee.run) {
+    const n = nearestNode(brain.nav, me.origin, 3, 48);
+    const end = nearestNode(brain.nav, point, 2, 48);
+    const way = n >= 0 && end >= 0 ? distancesTo(brain.nav, end)[n] : Infinity;
+    s.flee.run = left < (way < Infinity ? way : flat(me.origin, point) * PATH_STRETCH) / RUN_SPEED + FLEE_SPARE;
+  }
+  return { kind: 'goto', task: 'escape', point, run: s.flee.run };
+}
+
+/** The floor out of the blast with the shortest way to it, or the one furthest from the bomb where the map has none; chosen once a bomb. */
 function fleeSpot(c, bomb) {
   const { me, s, brain } = c;
   const key = pointKey(bomb.point);
@@ -832,18 +855,21 @@ function fleeSpot(c, bomb) {
   const o = me.origin;
   let best = null;
   let bestD = Infinity;
+  let far = null;
+  let farD = flat(o, bomb.point);
   const step = Math.max(1, Math.floor(nav.count / FLEE_TRIES));
+  const from = nearestNode(nav, o, 3, 48);
+  const ways = from >= 0 ? distancesFrom(nav, from) : null;
   for (let i = 0; i < nav.count; i += step) {
     const p = nodePoint(nav, i);
-    if (flat(p, bomb.point) < FLEE_DISTANCE) continue;
-    const d = flat(p, o);
-    if (d < bestD && reaches(nav, o, p)) {
-      bestD = d;
-      best = p;
-    }
+    const d = ways ? ways[i] : reaches(nav, o, p) ? flat(p, o) : Infinity;
+    if (d === Infinity) continue;
+    const gap = flat(p, bomb.point);
+    if (gap > farD) [far, farD] = [p, gap];
+    if (gap >= FLEE_DISTANCE && d < bestD) [best, bestD] = [p, d];
   }
   const away = flat(o, bomb.point) || 1;
-  const at = best ?? [o[0] + ((o[0] - bomb.point[0]) / away) * FLEE_DISTANCE, o[1] + ((o[1] - bomb.point[1]) / away) * FLEE_DISTANCE, o[2]];
+  const at = best ?? far ?? [o[0] + ((o[0] - bomb.point[0]) / away) * FLEE_DISTANCE, o[1] + ((o[1] - bomb.point[1]) / away) * FLEE_DISTANCE, o[2]];
   s.flee = { key, at };
   return at;
 }

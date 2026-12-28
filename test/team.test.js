@@ -437,7 +437,7 @@ test('a CT that saves and stands does not look at the bomb through a wall', () =
   assert.ok(stares / stands < 0.05, `the view is on the hidden bomb in ${stares} of ${stands} ticks`);
 });
 
-test('in retakes a CT never gives the round up: no save against three Ts, no run from a bomb it cannot reach', () => {
+test('in retakes a CT gives the round up only where no defuse can end in time: no save against three Ts, and a run from a lost bomb', () => {
   const bombAt = [500, 400, 36];
   /** One CT 1300 units from the bomb against `ts` Ts, the bomb `left` s from its blast. Returns its goal after 3 s. */
   const play = (seed, ts, left, retake) => {
@@ -455,9 +455,12 @@ test('in retakes a CT never gives the round up: no save against three Ts, no run
   const seeds = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
   assert.ok(seeds.some((seed) => play(seed, 3, 40, false).goal === 'save'), 'without the option some teams save');
   for (const seed of seeds) assert.notEqual(play(seed, 3, 40, true).goal, 'save');
-  // 4 s to the blast: not enough for a defuse from 1300 units away.
-  assert.equal(play(1, 1, 4, false).goal, 'escape');
-  assert.equal(play(1, 1, 4, true).goal, 'defuse');
+  // 1300 units of a straight run and a defuse take 14.8 s. With 15.2 s left only the retake still tries it.
+  assert.equal(play(1, 1, 18.2, false).goal, 'escape');
+  assert.equal(play(1, 1, 18.2, true).goal, 'defuse');
+  // With less than that nobody can end it.
+  assert.equal(play(1, 1, 17, true).goal, 'escape');
+  assert.equal(play(1, 1, 4, true).goal, 'escape');
 });
 
 test('a round that is over is free time, and a round with no enemy from its start is not', () => {
@@ -657,6 +660,27 @@ test('a guard stays with a defuser that can end in time, and leaves one that can
   assert.ok(play(8, true).slice(20).every((g) => g === 'guard'), 'the kit ends the defuse at second 5.1 of 8');
   assert.ok(play(8, false).slice(20).every((g) => g === 'escape'), 'without a kit it needs 10 s of the 8');
   assert.ok(play(10.5, false).slice(20).every((g) => g === 'guard'), 'and has them here');
+});
+
+test('a CT that is too late itself covers a teammate with the time for a defuse, and runs when nobody has it', () => {
+  // CT 1 has no kit and 8 s: too late. CT 2 stands 400 units from the bomb: with a kit it needs about 7 s.
+  const play = (kit, at = [500, 0, 36]) => {
+    const brain = fresh([1, 2]);
+    const mate = player(2, 'CT', at, { own: true });
+    mate.own.kit = kit;
+    const goals = [];
+    for (let tick = 1; tick <= 40; tick++) {
+      const bomb = { state: 'planted', origin: [500, 400, 0], explodeAt: 8, defuser: null };
+      brain.frame(frameAt(tick, [player(1, 'CT', [500, 100, 36], { own: true }), mate, player(9, 'T', [-1200, -1200, 36])], { bomb, events: tick === 1 ? [{ type: 'planted', at: bomb.origin }] : [] }));
+      brain.think(2);
+      brain.think(1);
+      goals.push(brain.debug(1).goal);
+    }
+    return goals.slice(20);
+  };
+  assert.ok(play(true).every((g) => g === 'guard'), 'the teammate has a kit');
+  assert.ok(play(false).every((g) => g === 'escape'), 'nobody can end a defuse');
+  assert.ok(play(true, [500, -1000, 36]).every((g) => g === 'escape'), 'the kit comes too late');
 });
 
 test('after a plant one T keeps a line to the bomb, and the others watch the ways in with no need of one', () => {
