@@ -418,6 +418,9 @@ New. The reference bots have no team plan.
   come too late, and then it runs from the blast (2026-12-28). A CT that saves looks at the bomb
   only with a clear line to it, else where an enemy comes into sight. The recorded CTs are alive at the blast in 16% of
   the plants.
+- **New (2026-12-28): the run out of the blast** (`tactics.js fleeGoal`). A CT that leaves a bomb fights on while it has time. With
+  only its run out of the blast and 1 s left it runs with the knife in the hand, also with an enemy in sight, and does not turn
+  back into the fight. Before, a T in sight held it beside the bomb until the blast.
 - A CT that comes into a round after its start (the bot of a replay takes over for a player) takes a post at the
   site nearer to it.
 - The Ts take one site together, chosen at the round's start. Each T first waits on a way to that site, short of

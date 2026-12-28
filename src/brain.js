@@ -330,6 +330,8 @@ function command(c) {
   const rush = me.team === 'CT' && c.team.enemiesLived && !c.enemyCount && (goal.kind === 'defuse' || goal.task === 'search');
   const pickup = goal.task === 'pickup';
   if (pickup) s.hop = null;
+  // Out of the blast with no time for a fight (tactics.js fleeGoal): the enemy in sight stays the target, and the feet run.
+  const flees = Boolean(goal.run);
   // A bot at the bomb holds the key until it has reacted to a sight, and a defuser comes back to it when that enemy is out
   // of sight. With the defuse about to end, or with no time to start again, it holds the key to the end.
   const defuses = goal.kind === 'defuse' && goal.near;
@@ -338,7 +340,7 @@ function command(c) {
   const last = defuses ? goal.last || goal.ends - time < DEFUSE_LAST
     : timeLeft < PLANT_LAST && timeLeft > PLANT_SECONDS + (s.armAt == null ? PLANT_START : s.armAt - time);
   const holds = (defuses || goal.kind === 'plant') && Boolean(s.target) && (time < s.reactAt || last);
-  const fighting = !rush && !pickup && !holds && Boolean(s.target) && time - s.seenAt < (defuses ? DEFUSE_MEMORY : MEMORY);
+  const fighting = !rush && !pickup && !flees && !holds && Boolean(s.target) && time - s.seenAt < (defuses ? DEFUSE_MEMORY : MEMORY);
   if (giveUp(c, fighting)) {
     forgetGoal(c, goal);
     s.lastPoint = null;
@@ -348,9 +350,9 @@ function command(c) {
   let angle = false;
   if (fighting) feet = fight(c, cmd);
   else {
-    if (!holds) s.target = null;
+    if (!holds && !(flees && time - s.seenAt < MEMORY)) s.target = null;
     // An enemy heard and not seen: the eyes go where it will come from, whatever the goal wants of them.
-    heard = rush || pickup || goal.kind === 'plant' || (goal.kind === 'defuse' && goal.near) ? null : noiseAim(c);
+    heard = rush || pickup || flees || goal.kind === 'plant' || (goal.kind === 'defuse' && goal.near) ? null : noiseAim(c);
     angle = !heard && holdsAngle(c, goal);
     if (isSniper(me.weapon)) scopeClock(c);
     if (heard) lookAt(c, cmd, heard.yaw, heard.pitch);
@@ -386,7 +388,7 @@ function command(c) {
   // The dropped bomb is taken by touch: near it is not there (walk.js walkTo).
   c.grab = goal.task === 'fetch' || pickup;
   // The hands or the feet have a task that no reflex of the body takes: the bomb, a ladder, a recorded route.
-  const bound = rush || pickup || goal.kind === 'plant' || goal.kind === 'defuse' || goal.kind === 'route' || me.onLadder || frame.round.phase !== 'live';
+  const bound = rush || pickup || flees || goal.kind === 'plant' || goal.kind === 'defuse' || goal.kind === 'route' || me.onLadder || frame.round.phase !== 'live';
   // Hit by a shooter that it does not see: off the line of the shot at once (moves.js flinch).
   if (!feet && !bound && flinch(c, cmd)) feet = true;
   // The shot of a rifle with a bolt ended the fight: behind cover until the bolt has worked.
@@ -416,14 +418,14 @@ function command(c) {
   // A player that waits at a place jumps now and then (moves.js idleJump).
   if (!fighting && !feet && goal.kind === 'hold' && idleJump(c, cmd)) cmd.jump = true;
   // The duck on the mouse wheel: a habit of the run and of the wait (moves.js duckTap).
-  if (!rush && !pickup && !fighting && !feet && goal.kind !== 'plant' && goal.kind !== 'defuse' && duckTap(c, cmd)) cmd.duck = true;
+  if (!rush && !pickup && !flees && !fighting && !feet && goal.kind !== 'plant' && goal.kind !== 'defuse' && duckTap(c, cmd)) cmd.duck = true;
   // The knife is in the hand only while the walk holds it there (walk.js runHand), or on the route of a player.
   const knives = frame.round.knives;
-  if (!fighting && !knives && !c.free && goal.kind !== 'plant' && isMelee(cmd.weapon ?? me.weapon) && bestGun(own) !== 'knife' && !(s.knifeTick === c.tick || (goal.kind === 'route' && time - s.threatAt > ALERT_SECONDS))) cmd.weapon = bestGun(own);
+  if (!fighting && !flees && !knives && !c.free && goal.kind !== 'plant' && isMelee(cmd.weapon ?? me.weapon) && bestGun(own) !== 'knife' && !(s.knifeTick === c.tick || (goal.kind === 'route' && time - s.threatAt > ALERT_SECONDS))) cmd.weapon = bestGun(own);
   // In free time the knife is out: a player runs fastest with it.
   if (c.free && !fighting && own.weapons.knife && me.weapon !== 'knife') cmd.weapon = 'knife';
   if (!fighting && refills(c)) cmd.reload = true;
-  if (rush || pickup) {
+  if (rush || pickup || flees) {
     cmd.walk = cmd.attack2 = cmd.reload = false;
     // Do not change hands during use. Drop only at the item, with its slot in hand.
     cmd.weapon = undefined;
@@ -462,7 +464,7 @@ function command(c) {
   // A flashbang of the team is in the air and the eye sees where it goes off: the view turns away from it, as a
   // player turns on the call. A fight goes on: there the enemy is the nearer danger. A defuse goes on too: the game ends it
   // when the view leaves the bomb.
-  if (!rush && !pickup && !throwing && !fighting && !defuses) {
+  if (!rush && !pickup && !flees && !throwing && !fighting && !defuses) {
     const eye = eyeOf(me);
     const flash = flashToAvoid(c, eye);
     if (flash) lookAt(c, cmd, yawTo(flash, eye), 0);

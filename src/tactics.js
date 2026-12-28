@@ -84,6 +84,8 @@ const T_LEAVES = 13;
 const T_LEAVES_RANGE = 964;
 // A place out of the blast is this far from the bomb, or as far as the map allows.
 const FLEE_DISTANCE = 1500;
+// A CT on the way out of the blast stops fighting with this much more than its run out left (s).
+const FLEE_SPARE = 1;
 // After a plant the CTs give the retake up by the count of players: the chance of that call with the sides level,
 // with the Ts one ahead, and with the Ts two or more ahead. A CT this near the bomb plays on.
 const SAVE = [0, 0.08, 0.22];
@@ -622,7 +624,7 @@ function retake(c, bomb) {
     // A bot gives its own defuse up only where the fastest straight run comes too late. The graph can be longer than the real way: it
     // counts a jump to a bomb that a CT reaches from below. On a long way round the straight run comes too late in time to turn back.
     const late = bomb.point && (helped ? defuseEnd(c, bomb, true) > bomb.explodeAt : left < least);
-    if (late) return { kind: 'goto', task: 'escape', point: fleeSpot(c, bomb) };
+    if (late) return fleeGoal(c, bomb, left);
     if (helped) return freeGoal(c);
   }
   // In retakes there is no next round to save a gun for: the CTs play the retake while a defuse can end in time (brain.retake).
@@ -646,7 +648,7 @@ function retake(c, bomb) {
   // A guard stays while the defuse beside it can end in time: that defuse counts, not its own.
   const guards = ends !== null && !mine && toBomb < GUARD * 2;
   const tight = left < (brain.retake ? least : defuseNeeds(near ? 0 : toBomb * PATH_STRETCH, own.kit));
-  if (!mine && !alone && !(guards && ends <= bomb.explodeAt) && tight) return { kind: 'goto', task: 'escape', point: fleeSpot(c, bomb) };
+  if (!mine && !alone && !(guards && ends <= bomb.explodeAt) && tight) return fleeGoal(c, bomb, left);
   const other = bomb.defuser === null && ![null, me.id].includes(first);
   // With no T left all CTs run for the bomb. But one with no kit that may come too late does not take it from one with a kit: at the
   // bomb too it counts the turn to it.
@@ -823,6 +825,18 @@ function afterPlant(c, bomb) {
   c.team.take('angles', me.id, post.claims.get(point) ?? post.own);
   const close = flat(spot, o) < 200;
   return { kind: 'hold', task: 'post', point, look: close ? toward(eyeOf(me), eyeAt(viewNow(c, post))) : null, walk: close && point !== spot };
+}
+
+/**
+ * A CT that leaves a bomb: {run} once its time is only enough for the way out of the blast. Then it runs, also with an enemy in
+ * sight (brain.js), and it does not turn back into the fight.
+ */
+function fleeGoal(c, bomb, left) {
+  const point = fleeSpot(c, bomb);
+  const { flee } = c.s;
+  const out = FLEE_DISTANCE - flat(c.me.origin, bomb.point);
+  flee.run = out > 0 && (flee.run || left < (out * PATH_STRETCH) / RUN_SPEED + FLEE_SPARE);
+  return { kind: 'goto', task: 'escape', point, run: flee.run };
 }
 
 /** The nearest floor out of the blast that the graph reaches; chosen once a bomb. */
