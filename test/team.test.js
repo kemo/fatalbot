@@ -662,6 +662,27 @@ test('a guard stays with a defuser that can end in time, and leaves one that can
   assert.ok(play(10.5, false).slice(20).every((g) => g === 'guard'), 'and has them here');
 });
 
+test('a CT that is too late itself covers a teammate with the time for a defuse, and runs when nobody has it', () => {
+  // CT 1 has no kit and 8 s: too late. CT 2 stands 400 units from the bomb: with a kit it needs about 7 s.
+  const play = (kit, at = [500, 0, 36]) => {
+    const brain = fresh([1, 2]);
+    const mate = player(2, 'CT', at, { own: true });
+    mate.own.kit = kit;
+    const goals = [];
+    for (let tick = 1; tick <= 40; tick++) {
+      const bomb = { state: 'planted', origin: [500, 400, 0], explodeAt: 8, defuser: null };
+      brain.frame(frameAt(tick, [player(1, 'CT', [500, 100, 36], { own: true }), mate, player(9, 'T', [-1200, -1200, 36])], { bomb, events: tick === 1 ? [{ type: 'planted', at: bomb.origin }] : [] }));
+      brain.think(2);
+      brain.think(1);
+      goals.push(brain.debug(1).goal);
+    }
+    return goals.slice(20);
+  };
+  assert.ok(play(true).every((g) => g === 'guard'), 'the teammate has a kit');
+  assert.ok(play(false).every((g) => g === 'escape'), 'nobody can end a defuse');
+  assert.ok(play(true, [500, -1000, 36]).every((g) => g === 'escape'), 'the kit comes too late');
+});
+
 test('after a plant one T keeps a line to the bomb, and the others watch the ways in with no need of one', () => {
   const sites = [{ mins: [450, -80, 0], maxs: [600, 80, 72] }];
   const bomb = { state: 'planted', origin: [520, 0, 0], explodeAt: 35, defuser: null };

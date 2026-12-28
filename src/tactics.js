@@ -648,17 +648,19 @@ function retake(c, bomb) {
   // A guard stays while the defuse beside it can end in time: that defuse counts, not its own.
   const guards = ends !== null && !mine && toBomb < GUARD * 2;
   const tight = left < (brain.retake ? least : defuseNeeds(near ? 0 : toBomb * PATH_STRETCH, own.kit));
-  if (!mine && !alone && !(guards && ends <= bomb.explodeAt) && tight) return fleeGoal(c, bomb, left);
-  const other = bomb.defuser === null && ![null, me.id].includes(first);
-  // With no T left all CTs run for the bomb. But one with no kit that may come too late does not take it from one with a kit: at the
-  // bomb too it counts the turn to it.
-  if (alone && other && !own.kit && c.mates.some((p) => p.id === first && p.own?.kit) && left < defuseNeeds(near ? 0 : toBomb * PATH_STRETCH, false) + (near ? DEFUSE_START : 0)) return freeGoal(c);
   // One CT gets the defuse. The others near the bomb guard its way.
   // One that comes by a way of its own (walk.js splitWay) ends that way first. A guard keeps the wide limit: its post can lie
   // GUARD_FAR from the bomb.
   const nearBy = GUARD * (c.team.ways.get(c.bot.id)?.apart && !s.guard ? 1 : 2);
+  // Too late itself, a CT near the bomb still guards a teammate that can end a defuse. The kit of a person is not known.
+  const covers = tight && !alone && toBomb < nearBy && c.mates.some((p) => p.id !== me.id && p.alive && left > defuseNeeds(flat(p.origin, bomb.point) * PATH_STRETCH, p.own?.kit ?? true));
+  if (!mine && !alone && !(guards && ends <= bomb.explodeAt) && tight && !covers) return fleeGoal(c, bomb, left);
+  const other = bomb.defuser === null && ![null, me.id].includes(first);
+  // With no T left all CTs run for the bomb. But one with no kit that may come too late does not take it from one with a kit: at the
+  // bomb too it counts the turn to it.
+  if (alone && other && !own.kit && c.mates.some((p) => p.id === first && p.own?.kit) && left < defuseNeeds(near ? 0 : toBomb * PATH_STRETCH, false) + (near ? DEFUSE_START : 0)) return freeGoal(c);
   const waits = other && !alone && toBomb < nearBy;
-  if ((guards && toBomb < nearBy) || waits) {
+  if ((guards && toBomb < nearBy) || waits || covers) {
     const { at, watch } = guardPost(c, bomb.point);
     const there = flat(at, o) < 32;
     if (there && watch) return { kind: 'hold', task: 'guard', point: at, look: toward(eyeOf(me), eyeAt(watch)) };
