@@ -136,15 +136,15 @@ function countRound(brain) {
 
 /**
  * Makes a brain for a map. `ports` are the host's queries (spec 02); `seed` gives the random of every bot; `retake`
- * a retake server, where a CT never saves or runs from the blast.
+ * a retake server, where a CT plays on while a defuse can end in time.
  * Use: `join(id)` for each bot, then each tick `frame(f)` once and `think(id)` for each bot.
  */
 export function createBrain({ map, ports, seed = 1, retake = false }) {
   const nav = navOf(map.nav, ports);
   const brain = {
     map, ports, nav, seed,
-    // Retakes: every round starts with the bomb planted and nobody buys, so a CT never
-    // gives the round up (tactics.js retake).
+    // Retakes: every round starts with the bomb planted and nobody buys, so a CT gives the round up only where no
+    // defuse can end in time (tactics.js retake).
     retake,
     random: seeded(seed),
     teams: { T: new Team('T', seeded(seed).fork(-1)), CT: new Team('CT', seeded(seed).fork(-2)) },

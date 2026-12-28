@@ -32,8 +32,8 @@ human, so `bot_quota 10` with `bot_quota_mode fill` gives five zBots against fiv
   hostages): the bots leave, and one bot watches as a spectator so that the map clock runs. An empty GoldSrc server
   runs no frames.
 - On a retake server the bots play both teams, and the service runs with `FATALBOT_RETAKE=1`: each round starts with the
-  bomb planted and nobody buys, so a CT never saves and never runs from the blast. A service plays one game at a time: a
-  second game server needs a service of its own.
+  bomb planted and nobody buys, so a CT never saves its gun. It runs from the blast only where no defuse can end in time. A
+  service plays one game at a time: a second game server needs a service of its own.
 
 ## Round and event delivery
 

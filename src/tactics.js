@@ -610,6 +610,8 @@ function retake(c, bomb) {
   const o = me.origin;
   const left = (bomb.explodeAt ?? Infinity) - time;
   const seconds = own.kit ? DEFUSE_TIME.kit : DEFUSE_TIME.bare;
+  // The least time that the defuse needs from here: the fastest straight run. With less no way ends it.
+  const least = bomb.point && seconds + Math.max(0, flat(o, bomb.point) - DEFUSE_NEAR) / FASTEST;
   // Asked in each tick: a defuse that stops and starts again has a new end.
   const ends = defuseEnd(c, bomb);
   // With no T left alive there is nobody to guard the bomb from (the owner's rule of 2026-12-23): while a teammate defuses in time,
@@ -619,12 +621,12 @@ function retake(c, bomb) {
     const helped = bomb.defuser !== null;
     // A bot gives its own defuse up only where the fastest straight run comes too late. The graph can be longer than the real way: it
     // counts a jump to a bomb that a CT reaches from below. On a long way round the straight run comes too late in time to turn back.
-    const late = bomb.point && (helped ? defuseEnd(c, bomb, true) > bomb.explodeAt : left < seconds + Math.max(0, flat(o, bomb.point) - DEFUSE_NEAR) / FASTEST);
+    const late = bomb.point && (helped ? defuseEnd(c, bomb, true) > bomb.explodeAt : left < least);
     if (late) return { kind: 'goto', task: 'escape', point: fleeSpot(c, bomb) };
     if (helped) return freeGoal(c);
   }
-  // In retakes there is no next round to save a gun for: the CTs always play the retake (brain.retake).
-  if (!brain.retake && !bomb.point && bomb.defuser === null && left < seconds + SEARCH_LEAST) return saveGoal(c, bomb);
+  // In retakes there is no next round to save a gun for: the CTs play the retake while a defuse can end in time (brain.retake).
+  if (!bomb.point && bomb.defuser === null && left < seconds + SEARCH_LEAST) return saveGoal(c, bomb);
   if (!brain.retake && bomb.defuser === null && (!bomb.point || flat(o, bomb.point) > SAVE_COMMITTED) && saves(c)) return saveGoal(c, bomb);
   // The ways to the bomb part behind the CT that gets the defuse (walk.js splitWay): it is chosen from far away too.
   const known = bomb.point ?? (bomb.site === null ? null : siteMid(brain.map.bombSites[bomb.site]));
@@ -643,8 +645,8 @@ function retake(c, bomb) {
   const near = mine || distance(o, bomb.point) <= DEFUSE_NEAR;
   // A guard stays while the defuse beside it can end in time: that defuse counts, not its own.
   const guards = ends !== null && !mine && toBomb < GUARD * 2;
-  const tight = left < defuseNeeds(near ? 0 : toBomb * PATH_STRETCH, own.kit);
-  if (!mine && !alone && !(guards && ends <= bomb.explodeAt) && tight && !brain.retake) return { kind: 'goto', task: 'escape', point: fleeSpot(c, bomb) };
+  const tight = left < (brain.retake ? least : defuseNeeds(near ? 0 : toBomb * PATH_STRETCH, own.kit));
+  if (!mine && !alone && !(guards && ends <= bomb.explodeAt) && tight) return { kind: 'goto', task: 'escape', point: fleeSpot(c, bomb) };
   const other = bomb.defuser === null && ![null, me.id].includes(first);
   // With no T left all CTs run for the bomb. But one with no kit that may come too late does not take it from one with a kit: at the
   // bomb too it counts the turn to it.
@@ -694,7 +696,7 @@ function defuserOf(c, point, left) {
     if (!s || s.target || s.lastGoal === 'save' || s.lastGoal === 'escape') continue;
     const n = ways ? nearestNode(nav, p.origin, 3, 48) : -1;
     const way = n >= 0 ? ways[n] : flat(p.origin, point) * PATH_STRETCH;
-    if (!brain.retake && defuseNeeds(way, p.own.kit) > left) continue;
+    if (defuseNeeds(brain.retake ? flat(p.origin, point) : way, p.own.kit) > left) continue;
     const at = way / RUN_SPEED + (p.own.kit ? DEFUSE_TIME.kit : DEFUSE_TIME.bare) - (p.id === r.by ? DEFUSER_GAIN : 0);
     if (at < bestAt) [best, bestAt] = [p.id, at];
   }

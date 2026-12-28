@@ -437,7 +437,7 @@ test('a CT that saves and stands does not look at the bomb through a wall', () =
   assert.ok(stares / stands < 0.05, `the view is on the hidden bomb in ${stares} of ${stands} ticks`);
 });
 
-test('in retakes a CT never gives the round up: no save against three Ts, no run from a bomb it cannot reach', () => {
+test('in retakes a CT gives the round up only where no defuse can end in time: no save against three Ts, and a run from a lost bomb', () => {
   const bombAt = [500, 400, 36];
   /** One CT 1300 units from the bomb against `ts` Ts, the bomb `left` s from its blast. Returns its goal after 3 s. */
   const play = (seed, ts, left, retake) => {
@@ -455,9 +455,12 @@ test('in retakes a CT never gives the round up: no save against three Ts, no run
   const seeds = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
   assert.ok(seeds.some((seed) => play(seed, 3, 40, false).goal === 'save'), 'without the option some teams save');
   for (const seed of seeds) assert.notEqual(play(seed, 3, 40, true).goal, 'save');
-  // 4 s to the blast: not enough for a defuse from 1300 units away.
-  assert.equal(play(1, 1, 4, false).goal, 'escape');
-  assert.equal(play(1, 1, 4, true).goal, 'defuse');
+  // 1300 units of a straight run and a defuse take 14.8 s. With 15.2 s left only the retake still tries it.
+  assert.equal(play(1, 1, 18.2, false).goal, 'escape');
+  assert.equal(play(1, 1, 18.2, true).goal, 'defuse');
+  // With less than that nobody can end it.
+  assert.equal(play(1, 1, 17, true).goal, 'escape');
+  assert.equal(play(1, 1, 4, true).goal, 'escape');
 });
 
 test('a round that is over is free time, and a round with no enemy from its start is not', () => {
