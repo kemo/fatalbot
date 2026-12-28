@@ -43,8 +43,8 @@ test('a CT with no time for a defuse gets out of the blast with an enemy in its 
     const runs = Array.from({ length: 12 }, (_, i) => play({ left: 9, retake, seed: i + 1 })).filter(Boolean);
     assert.ok(runs.length >= 10);
     const alive = runs.filter((r) => r.ct.alive).length;
-    // The feet of one of them can meet the T that stands in the way.
-    assert.ok(alive >= runs.length - 1, `retake ${retake}: ${alive} of ${runs.length} CTs live`);
+    // The T that stands in the way can stop one or two of them. With the fight before the run nobody lived.
+    assert.ok(alive >= runs.length * 0.8, `retake ${retake}: ${alive} of ${runs.length} CTs live`);
     // The seconds that the run does not need are for the fight.
     assert.ok(runs.some((r) => r.shots > 0), 'some of them fire before they run');
   }

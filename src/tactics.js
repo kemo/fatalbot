@@ -6,7 +6,7 @@
 import { PI, abs, clamp, cos, distance, exp, eyeOf, flat, hypot, sin, toward, turn } from './geometry.js';
 import { PLANT_RANGE, bombFor, carrierOf, nearestMate, seenDrops, teamPlayers } from './senses.js';
 import { WEAPONS, bestGun, isPrimary, isPistol, isSniper } from './weapons.js';
-import { distancesTo, findPath, nearestNode, nodePoint, reaches, searchFree } from './nav.js';
+import { distancesFrom, distancesTo, findPath, nearestNode, nodePoint, reaches, searchFree } from './nav.js';
 import { approachPoint } from './watch.js';
 import { placeAt, placesOf } from './places.js';
 import { pointKey } from './walk.js';
@@ -833,13 +833,18 @@ function afterPlant(c, bomb) {
  */
 function fleeGoal(c, bomb, left) {
   const point = fleeSpot(c, bomb);
-  const { flee } = c.s;
-  const out = FLEE_DISTANCE - flat(c.me.origin, bomb.point);
-  flee.run = out > 0 && (flee.run || left < (out * PATH_STRETCH) / RUN_SPEED + FLEE_SPARE);
-  return { kind: 'goto', task: 'escape', point, run: flee.run };
+  const { me, s, brain } = c;
+  if (flat(me.origin, bomb.point) >= FLEE_DISTANCE) s.flee.run = false;
+  else if (!s.flee.run) {
+    const n = nearestNode(brain.nav, me.origin, 3, 48);
+    const end = nearestNode(brain.nav, point, 2, 48);
+    const way = n >= 0 && end >= 0 ? distancesTo(brain.nav, end)[n] : Infinity;
+    s.flee.run = left < (way < Infinity ? way : flat(me.origin, point) * PATH_STRETCH) / RUN_SPEED + FLEE_SPARE;
+  }
+  return { kind: 'goto', task: 'escape', point, run: s.flee.run };
 }
 
-/** The nearest floor out of the blast that the graph reaches; chosen once a bomb. */
+/** The floor out of the blast with the shortest way to it, or the one furthest from the bomb where the map has none; chosen once a bomb. */
 function fleeSpot(c, bomb) {
   const { me, s, brain } = c;
   const key = pointKey(bomb.point);
@@ -848,18 +853,21 @@ function fleeSpot(c, bomb) {
   const o = me.origin;
   let best = null;
   let bestD = Infinity;
+  let far = null;
+  let farD = flat(o, bomb.point);
   const step = Math.max(1, Math.floor(nav.count / FLEE_TRIES));
+  const from = nearestNode(nav, o, 3, 48);
+  const ways = from >= 0 ? distancesFrom(nav, from) : null;
   for (let i = 0; i < nav.count; i += step) {
     const p = nodePoint(nav, i);
-    if (flat(p, bomb.point) < FLEE_DISTANCE) continue;
-    const d = flat(p, o);
-    if (d < bestD && reaches(nav, o, p)) {
-      bestD = d;
-      best = p;
-    }
+    const d = ways ? ways[i] : reaches(nav, o, p) ? flat(p, o) : Infinity;
+    if (d === Infinity) continue;
+    const gap = flat(p, bomb.point);
+    if (gap > farD) [far, farD] = [p, gap];
+    if (gap >= FLEE_DISTANCE && d < bestD) [best, bestD] = [p, d];
   }
   const away = flat(o, bomb.point) || 1;
-  const at = best ?? [o[0] + ((o[0] - bomb.point[0]) / away) * FLEE_DISTANCE, o[1] + ((o[1] - bomb.point[1]) / away) * FLEE_DISTANCE, o[2]];
+  const at = best ?? far ?? [o[0] + ((o[0] - bomb.point[0]) / away) * FLEE_DISTANCE, o[1] + ((o[1] - bomb.point[1]) / away) * FLEE_DISTANCE, o[2]];
   s.flee = { key, at };
   return at;
 }

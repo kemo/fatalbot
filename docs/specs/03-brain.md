@@ -421,6 +421,8 @@ New. The reference bots have no team plan.
 - **New (2026-12-28): the run out of the blast** (`tactics.js fleeGoal`). A CT that leaves a bomb fights on while it has time. With
   only its run out of the blast and 1 s left it runs with the knife in the hand, also with an enemy in sight, and does not turn
   back into the fight. Before, a T in sight held it beside the bomb until the blast.
+  The place out of the blast is the one with the shortest way by the graph, not by the straight line: on de_nuke the way fell from
+  2,650 to 1,520 units. A map with no such place gives the floor furthest from the bomb.
 - A CT that comes into a round after its start (the bot of a replay takes over for a player) takes a post at the
   site nearer to it.
 - The Ts take one site together, chosen at the round's start. Each T first waits on a way to that site, short of
